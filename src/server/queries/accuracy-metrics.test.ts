@@ -2,6 +2,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { sql } from 'drizzle-orm';
 import { drizzle, type PgliteDatabase } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
+import { cacheLife, cacheTag } from 'next/cache';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { strengthModelOptions } from '@/lib/config/model-strengths';
@@ -10,6 +11,7 @@ import { calculateMatchProbabilities } from '@/lib/model/match-probabilities';
 
 import * as schema from '../db/schema';
 import {
+  getSiteWeeklyAccuracy,
   loadMatchAccuracyReport,
   loadMatchAccuracyRows,
   type MatchAccuracyScope,
@@ -22,6 +24,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock('server-only', () => ({}));
+vi.mock('next/cache', () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 vi.mock('../db/client', () => ({
   get db() {
     if (state.failReads)
@@ -364,5 +367,70 @@ describe('match accuracy sample lookup', () => {
     await expect(loadMatchAccuracyRows(scope)).rejects.toThrow(
       'match accuracy rows could not be loaded',
     );
+  });
+});
+
+describe('site weekly accuracy', () => {
+  it('combines site competitions in one read and uses the rolling cutoff', async () => {
+    const start = new Date(before.getTime() - 7 * day);
+    const tooEarly = new Date(start.getTime() - 1);
+    await database.insert(schema.competitions).values({
+      id: 2016,
+      code: 'ELC',
+      name: 'Championship',
+    });
+    await database
+      .insert(schema.matchObservations)
+      .values([
+        observation(100, { homeGoals90: 2, awayGoals90: 1 }),
+        observation(101, { competitionId: 2001 }),
+        observation(102, { competitionId: 2016 }),
+        observation(103, { utcDate: start, homeGoals90: 2, awayGoals90: 1 }),
+        observation(104, { utcDate: tooEarly }),
+        observation(105, { observedAt: before }),
+        observation(106),
+      ]);
+    await database
+      .insert(schema.predictions)
+      .values([
+        prediction(100),
+        prediction(101),
+        prediction(102),
+        prediction(103, { kickoffAt: start }),
+        prediction(104, { kickoffAt: tooEarly }),
+        prediction(105),
+        prediction(106, { source: 'backtest', publishedAt: null }),
+        prediction(106, { modelVersion: 'poisson-v2' }),
+      ]);
+    state.queryCount = 0;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(before);
+    try {
+      const result = await getSiteWeeklyAccuracy();
+      expect(state.queryCount).toBe(1);
+      expect(result).toMatchObject({
+        sampleSize: 3,
+        correctCount: 2,
+        metrics: { accuracy: 2 / 3, uniformBrierScore: 2 / 3 },
+      });
+      const { home, draw, away } = prediction(100).probabilities.outcomes;
+      const homeError = (home - 1) ** 2 + draw ** 2 + away ** 2;
+      const drawError = home ** 2 + (draw - 1) ** 2 + away ** 2;
+      expect(result.metrics?.brierScore).toBeCloseTo(
+        (2 * homeError + drawError) / 3,
+      );
+      expect(cacheLife).toHaveBeenCalledWith('minutes');
+      expect(cacheTag).toHaveBeenCalledWith('football:matches');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('returns an empty sample without numeric metrics', async () => {
+    await expect(getSiteWeeklyAccuracy()).resolves.toEqual({
+      sampleSize: 0,
+      correctCount: 0,
+      metrics: null,
+    });
   });
 });

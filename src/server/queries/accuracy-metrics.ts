@@ -1,14 +1,21 @@
 import 'server-only';
 
-import { and, asc, desc, eq, gte, lt, lte, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lt, lte, or, sql } from 'drizzle-orm';
+import { cacheLife, cacheTag } from 'next/cache';
 import { z } from 'zod';
 
-import { competitionConfig, type CompetitionCode } from '@/lib/config/competitions';
+import {
+  competitionConfig,
+  siteCompetitionCodes,
+  type CompetitionCode,
+} from '@/lib/config/competitions';
+import { predictionModelConfig } from '@/lib/config/model-predictions';
 import {
   summarizeMatchAccuracy,
   type MatchAccuracyRow,
 } from '@/lib/model/accuracy-metrics';
 
+import { footballCacheTags } from '../cache-tags';
 import { db } from '../db/client';
 import { competitions, matchObservations, predictions } from '../db/schema';
 
@@ -42,13 +49,35 @@ export async function loadMatchAccuracyReport(scope: Readonly<MatchAccuracyScope
   return { scope: sample.scope, summary: summarizeMatchAccuracy(sample.rows) };
 }
 
-/**
- * Select one saved forecast per fixture in [from, until) for one source and version.
- * Score against the latest observation strictly before resultsBefore. Select that
- * observation before checking its status and fixture identity so that a new state
- * can invalidate an older result. Retrospective forecasts may be recorded after
- * the result cutoff because their recorded time is separate from their data cutoff.
- */
+/** A shared rolling seven-day report for the current model across site competitions. */
+export async function getSiteWeeklyAccuracy() {
+  'use cache';
+
+  cacheLife('minutes');
+  cacheTag(footballCacheTags.matches);
+
+  const until = new Date();
+  const from = new Date(until.getTime() - 7 * 86_400_000);
+  const rows = await selectMatchAccuracyRows({
+    competitionCodes: siteCompetitionCodes,
+    modelVersion: predictionModelConfig.version,
+    source: 'published',
+    from,
+    until,
+    resultsBefore: until,
+  });
+  const { sampleSize, correctCount, metrics } = summarizeMatchAccuracy(rows);
+  return {
+    sampleSize,
+    correctCount,
+    metrics: metrics && {
+      accuracy: metrics.accuracy,
+      brierScore: metrics.brierScore,
+      uniformBrierScore: metrics.baselines.uniformBrierScore,
+    },
+  };
+}
+
 async function loadMatchAccuracySample(
   scope: Readonly<MatchAccuracyScope>,
 ): Promise<{ scope: MatchAccuracyScope; rows: StoredMatchAccuracyRow[] }> {
@@ -62,16 +91,31 @@ async function loadMatchAccuracySample(
     until: new Date(input.data.until.getTime()),
     resultsBefore: new Date(input.data.resultsBefore.getTime()),
   };
-  const {
-    competitionCode,
-    source,
-    modelVersion,
-    teamId,
-    from,
-    until,
-    resultsBefore,
-  } = selectedScope;
+  const rows = await selectMatchAccuracyRows({
+    ...selectedScope,
+    competitionCodes: [selectedScope.competitionCode],
+  });
+  return { scope: selectedScope, rows };
+}
 
+/**
+ * Select one saved forecast per fixture in [from, until) for one source and version.
+ * Score against the latest observation strictly before resultsBefore. Select that
+ * observation before checking its status and fixture identity so that a new state
+ * can invalidate an older result. Retrospective forecasts may be recorded after
+ * the result cutoff because their recorded time is separate from their data cutoff.
+ */
+async function selectMatchAccuracyRows({
+  competitionCodes,
+  source,
+  modelVersion,
+  teamId,
+  from,
+  until,
+  resultsBefore,
+}: Omit<MatchAccuracyScope, 'competitionCode'> & {
+  competitionCodes: readonly CompetitionCode[];
+}): Promise<StoredMatchAccuracyRow[]> {
   try {
     const result = db
       .select({
@@ -127,7 +171,7 @@ async function loadMatchAccuracySample(
       .innerJoin(competitions, eq(competitions.id, result.competitionId))
       .where(
         and(
-          eq(competitions.code, competitionCode),
+          inArray(competitions.code, competitionCodes),
           eq(predictions.source, source),
           eq(predictions.modelVersion, modelVersion),
           teamId === undefined
@@ -151,7 +195,7 @@ async function loadMatchAccuracySample(
         desc(predictions.recordedAt),
         desc(predictions.id),
       );
-    return { scope: selectedScope, rows };
+    return rows;
   } catch {
     // Driver errors may contain connection details or query parameters.
     throw new Error('match accuracy rows could not be loaded');

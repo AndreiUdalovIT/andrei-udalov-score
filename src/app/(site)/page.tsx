@@ -1,4 +1,4 @@
-import { CalendarDays, Check, X } from 'lucide-react';
+import { CalendarDays, Check, ChevronRight, X } from 'lucide-react';
 import { cookies } from 'next/headers';
 import Link from 'next/link';
 import { connection } from 'next/server';
@@ -19,6 +19,7 @@ import {
   utcMidnight,
 } from '@/lib/football/calendar-day';
 
+import { HomeAccuracy } from './home-accuracy';
 import { HomeTimeZone } from './home-time-zone';
 
 const weekdayFormat = new Intl.DateTimeFormat('ru-RU', {
@@ -222,19 +223,88 @@ function MatchFeedSkeleton() {
   );
 }
 
+function HomeLeagues({ sidebar = false }: { sidebar?: boolean }) {
+  return (
+    <nav
+      aria-label="Лиги"
+      className={
+        sidebar
+          ? 'hidden rounded-lg border border-border bg-card xl:block'
+          : 'min-w-0 space-y-3 xl:hidden'
+      }
+    >
+      <h2
+        className={
+          sidebar
+            ? 'border-b border-border px-4 py-3 text-base font-semibold'
+            : 'text-h2 font-semibold'
+        }
+      >
+        Лиги
+      </h2>
+      <ul
+        className={
+          sidebar
+            ? 'divide-y divide-border'
+            : 'flex gap-2 overflow-x-auto px-0.5 py-0.5'
+        }
+      >
+        {siteCompetitionCodes.map((code) => {
+          const { label, slug } = competitionConfig[code];
+          return (
+            <li key={code} className={sidebar ? undefined : 'shrink-0'}>
+              <Link
+                href={`/leagues/${slug}`}
+                prefetch={false}
+                className={
+                  sidebar
+                    ? `flex min-h-11 items-center justify-between gap-2 px-4
+                      text-body-sm font-medium hover:bg-muted focus-visible:outline-2
+                      focus-visible:-outline-offset-2 focus-visible:outline-ring`
+                    : `flex min-h-11 items-center rounded-md border border-border
+                      bg-card px-3 text-body-sm font-medium whitespace-nowrap
+                      hover:bg-muted focus-visible:outline-2
+                      focus-visible:-outline-offset-2 focus-visible:outline-ring`
+                }
+              >
+                {label}
+                {sidebar && (
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="size-3.5 text-muted-foreground"
+                  />
+                )}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
 export default function HomePage({ searchParams }: PageProps<'/'>) {
   return (
     <div className="space-y-5 py-6 sm:space-y-6 sm:py-8">
       <h1 className="text-h1">Udalov Score</h1>
-      <MyTeams />
-      <section aria-labelledby="home-matches" className="space-y-3">
-        <h2 id="home-matches" className="text-h2 font-semibold">
-          Матчи
-        </h2>
-        <Suspense fallback={<MatchFeedSkeleton />}>
-          <HomeFeed searchParams={searchParams} />
-        </Suspense>
-      </section>
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="min-w-0 space-y-6">
+          <MyTeams />
+          <HomeLeagues />
+          <section aria-labelledby="home-matches" className="space-y-3">
+            <h2 id="home-matches" className="text-h2 font-semibold">
+              Матчи
+            </h2>
+            <Suspense fallback={<MatchFeedSkeleton />}>
+              <HomeFeed searchParams={searchParams} />
+            </Suspense>
+          </section>
+        </div>
+        <aside className="min-w-0 space-y-4 xl:sticky xl:top-18">
+          <HomeAccuracy />
+          <HomeLeagues sidebar />
+        </aside>
+      </div>
     </div>
   );
 }

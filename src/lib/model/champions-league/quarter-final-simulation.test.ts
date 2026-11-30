@@ -1,21 +1,21 @@
 import { describe, expect, it } from 'vitest';
 
-import { CHAMPIONS_LEAGUE_PLAY_OFF_DRAW_ALGORITHM } from './champions-league-play-off-draw';
+import { CHAMPIONS_LEAGUE_PLAY_OFF_DRAW_ALGORITHM } from './play-off-draw';
 import {
   CHAMPIONS_LEAGUE_QUARTER_FINAL_DRAW_ALGORITHM,
   type ChampionsLeagueQuarterFinalTie,
   type RecordedChampionsLeagueQuarterFinalDraw,
   type SimulatedChampionsLeagueQuarterFinalDraw,
-} from './champions-league-quarter-final-draw';
+} from './quarter-final-draw';
 import {
   CHAMPIONS_LEAGUE_QUARTER_FINAL_SIMULATION_ALGORITHM,
   createChampionsLeagueQuarterFinalSimulation,
   type ChampionsLeagueQuarterFinalMatchInputs,
   type ChampionsLeagueQuarterFinalPreparation,
-} from './champions-league-quarter-final-simulation';
-import { CHAMPIONS_LEAGUE_ROUND_OF_16_DRAW_ALGORITHM } from './champions-league-round-of-16-draw';
-import { createSeededRandom } from './seeded-random';
-import { SEASON_LOTS_SAMPLING_ALGORITHM } from './season-lots-sampler';
+} from './quarter-final-simulation';
+import { CHAMPIONS_LEAGUE_ROUND_OF_16_DRAW_ALGORITHM } from './round-of-16-draw';
+import { createSeededRandom } from '../seeded-random';
+import { SEASON_LOTS_SAMPLING_ALGORITHM } from '../season-lots-sampler';
 
 const options = { maxGoals: 40, tailTolerance: 1e-10 };
 const seed = [1, 2, 3, 4] as const;

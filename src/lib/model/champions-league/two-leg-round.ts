@@ -5,8 +5,8 @@ import {
   type KnockoutPenaltiesInput,
   type KnockoutSampler,
   type SampledKnockout,
-} from './knockout-sampler';
-import type { PoissonDistributionOptions } from './poisson-distribution';
+} from '../knockout-sampler';
+import type { PoissonDistributionOptions } from '../poisson-distribution';
 
 type TeamPair = { readonly firstTeamId: number; readonly secondTeamId: number };
 

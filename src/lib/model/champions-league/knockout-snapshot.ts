@@ -1,14 +1,14 @@
 import type {
   ChampionsLeagueForecastInput,
   ChampionsLeagueForecastResult,
-} from './champions-league-forecast';
+} from './forecast';
 
 import {
   createChampionsLeagueKnockoutForecasts,
   type ChampionsLeagueKnockoutStrengths,
-} from './champions-league-knockout-forecasts';
-import { createChampionsLeagueKnockoutMatchProviders } from './champions-league-match-providers';
-import type { ChampionsLeagueKnockoutObservation } from './champions-league-knockout-observation';
+} from './knockout-forecasts';
+import { createChampionsLeagueKnockoutMatchProviders } from './match-providers';
+import type { ChampionsLeagueKnockoutObservation } from './knockout-observation';
 
 const knockoutSnapshotVersion = 'ucl-observed-poisson-knockout-v1';
 

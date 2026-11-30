@@ -1,23 +1,23 @@
 import { describe, expect, it } from 'vitest';
 
-import { CHAMPIONS_LEAGUE_PLAY_OFF_DRAW_ALGORITHM } from './champions-league-play-off-draw';
+import { CHAMPIONS_LEAGUE_PLAY_OFF_DRAW_ALGORITHM } from './play-off-draw';
 import {
   CHAMPIONS_LEAGUE_QUARTER_FINAL_DRAW_ALGORITHM,
   createChampionsLeagueQuarterFinalDraw,
   type OfficialChampionsLeagueQuarterFinalHomeOrder,
-} from './champions-league-quarter-final-draw';
+} from './quarter-final-draw';
 import {
   CHAMPIONS_LEAGUE_ROUND_OF_16_BANDS,
   CHAMPIONS_LEAGUE_ROUND_OF_16_DRAW_ALGORITHM,
   type ChampionsLeagueRoundOf16Tie,
   type RecordedChampionsLeagueRoundOf16Draw,
   type SimulatedChampionsLeagueRoundOf16Draw,
-} from './champions-league-round-of-16-draw';
+} from './round-of-16-draw';
 import {
   createChampionsLeagueRoundOf16Simulation,
   type ChampionsLeagueRoundOf16MatchInputs,
-} from './champions-league-round-of-16-simulation';
-import { SEASON_LOTS_SAMPLING_ALGORITHM } from './season-lots-sampler';
+} from './round-of-16-simulation';
+import { SEASON_LOTS_SAMPLING_ALGORITHM } from '../season-lots-sampler';
 
 const options = { maxGoals: 40, tailTolerance: 1e-10 };
 const sides = ['silver', 'blue'] as const;

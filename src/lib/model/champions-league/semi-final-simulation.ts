@@ -1,25 +1,25 @@
-import { CHAMPIONS_LEAGUE_QUARTER_FINAL_BANDS } from './champions-league-quarter-final-draw';
+import { CHAMPIONS_LEAGUE_QUARTER_FINAL_BANDS } from './quarter-final-draw';
 import {
   copyChampionsLeagueQuarterFinalDrawMetadata,
   isChampionsLeagueRoundOf16WinnerPosition,
-} from './champions-league-quarter-final-simulation';
+} from './quarter-final-simulation';
 import {
   CHAMPIONS_LEAGUE_SEMI_FINAL_DRAW_ALGORITHM,
   type ChampionsLeagueSemiFinalTie,
   type RecordedChampionsLeagueSemiFinalDraw,
   type SimulatedChampionsLeagueSemiFinalDraw,
-} from './champions-league-semi-final-draw';
+} from './semi-final-draw';
 import {
   prepareChampionsLeagueTwoLegRound,
   type ChampionsLeagueTwoLegMatchInputs,
   type ChampionsLeagueTwoLegPreparation,
-} from './champions-league-two-leg-round';
+} from './two-leg-round';
 import {
   KNOCKOUT_SAMPLING_ALGORITHM,
   type SampledKnockout,
-} from './knockout-sampler';
-import type { PoissonDistributionOptions } from './poisson-distribution';
-import { SEASON_LOTS_SAMPLING_ALGORITHM } from './season-lots-sampler';
+} from '../knockout-sampler';
+import type { PoissonDistributionOptions } from '../poisson-distribution';
+import { SEASON_LOTS_SAMPLING_ALGORITHM } from '../season-lots-sampler';
 
 export const CHAMPIONS_LEAGUE_SEMI_FINAL_SIMULATION_ALGORITHM =
   'ucl-side-ordered-two-leg-semi-finals-v1';

@@ -1,7 +1,7 @@
-import type { ChampionsLeagueFinalFixture } from './champions-league-final-simulation';
-import type { ChampionsLeagueTwoLegMatchInputs } from './champions-league-two-leg-round';
+import type { ChampionsLeagueFinalFixture } from './final-simulation';
+import type { ChampionsLeagueTwoLegMatchInputs } from './two-leg-round';
 
-import type { ChampionsLeagueKnockoutObservation } from './champions-league-knockout-observation';
+import type { ChampionsLeagueKnockoutObservation } from './knockout-observation';
 
 type Match = ChampionsLeagueKnockoutObservation;
 type FixtureStage = Match['stage'];

@@ -3,14 +3,14 @@ import { describe, expect, it } from 'vitest';
 import {
   createChampionsLeaguePlayOffDraw,
   type ChampionsLeaguePlayOffTie,
-} from './champions-league-play-off-draw';
+} from './play-off-draw';
 import {
   CHAMPIONS_LEAGUE_PLAY_OFF_SIMULATION_ALGORITHM,
   createChampionsLeaguePlayOffSimulation,
   type ChampionsLeaguePlayOffMatchInputs,
-} from './champions-league-play-off-simulation';
-import { createPoissonScoreSampler } from './poisson-score-sampler';
-import { createSeededRandom } from './seeded-random';
+} from './play-off-simulation';
+import { createPoissonScoreSampler } from '../poisson-score-sampler';
+import { createSeededRandom } from '../seeded-random';
 
 const options = { maxGoals: 40, tailTolerance: 1e-10 };
 const table = Array.from({ length: 36 }, (_, index) => ({

@@ -5,19 +5,19 @@ import {
   createChampionsLeagueFinalSimulation,
   type ChampionsLeagueFinalMatchInputs,
   type ChampionsLeagueFinalPreparation,
-} from './champions-league-final-simulation';
-import { CHAMPIONS_LEAGUE_PLAY_OFF_DRAW_ALGORITHM } from './champions-league-play-off-draw';
-import { CHAMPIONS_LEAGUE_QUARTER_FINAL_DRAW_ALGORITHM } from './champions-league-quarter-final-draw';
-import { CHAMPIONS_LEAGUE_ROUND_OF_16_DRAW_ALGORITHM } from './champions-league-round-of-16-draw';
+} from './final-simulation';
+import { CHAMPIONS_LEAGUE_PLAY_OFF_DRAW_ALGORITHM } from './play-off-draw';
+import { CHAMPIONS_LEAGUE_QUARTER_FINAL_DRAW_ALGORITHM } from './quarter-final-draw';
+import { CHAMPIONS_LEAGUE_ROUND_OF_16_DRAW_ALGORITHM } from './round-of-16-draw';
 import {
   CHAMPIONS_LEAGUE_SEMI_FINAL_DRAW_ALGORITHM,
   type RecordedChampionsLeagueSemiFinalDraw,
-} from './champions-league-semi-final-draw';
+} from './semi-final-draw';
 import {
   createChampionsLeagueSemiFinalSimulation,
   type ChampionsLeagueSemiFinalMatchInputs,
-} from './champions-league-semi-final-simulation';
-import { createSeededRandom } from './seeded-random';
+} from './semi-final-simulation';
+import { createSeededRandom } from '../seeded-random';
 
 const options = { maxGoals: 40, tailTolerance: 1e-10 };
 const seed = [1, 2, 3, 4] as const;

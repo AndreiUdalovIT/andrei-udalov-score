@@ -9,11 +9,11 @@ import {
   createChampionsLeagueForecast,
   type ChampionsLeagueForecastInput,
   type ChampionsLeagueForecastUnavailability,
-} from '@/lib/model/champions-league-forecast';
+} from '@/lib/model/champions-league/forecast';
 import {
   restoreChampionsLeagueForecastInput,
   type ReplayableChampionsLeagueInput,
-} from '@/lib/model/champions-league-knockout-snapshot';
+} from '@/lib/model/champions-league/knockout-snapshot';
 import {
   createLeagueSimulation,
   type LeagueSimulationInput,

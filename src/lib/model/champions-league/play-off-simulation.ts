@@ -6,18 +6,18 @@ import {
   type ChampionsLeaguePlayOffTie,
   type RecordedChampionsLeaguePlayOffDraw,
   type SimulatedChampionsLeaguePlayOffDraw,
-} from './champions-league-play-off-draw';
+} from './play-off-draw';
 import {
   prepareChampionsLeagueTwoLegRound,
   type ChampionsLeagueTwoLegMatchInputs,
   type ChampionsLeagueTwoLegPreparation,
-} from './champions-league-two-leg-round';
+} from './two-leg-round';
 import {
   KNOCKOUT_SAMPLING_ALGORITHM,
   type SampledKnockout,
-} from './knockout-sampler';
-import type { PoissonDistributionOptions } from './poisson-distribution';
-import { SEASON_LOTS_SAMPLING_ALGORITHM } from './season-lots-sampler';
+} from '../knockout-sampler';
+import type { PoissonDistributionOptions } from '../poisson-distribution';
+import { SEASON_LOTS_SAMPLING_ALGORITHM } from '../season-lots-sampler';
 
 export const CHAMPIONS_LEAGUE_PLAY_OFF_SIMULATION_ALGORITHM =
   'ucl-slot-ordered-two-leg-play-offs-v1';

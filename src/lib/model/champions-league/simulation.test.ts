@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createChampionsLeagueKnockoutMatchProviders } from './champions-league-match-providers';
-import type { ChampionsLeagueKnockoutObservation } from './champions-league-knockout-observation';
+import { createChampionsLeagueKnockoutMatchProviders } from './match-providers';
+import type { ChampionsLeagueKnockoutObservation } from './knockout-observation';
 
 import {
   CHAMPIONS_LEAGUE_FORECAST_ALGORITHM,
   createChampionsLeagueForecast,
   type ChampionsLeagueForecastInput,
-} from './champions-league-forecast';
+} from './forecast';
 
 import {
   CHAMPIONS_LEAGUE_SIMULATION_ALGORITHM,
@@ -15,11 +15,11 @@ import {
   type ChampionsLeagueMatchProviders,
   type ChampionsLeagueSimulationInput,
   type ChampionsLeagueSimulationSample,
-} from './champions-league-simulation';
-import type { ChampionsLeagueTwoLegMatchInputs } from './champions-league-two-leg-round';
-import type { SeasonCalendarFixture } from './season-calendar-sampler';
-import { projectSeasonStats } from './season-stats';
-import { SEEDED_RANDOM_ALGORITHM } from './seeded-random';
+} from './simulation';
+import type { ChampionsLeagueTwoLegMatchInputs } from './two-leg-round';
+import type { SeasonCalendarFixture } from '../season-calendar-sampler';
+import { projectSeasonStats } from '../season-stats';
+import { SEEDED_RANDOM_ALGORITHM } from '../seeded-random';
 
 const seed = [1, 2, 3, 4] as const;
 const anotherSeed = [11, 12, 13, 14] as const;

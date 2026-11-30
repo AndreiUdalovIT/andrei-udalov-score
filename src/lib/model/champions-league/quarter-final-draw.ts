@@ -1,14 +1,14 @@
-import type { ChampionsLeagueRoundOf16Tie } from './champions-league-round-of-16-draw';
+import type { ChampionsLeagueRoundOf16Tie } from './round-of-16-draw';
 import {
   CHAMPIONS_LEAGUE_ROUND_OF_16_SIMULATION_ALGORITHM,
   copyChampionsLeagueRoundOf16Draw,
   type ChampionsLeagueRoundOf16Sample,
-} from './champions-league-round-of-16-simulation';
-import { KNOCKOUT_SAMPLING_ALGORITHM } from './knockout-sampler';
+} from './round-of-16-simulation';
+import { KNOCKOUT_SAMPLING_ALGORITHM } from '../knockout-sampler';
 import {
   createSeasonLotsSampler,
   type SEASON_LOTS_SAMPLING_ALGORITHM,
-} from './season-lots-sampler';
+} from '../season-lots-sampler';
 
 export const CHAMPIONS_LEAGUE_QUARTER_FINAL_DRAW_ALGORITHM =
   'ucl-quarter-final-bracket-paths-v1';

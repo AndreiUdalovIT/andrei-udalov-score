@@ -1,12 +1,12 @@
 import { expose } from 'comlink';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createChampionsLeagueForecast } from '../model/champions-league-forecast';
+import { createChampionsLeagueForecast } from '../model/champions-league/forecast';
 import {
   restoreChampionsLeagueForecastInput,
   snapshotChampionsLeagueKnockout,
   type ReplayableChampionsLeagueInput,
-} from '../model/champions-league-knockout-snapshot';
+} from '../model/champions-league/knockout-snapshot';
 
 import {
   createLeagueSimulation,

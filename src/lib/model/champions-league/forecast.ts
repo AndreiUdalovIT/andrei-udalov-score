@@ -6,13 +6,13 @@ import {
   type ChampionsLeagueSimulationInput,
   type ChampionsLeagueSimulationSample,
   type ChampionsLeagueSimulationUnavailable,
-} from './champions-league-simulation';
-import type { LeagueSimulation, LeagueSimulationInput } from './league-simulation';
+} from './simulation';
+import type { LeagueSimulation, LeagueSimulationInput } from '../league-simulation';
 import {
   createSeededRandom,
   SEEDED_RANDOM_ALGORITHM,
   type RandomSeed,
-} from './seeded-random';
+} from '../seeded-random';
 
 export const CHAMPIONS_LEAGUE_FORECAST_ALGORITHM = 'ucl-stage-frequencies-v1';
 

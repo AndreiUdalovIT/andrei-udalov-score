@@ -1,9 +1,9 @@
-import type { ChampionsLeagueSemiFinalTie } from './champions-league-semi-final-draw';
+import type { ChampionsLeagueSemiFinalTie } from './semi-final-draw';
 import {
   CHAMPIONS_LEAGUE_SEMI_FINAL_SIMULATION_ALGORITHM,
   copyChampionsLeagueSemiFinalDraw,
   type ChampionsLeagueSemiFinalSample,
-} from './champions-league-semi-final-simulation';
+} from './semi-final-simulation';
 import {
   createKnockoutSampler,
   KNOCKOUT_SAMPLING_ALGORITHM,
@@ -11,8 +11,8 @@ import {
   type KnockoutLegInput,
   type KnockoutPenaltiesInput,
   type SampledKnockout,
-} from './knockout-sampler';
-import type { PoissonDistributionOptions } from './poisson-distribution';
+} from '../knockout-sampler';
+import type { PoissonDistributionOptions } from '../poisson-distribution';
 
 export const CHAMPIONS_LEAGUE_FINAL_SIMULATION_ALGORITHM =
   'ucl-neutral-single-match-final-v1';

@@ -1,15 +1,15 @@
 import { getCompetitionSeasonConfig } from '@/lib/config/competition-seasons';
 
-import type { SeasonFixtureScore } from './season-calendar-sampler';
+import type { SeasonFixtureScore } from '../season-calendar-sampler';
 import {
   groupSeasonRankings,
   type SeasonRankingGroup,
-} from './season-ranking-groups';
+} from '../season-ranking-groups';
 import {
   projectSeasonStats,
   type SeasonStatsBaseline,
   type ProjectedSeasonStats,
-} from './season-stats';
+} from '../season-stats';
 
 export const CHAMPIONS_LEAGUE_PHASE_RANKING_ALGORITHM =
   'ucl-league-phase-article-18-v1';

@@ -3,7 +3,7 @@ import { getCompetitionSeasonConfig } from '@/lib/config/competition-seasons';
 import {
   createSeasonLotsSampler,
   type SEASON_LOTS_SAMPLING_ALGORITHM,
-} from './season-lots-sampler';
+} from '../season-lots-sampler';
 
 export const CHAMPIONS_LEAGUE_PLAY_OFF_DRAW_ALGORITHM =
   'ucl-play-off-ranked-bowls-v1';

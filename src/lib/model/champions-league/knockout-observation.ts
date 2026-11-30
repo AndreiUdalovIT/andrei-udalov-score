@@ -4,7 +4,7 @@ import type {
   KnockoutExtraTimeInput,
   KnockoutLegInput,
   KnockoutPenaltiesInput,
-} from './knockout-sampler';
+} from '../knockout-sampler';
 
 export const championsLeagueKnockoutStages = [
   'PLAYOFFS',

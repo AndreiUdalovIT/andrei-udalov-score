@@ -4,8 +4,8 @@ import {
   CHAMPIONS_LEAGUE_PHASE_RANKING_ALGORITHM,
   rankChampionsLeaguePhase,
   type ChampionsLeaguePhaseTieBreakContext,
-} from './champions-league-phase-ranking';
-import { projectSeasonStats } from './season-stats';
+} from './phase-ranking';
+import { projectSeasonStats } from '../season-stats';
 
 const ids = Array.from({ length: 36 }, (_, index) => index + 1);
 

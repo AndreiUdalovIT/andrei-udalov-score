@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ChampionsLeagueKnockoutObservation } from '@/lib/model/champions-league-knockout-observation';
-import { createChampionsLeagueKnockoutFixtureLookup } from '@/lib/model/match-knockout-fixtures';
+import type { ChampionsLeagueKnockoutObservation } from './knockout-observation';
+import { createChampionsLeagueKnockoutFixtureLookup } from './knockout-fixtures';
 
 type Match = ChampionsLeagueKnockoutObservation;
 

@@ -10,7 +10,7 @@ import {
   rankChampionsLeaguePhase,
   type ChampionsLeaguePhaseRanking,
   type ChampionsLeaguePhaseTieBreakContext,
-} from './champions-league-phase-ranking';
+} from './champions-league/phase-ranking';
 import {
   createKnockoutSampler,
   KNOCKOUT_SAMPLING_ALGORITHM,

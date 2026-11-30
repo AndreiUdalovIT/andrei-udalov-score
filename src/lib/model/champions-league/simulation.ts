@@ -4,61 +4,61 @@ import {
   type ChampionsLeagueFinalMatchInputs,
   type ChampionsLeagueFinalPreparation,
   type ChampionsLeagueFinalSample,
-} from './champions-league-final-simulation';
+} from './final-simulation';
 import {
   rankChampionsLeaguePhase,
   type ChampionsLeaguePhaseRanking,
   type ChampionsLeaguePhaseTieBreakContext,
-} from './champions-league-phase-ranking';
+} from './phase-ranking';
 import {
   createChampionsLeaguePlayOffDraw,
   type OfficialChampionsLeaguePlayOffDraw,
-} from './champions-league-play-off-draw';
+} from './play-off-draw';
 import {
   createChampionsLeaguePlayOffSimulation,
   type ChampionsLeaguePlayOffMatchInputs,
   type ChampionsLeaguePlayOffSample,
-} from './champions-league-play-off-simulation';
+} from './play-off-simulation';
 import {
   createChampionsLeagueQuarterFinalDraw,
   type OfficialChampionsLeagueQuarterFinalHomeOrder,
-} from './champions-league-quarter-final-draw';
+} from './quarter-final-draw';
 import {
   createChampionsLeagueQuarterFinalSimulation,
   type ChampionsLeagueQuarterFinalMatchInputs,
   type ChampionsLeagueQuarterFinalSample,
-} from './champions-league-quarter-final-simulation';
+} from './quarter-final-simulation';
 import {
   createChampionsLeagueRoundOf16Draw,
   type OfficialChampionsLeagueRoundOf16Draw,
-} from './champions-league-round-of-16-draw';
+} from './round-of-16-draw';
 import {
   createChampionsLeagueRoundOf16Simulation,
   type ChampionsLeagueRoundOf16MatchInputs,
   type ChampionsLeagueRoundOf16Sample,
-} from './champions-league-round-of-16-simulation';
+} from './round-of-16-simulation';
 import {
   createChampionsLeagueSemiFinalDraw,
   type OfficialChampionsLeagueSemiFinalHomeOrder,
-} from './champions-league-semi-final-draw';
+} from './semi-final-draw';
 import {
   createChampionsLeagueSemiFinalSimulation,
   type ChampionsLeagueSemiFinalMatchInputs,
   type ChampionsLeagueSemiFinalSample,
-} from './champions-league-semi-final-simulation';
-import type { ChampionsLeagueTwoLegPreparation } from './champions-league-two-leg-round';
-import type { PoissonDistributionOptions } from './poisson-distribution';
+} from './semi-final-simulation';
+import type { ChampionsLeagueTwoLegPreparation } from './two-leg-round';
+import type { PoissonDistributionOptions } from '../poisson-distribution';
 import {
   createSeasonCalendarSampler,
   type SeasonCalendarFixture,
   type SeasonFixtureScore,
-} from './season-calendar-sampler';
-import { projectSeasonStats, type SeasonStatsBaseline } from './season-stats';
+} from '../season-calendar-sampler';
+import { projectSeasonStats, type SeasonStatsBaseline } from '../season-stats';
 import {
   createSeededRandom,
   SEEDED_RANDOM_ALGORITHM,
   type RandomSeed,
-} from './seeded-random';
+} from '../seeded-random';
 
 export const CHAMPIONS_LEAGUE_SIMULATION_ALGORITHM = 'ucl-seeded-season-run-v1';
 

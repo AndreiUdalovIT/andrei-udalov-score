@@ -1,24 +1,24 @@
-import { CHAMPIONS_LEAGUE_PLAY_OFF_BANDS } from './champions-league-play-off-draw';
+import { CHAMPIONS_LEAGUE_PLAY_OFF_BANDS } from './play-off-draw';
 import {
   CHAMPIONS_LEAGUE_QUARTER_FINAL_BANDS,
   CHAMPIONS_LEAGUE_QUARTER_FINAL_DRAW_ALGORITHM,
   type ChampionsLeagueQuarterFinalTie,
   type RecordedChampionsLeagueQuarterFinalDraw,
   type SimulatedChampionsLeagueQuarterFinalDraw,
-} from './champions-league-quarter-final-draw';
-import { CHAMPIONS_LEAGUE_ROUND_OF_16_BANDS } from './champions-league-round-of-16-draw';
-import { copyChampionsLeagueRoundOf16DrawMetadata } from './champions-league-round-of-16-simulation';
+} from './quarter-final-draw';
+import { CHAMPIONS_LEAGUE_ROUND_OF_16_BANDS } from './round-of-16-draw';
+import { copyChampionsLeagueRoundOf16DrawMetadata } from './round-of-16-simulation';
 import {
   prepareChampionsLeagueTwoLegRound,
   type ChampionsLeagueTwoLegMatchInputs,
   type ChampionsLeagueTwoLegPreparation,
-} from './champions-league-two-leg-round';
+} from './two-leg-round';
 import {
   KNOCKOUT_SAMPLING_ALGORITHM,
   type SampledKnockout,
-} from './knockout-sampler';
-import type { PoissonDistributionOptions } from './poisson-distribution';
-import { SEASON_LOTS_SAMPLING_ALGORITHM } from './season-lots-sampler';
+} from '../knockout-sampler';
+import type { PoissonDistributionOptions } from '../poisson-distribution';
+import { SEASON_LOTS_SAMPLING_ALGORITHM } from '../season-lots-sampler';
 
 export const CHAMPIONS_LEAGUE_QUARTER_FINAL_SIMULATION_ALGORITHM =
   'ucl-slot-ordered-two-leg-quarter-finals-v1';

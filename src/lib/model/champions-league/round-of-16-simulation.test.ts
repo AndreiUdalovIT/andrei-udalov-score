@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
-import { createChampionsLeaguePlayOffDraw } from './champions-league-play-off-draw';
-import { createChampionsLeaguePlayOffSimulation } from './champions-league-play-off-simulation';
+import { createChampionsLeaguePlayOffDraw } from './play-off-draw';
+import { createChampionsLeaguePlayOffSimulation } from './play-off-simulation';
 import {
   createChampionsLeagueRoundOf16Draw,
   type ChampionsLeagueRoundOf16Tie,
-} from './champions-league-round-of-16-draw';
+} from './round-of-16-draw';
 import {
   CHAMPIONS_LEAGUE_ROUND_OF_16_SIMULATION_ALGORITHM,
   createChampionsLeagueRoundOf16Simulation,
   type ChampionsLeagueRoundOf16MatchInputs,
-} from './champions-league-round-of-16-simulation';
-import { createSeededRandom } from './seeded-random';
+} from './round-of-16-simulation';
+import { createSeededRandom } from '../seeded-random';
 
 const groups = Array.from({ length: 36 }, (_, index) => ({
   from: index + 1,

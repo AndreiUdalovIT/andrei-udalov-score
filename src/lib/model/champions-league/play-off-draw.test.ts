@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { rankChampionsLeaguePhase } from './champions-league-phase-ranking';
+import { rankChampionsLeaguePhase } from './phase-ranking';
 import {
   CHAMPIONS_LEAGUE_PLAY_OFF_DRAW_ALGORITHM,
   createChampionsLeaguePlayOffDraw,
   type OfficialChampionsLeaguePlayOffDraw,
-} from './champions-league-play-off-draw';
-import { createSeededRandom } from './seeded-random';
-import { projectSeasonStats } from './season-stats';
+} from './play-off-draw';
+import { createSeededRandom } from '../seeded-random';
+import { projectSeasonStats } from '../season-stats';
 
 const groups = Array.from({ length: 36 }, (_, index) => ({
   from: index + 1,

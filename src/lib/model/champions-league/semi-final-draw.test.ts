@@ -1,23 +1,23 @@
 import { describe, expect, it } from 'vitest';
 
-import { CHAMPIONS_LEAGUE_PLAY_OFF_DRAW_ALGORITHM } from './champions-league-play-off-draw';
+import { CHAMPIONS_LEAGUE_PLAY_OFF_DRAW_ALGORITHM } from './play-off-draw';
 import {
   CHAMPIONS_LEAGUE_QUARTER_FINAL_DRAW_ALGORITHM,
   type ChampionsLeagueQuarterFinalTie,
   type RecordedChampionsLeagueQuarterFinalDraw,
   type SimulatedChampionsLeagueQuarterFinalDraw,
-} from './champions-league-quarter-final-draw';
+} from './quarter-final-draw';
 import {
   createChampionsLeagueQuarterFinalSimulation,
   type ChampionsLeagueQuarterFinalMatchInputs,
-} from './champions-league-quarter-final-simulation';
-import { CHAMPIONS_LEAGUE_ROUND_OF_16_DRAW_ALGORITHM } from './champions-league-round-of-16-draw';
+} from './quarter-final-simulation';
+import { CHAMPIONS_LEAGUE_ROUND_OF_16_DRAW_ALGORITHM } from './round-of-16-draw';
 import {
   CHAMPIONS_LEAGUE_SEMI_FINAL_DRAW_ALGORITHM,
   createChampionsLeagueSemiFinalDraw,
   type OfficialChampionsLeagueSemiFinalHomeOrder,
-} from './champions-league-semi-final-draw';
-import { SEASON_LOTS_SAMPLING_ALGORITHM } from './season-lots-sampler';
+} from './semi-final-draw';
+import { SEASON_LOTS_SAMPLING_ALGORITHM } from '../season-lots-sampler';
 
 const options = { maxGoals: 40, tailTolerance: 1e-10 };
 const nextNumerator = 2 ** -53;

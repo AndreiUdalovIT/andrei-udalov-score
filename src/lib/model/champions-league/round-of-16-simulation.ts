@@ -1,23 +1,23 @@
-import { CHAMPIONS_LEAGUE_PLAY_OFF_BANDS } from './champions-league-play-off-draw';
-import { copyChampionsLeaguePlayOffDrawMetadata } from './champions-league-play-off-simulation';
+import { CHAMPIONS_LEAGUE_PLAY_OFF_BANDS } from './play-off-draw';
+import { copyChampionsLeaguePlayOffDrawMetadata } from './play-off-simulation';
 import {
   CHAMPIONS_LEAGUE_ROUND_OF_16_BANDS,
   CHAMPIONS_LEAGUE_ROUND_OF_16_DRAW_ALGORITHM,
   type ChampionsLeagueRoundOf16Tie,
   type RecordedChampionsLeagueRoundOf16Draw,
   type SimulatedChampionsLeagueRoundOf16Draw,
-} from './champions-league-round-of-16-draw';
+} from './round-of-16-draw';
 import {
   prepareChampionsLeagueTwoLegRound,
   type ChampionsLeagueTwoLegMatchInputs,
   type ChampionsLeagueTwoLegPreparation,
-} from './champions-league-two-leg-round';
+} from './two-leg-round';
 import {
   KNOCKOUT_SAMPLING_ALGORITHM,
   type SampledKnockout,
-} from './knockout-sampler';
-import type { PoissonDistributionOptions } from './poisson-distribution';
-import { SEASON_LOTS_SAMPLING_ALGORITHM } from './season-lots-sampler';
+} from '../knockout-sampler';
+import type { PoissonDistributionOptions } from '../poisson-distribution';
+import { SEASON_LOTS_SAMPLING_ALGORITHM } from '../season-lots-sampler';
 
 export const CHAMPIONS_LEAGUE_ROUND_OF_16_SIMULATION_ALGORITHM =
   'ucl-slot-ordered-two-leg-round-of-16-v1';

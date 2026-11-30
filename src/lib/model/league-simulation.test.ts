@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { getCompetitionSeasonConfig } from '@/lib/config/competition-seasons';
 import type { SiteCompetitionCode } from '@/lib/config/competitions';
 
-import { CHAMPIONS_LEAGUE_PHASE_RANKING_ALGORITHM } from './champions-league-phase-ranking';
+import { CHAMPIONS_LEAGUE_PHASE_RANKING_ALGORITHM } from './champions-league/phase-ranking';
 import { KNOCKOUT_SAMPLING_ALGORITHM } from './knockout-sampler';
 import {
   createLeagueSimulation,

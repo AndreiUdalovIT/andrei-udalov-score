@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 
 import { LocalTime } from '@/components/common/local-time';
 import { Button } from '@/components/ui/button';
-import type { ChampionsLeagueForecastResult } from '@/lib/model/champions-league-forecast';
-import type { StoredChampionsLeagueForecast } from '@/lib/model/champions-league-knockout-snapshot';
+import type { ChampionsLeagueForecastResult } from '@/lib/model/champions-league/forecast';
+import type { StoredChampionsLeagueForecast } from '@/lib/model/champions-league/knockout-snapshot';
 import type { LeagueSimulationResult } from '@/lib/model/league-simulation';
 import type { RandomSeed } from '@/lib/model/seeded-random';
 import {

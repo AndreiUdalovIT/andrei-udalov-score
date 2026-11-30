@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createChampionsLeagueKnockoutForecasts } from '@/lib/model/champions-league-knockout-forecasts';
+import { createChampionsLeagueKnockoutForecasts } from './knockout-forecasts';
 
 function venue(attack: number, defence: number) {
   return {

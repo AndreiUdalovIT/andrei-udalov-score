@@ -1,17 +1,17 @@
 import type {
   ChampionsLeagueFinalFixture,
   ChampionsLeagueFinalMatchInputs,
-} from './champions-league-final-simulation';
-import type { ChampionsLeagueKnockoutObservation } from './champions-league-knockout-observation';
-import type { ChampionsLeagueMatchProviders } from './champions-league-simulation';
-import type { ChampionsLeagueTwoLegMatchInputs } from './champions-league-two-leg-round';
+} from './final-simulation';
+import type { ChampionsLeagueKnockoutObservation } from './knockout-observation';
+import type { ChampionsLeagueMatchProviders } from './simulation';
+import type { ChampionsLeagueTwoLegMatchInputs } from './two-leg-round';
 import type {
   KnockoutExtraTimeInput,
   KnockoutLegInput,
   KnockoutPenaltiesInput,
-} from './knockout-sampler';
-import { createChampionsLeagueKnockoutFixtureLookup } from './match-knockout-fixtures';
-import { isPrematchFixture } from './prediction-eligibility';
+} from '../knockout-sampler';
+import { createChampionsLeagueKnockoutFixtureLookup } from './knockout-fixtures';
+import { isPrematchFixture } from '../prediction-eligibility';
 
 type Observation = ChampionsLeagueKnockoutObservation;
 type ObservedScore = NonNullable<Observation['result']>;

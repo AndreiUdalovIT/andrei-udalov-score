@@ -16,7 +16,7 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
-import type { StoredChampionsLeagueForecast } from '@/lib/model/champions-league-knockout-snapshot';
+import type { StoredChampionsLeagueForecast } from '@/lib/model/champions-league/knockout-snapshot';
 import type { ExpectedGoals } from '@/lib/model/expected-goals';
 import type { LeagueSimulationResult } from '@/lib/model/league-simulation';
 import type { MatchProbabilities } from '@/lib/model/match-probabilities';

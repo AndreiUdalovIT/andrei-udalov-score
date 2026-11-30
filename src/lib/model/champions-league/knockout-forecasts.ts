@@ -1,8 +1,8 @@
-import { calculateExpectedGoals } from './expected-goals';
-import type { LeagueAverages } from './league-averages';
-import type { RegularizedVenueStrength } from './regularized-strengths';
+import { calculateExpectedGoals } from '../expected-goals';
+import type { LeagueAverages } from '../league-averages';
+import type { RegularizedVenueStrength } from '../regularized-strengths';
 
-import type { ChampionsLeagueKnockoutForecasts } from './champions-league-match-providers';
+import type { ChampionsLeagueKnockoutForecasts } from './match-providers';
 
 export type ChampionsLeagueKnockoutStrengths = Readonly<{
   league: Readonly<LeagueAverages> | null;

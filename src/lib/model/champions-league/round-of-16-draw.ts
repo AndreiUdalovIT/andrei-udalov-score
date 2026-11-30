@@ -2,16 +2,16 @@ import {
   CHAMPIONS_LEAGUE_PLAY_OFF_DRAW_ALGORITHM,
   createChampionsLeaguePlayOffDraw,
   type ChampionsLeaguePlayOffTie,
-} from './champions-league-play-off-draw';
+} from './play-off-draw';
 import {
   CHAMPIONS_LEAGUE_PLAY_OFF_SIMULATION_ALGORITHM,
   type ChampionsLeaguePlayOffSample,
-} from './champions-league-play-off-simulation';
-import { KNOCKOUT_SAMPLING_ALGORITHM } from './knockout-sampler';
+} from './play-off-simulation';
+import { KNOCKOUT_SAMPLING_ALGORITHM } from '../knockout-sampler';
 import {
   createSeasonLotsSampler,
   type SEASON_LOTS_SAMPLING_ALGORITHM,
-} from './season-lots-sampler';
+} from '../season-lots-sampler';
 
 export const CHAMPIONS_LEAGUE_ROUND_OF_16_DRAW_ALGORITHM =
   'ucl-round-of-16-ranked-bowls-v1';

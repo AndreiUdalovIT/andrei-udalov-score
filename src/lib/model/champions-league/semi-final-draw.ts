@@ -2,14 +2,14 @@ import type {
   ChampionsLeagueQuarterFinalTie,
   RecordedChampionsLeagueQuarterFinalDraw,
   SimulatedChampionsLeagueQuarterFinalDraw,
-} from './champions-league-quarter-final-draw';
+} from './quarter-final-draw';
 import {
   CHAMPIONS_LEAGUE_QUARTER_FINAL_SIMULATION_ALGORITHM,
   copyChampionsLeagueQuarterFinalDraw,
   type ChampionsLeagueQuarterFinalSample,
-} from './champions-league-quarter-final-simulation';
-import { KNOCKOUT_SAMPLING_ALGORITHM } from './knockout-sampler';
-import { createSeasonLotsSampler } from './season-lots-sampler';
+} from './quarter-final-simulation';
+import { KNOCKOUT_SAMPLING_ALGORITHM } from '../knockout-sampler';
+import { createSeasonLotsSampler } from '../season-lots-sampler';
 
 export const CHAMPIONS_LEAGUE_SEMI_FINAL_DRAW_ALGORITHM =
   'ucl-semi-final-bracket-paths-v1';

@@ -95,6 +95,37 @@ test('the skip link transfers keyboard focus to the main content', async ({
   await expect(page.getByRole('main')).toBeFocused();
 });
 
+test('the desktop header stays visible while scrolling', async ({ page }) => {
+  for (const width of [1024, 1100, 1440]) {
+    await page.setViewportSize({ width, height: 400 });
+    await page.goto('/');
+    const header = page.getByRole('banner');
+    await expect(header).toBeVisible();
+    await expect(
+      page.getByRole('navigation', { name: 'Даты матчей' }),
+    ).toBeVisible();
+
+    await page.evaluate(() =>
+      window.scrollTo(0, document.documentElement.scrollHeight),
+    );
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await expect.poll(async () => (await header.boundingBox())?.y).toBe(0);
+    await expect(header).toBeInViewport();
+
+    const skipLink = page.getByRole('link', { name: 'Перейти к содержимому' });
+    await skipLink.focus();
+    await page.keyboard.press('Enter');
+    const main = page.getByRole('main');
+    await expect(main).toBeFocused();
+    const headerBottom = await header.evaluate(
+      (element) => element.getBoundingClientRect().bottom,
+    );
+    await expect
+      .poll(() => main.evaluate((element) => element.getBoundingClientRect().top))
+      .toBeGreaterThanOrEqual(headerBottom);
+  }
+});
+
 test('the compact desktop menu opens a section', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 900 });
   await page.goto('/');

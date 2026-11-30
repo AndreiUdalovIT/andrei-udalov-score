@@ -19,7 +19,7 @@ import { ThemeToggle } from './theme-toggle';
 export function Header() {
   return (
     <>
-      <header className="hidden border-b bg-background lg:block">
+      <header className="sticky top-0 z-20 hidden border-b bg-background lg:block">
         <div
           className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-8 nav:gap-6"
         >

@@ -206,8 +206,8 @@ export function MyTeams({ cards = [] }: { cards?: readonly MyTeamCardProps[] }) 
           {cards.map((card) => (
             <li
               key={card.team.id}
-              className="w-[min(18.5rem,calc(100%_-_1rem))] min-w-0 shrink-0
-                snap-start @xl:w-auto"
+              className="w-[min(18.5rem,calc(100%-1rem))] min-w-0 shrink-0 snap-start
+                @xl:w-auto"
             >
               <MyTeamCard {...card} />
             </li>

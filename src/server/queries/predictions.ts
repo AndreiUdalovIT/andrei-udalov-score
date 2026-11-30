@@ -15,6 +15,35 @@ const predictionLookupSchema = z.object({
   modelVersion: z.string().refine((version) => version.trim().length > 0),
 });
 
+export const publishedPredictionOrder = [
+  desc(predictions.dataCutoff),
+  desc(predictions.recordedAt),
+  desc(predictions.id),
+] as const;
+
+/** Eligibility for a publication joined to the current fixture. */
+export function publishedPredictionForFixture(modelVersion: string) {
+  return and(
+    eq(predictions.matchId, matches.id),
+    eq(predictions.source, 'published'),
+    eq(predictions.modelVersion, modelVersion),
+    eq(predictions.homeTeamId, matches.homeTeamId),
+    eq(predictions.awayTeamId, matches.awayTeamId),
+    eq(predictions.kickoffAt, matches.utcDate),
+    inArray(matches.status, [
+      'SCHEDULED',
+      'TIMED',
+      'IN_PLAY',
+      'PAUSED',
+      'EXTRA_TIME',
+      'PENALTY_SHOOTOUT',
+      'FINISHED',
+      'SUSPENDED',
+    ]),
+    lte(predictions.publishedAt, sql`now()`),
+  );
+}
+
 export async function getMatchPrediction(matchId: number, modelVersion: string) {
   'use cache';
 
@@ -67,33 +96,9 @@ export async function loadMatchPredictionAssessment(
         },
       })
       .from(predictions)
-      .innerJoin(matches, eq(predictions.matchId, matches.id))
-      .where(
-        and(
-          eq(predictions.matchId, input.data.matchId),
-          eq(predictions.source, 'published'),
-          eq(predictions.modelVersion, input.data.modelVersion),
-          eq(predictions.homeTeamId, matches.homeTeamId),
-          eq(predictions.awayTeamId, matches.awayTeamId),
-          eq(predictions.kickoffAt, matches.utcDate),
-          inArray(matches.status, [
-            'SCHEDULED',
-            'TIMED',
-            'IN_PLAY',
-            'PAUSED',
-            'EXTRA_TIME',
-            'PENALTY_SHOOTOUT',
-            'FINISHED',
-            'SUSPENDED',
-          ]),
-          lte(predictions.publishedAt, sql`now()`),
-        ),
-      )
-      .orderBy(
-        desc(predictions.dataCutoff),
-        desc(predictions.recordedAt),
-        desc(predictions.id),
-      )
+      .innerJoin(matches, publishedPredictionForFixture(input.data.modelVersion))
+      .where(eq(predictions.matchId, input.data.matchId))
+      .orderBy(...publishedPredictionOrder)
       .limit(1);
 
     if (snapshot === undefined) return null;

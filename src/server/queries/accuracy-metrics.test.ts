@@ -9,7 +9,11 @@ import { summarizeMatchAccuracy } from '@/lib/model/accuracy-metrics';
 import { calculateMatchProbabilities } from '@/lib/model/match-probabilities';
 
 import * as schema from '../db/schema';
-import { loadMatchAccuracyRows, type MatchAccuracyScope } from './accuracy-metrics';
+import {
+  loadMatchAccuracyReport,
+  loadMatchAccuracyRows,
+  type MatchAccuracyScope,
+} from './accuracy-metrics';
 
 const state = vi.hoisted(() => ({
   database: null as PgliteDatabase<typeof schema> | null,
@@ -211,6 +215,54 @@ describe('match accuracy sample lookup', () => {
     expect(backtestRows.map((row) => row.predictionId)).toEqual([backtest!.id]);
   });
 
+  it('reports the chosen scope and scores both home and away matches for the selected team', async () => {
+    const asAway = { homeTeamId: 62, awayTeamId: 57 };
+    const otherTeams = { homeTeamId: 62, awayTeamId: 61 };
+    await database
+      .insert(schema.predictions)
+      .values([
+        prediction(100),
+        prediction(101, asAway),
+        prediction(102, otherTeams),
+      ]);
+    await database
+      .insert(schema.matchObservations)
+      .values([
+        observation(100, { homeGoals90: 2, awayGoals90: 0 }),
+        observation(101, { ...asAway, homeGoals90: 0, awayGoals90: 1 }),
+        observation(102, otherTeams),
+      ]);
+    const teamScope = { ...scope, teamId: 57 };
+    state.queryCount = 0;
+
+    const report = await loadMatchAccuracyReport(teamScope);
+    expect(state.queryCount).toBe(1);
+    expect(report.scope).toEqual(teamScope);
+    expect(report.scope.from).not.toBe(teamScope.from);
+    expect(report.summary).toMatchObject({
+      sampleSize: 2,
+      correctCount: 1,
+      metrics: { accuracy: 0.5 },
+    });
+    expect(
+      (await loadMatchAccuracyRows(teamScope)).map(({ matchId }) => matchId),
+    ).toEqual([100, 101]);
+    expect((await loadMatchAccuracyReport(scope)).summary.sampleSize).toBe(3);
+  });
+
+  it('retains the report scope when no match can be scored', async () => {
+    const teamScope = {
+      ...scope,
+      source: 'backtest' as const,
+      modelVersion: 'poisson-v2',
+      teamId: 62,
+    };
+    await expect(loadMatchAccuracyReport(teamScope)).resolves.toEqual({
+      scope: teamScope,
+      summary: { sampleSize: 0, correctCount: 0, metrics: null },
+    });
+  });
+
   it('keeps outcome metrics available for a stored forecast without exact-score candidates', async () => {
     const saved = prediction(100);
     await database.insert(schema.predictions).values({
@@ -300,6 +352,9 @@ describe('match accuracy sample lookup', () => {
     await expect(
       loadMatchAccuracyRows({ ...scope, resultsBefore: new Date(NaN) }),
     ).rejects.toThrow(RangeError);
+    await expect(loadMatchAccuracyReport({ ...scope, teamId: 1.5 })).rejects.toThrow(
+      RangeError,
+    );
     expect(state.queryCount).toBe(0);
   });
 

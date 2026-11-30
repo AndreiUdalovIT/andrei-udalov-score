@@ -1,10 +1,13 @@
 import 'server-only';
 
-import { and, asc, desc, eq, gte, lt, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, lt, lte, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { competitionConfig, type CompetitionCode } from '@/lib/config/competitions';
-import type { MatchAccuracyRow } from '@/lib/model/accuracy-metrics';
+import {
+  summarizeMatchAccuracy,
+  type MatchAccuracyRow,
+} from '@/lib/model/accuracy-metrics';
 
 import { db } from '../db/client';
 import { competitions, matchObservations, predictions } from '../db/schema';
@@ -17,6 +20,7 @@ const accuracyScopeSchema = z.object({
   from: z.date(),
   until: z.date(),
   resultsBefore: z.date(),
+  teamId: z.int32().optional(),
 });
 
 export type MatchAccuracyScope = z.infer<typeof accuracyScopeSchema>;
@@ -25,6 +29,19 @@ export type StoredMatchAccuracyRow = MatchAccuracyRow & {
   readonly kickoffAt: Date;
 };
 
+export async function loadMatchAccuracyRows(
+  scope: Readonly<MatchAccuracyScope>,
+): Promise<StoredMatchAccuracyRow[]> {
+  const sample = await loadMatchAccuracySample(scope);
+  return sample.rows;
+}
+
+/** Report metrics for the selected version, source, period and optional team. */
+export async function loadMatchAccuracyReport(scope: Readonly<MatchAccuracyScope>) {
+  const sample = await loadMatchAccuracySample(scope);
+  return { scope: sample.scope, summary: summarizeMatchAccuracy(sample.rows) };
+}
+
 /**
  * Select one saved forecast per fixture in [from, until) for one source and version.
  * Score against the latest observation strictly before resultsBefore. Select that
@@ -32,17 +49,28 @@ export type StoredMatchAccuracyRow = MatchAccuracyRow & {
  * can invalidate an older result. Retrospective forecasts may be recorded after
  * the result cutoff because their recorded time is separate from their data cutoff.
  */
-export async function loadMatchAccuracyRows(
+async function loadMatchAccuracySample(
   scope: Readonly<MatchAccuracyScope>,
-): Promise<StoredMatchAccuracyRow[]> {
+): Promise<{ scope: MatchAccuracyScope; rows: StoredMatchAccuracyRow[] }> {
   const input = accuracyScopeSchema.safeParse(scope);
   if (!input.success || input.data.from >= input.data.until) {
     throw new RangeError('invalid match accuracy scope');
   }
-  const { competitionCode, source, modelVersion } = input.data;
-  const from = new Date(input.data.from.getTime());
-  const until = new Date(input.data.until.getTime());
-  const resultsBefore = new Date(input.data.resultsBefore.getTime());
+  const selectedScope = {
+    ...input.data,
+    from: new Date(input.data.from.getTime()),
+    until: new Date(input.data.until.getTime()),
+    resultsBefore: new Date(input.data.resultsBefore.getTime()),
+  };
+  const {
+    competitionCode,
+    source,
+    modelVersion,
+    teamId,
+    from,
+    until,
+    resultsBefore,
+  } = selectedScope;
 
   try {
     const result = db
@@ -66,7 +94,7 @@ export async function loadMatchAccuracyRows(
       .limit(1)
       .as('match_result');
 
-    return await db
+    const rows = await db
       .selectDistinctOn([predictions.matchId], {
         matchId: predictions.matchId,
         predictionId: predictions.id,
@@ -102,6 +130,12 @@ export async function loadMatchAccuracyRows(
           eq(competitions.code, competitionCode),
           eq(predictions.source, source),
           eq(predictions.modelVersion, modelVersion),
+          teamId === undefined
+            ? undefined
+            : or(
+                eq(predictions.homeTeamId, teamId),
+                eq(predictions.awayTeamId, teamId),
+              ),
           gte(predictions.kickoffAt, from),
           lt(predictions.kickoffAt, until),
           lt(predictions.kickoffAt, resultsBefore),
@@ -117,6 +151,7 @@ export async function loadMatchAccuracyRows(
         desc(predictions.recordedAt),
         desc(predictions.id),
       );
+    return { scope: selectedScope, rows };
   } catch {
     // Driver errors may contain connection details or query parameters.
     throw new Error('match accuracy rows could not be loaded');

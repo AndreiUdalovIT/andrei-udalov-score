@@ -64,6 +64,90 @@ describe('summarizeMatchAccuracy', () => {
     expect(result.metrics?.brierScore).toBeCloseTo((0.245 + 0.38 + 1.145) / 3, 12);
     expect(result.metrics?.accuracyInterval95.lower).toBeCloseTo(0.2076596, 6);
     expect(result.metrics?.accuracyInterval95.upper).toBeCloseTo(0.9385081, 6);
+    for (const bins of Object.values(result.metrics!.calibration)) {
+      expect(bins.reduce((count, bin) => count + bin.count, 0)).toBe(
+        result.sampleSize,
+      );
+    }
+  });
+
+  it('compares the mean predicted probability with the observed frequency in each outcome bin', () => {
+    const { metrics } = summarizeMatchAccuracy([
+      matchRow(1, 1, 0, {
+        outcomes: { home: 0.2, draw: 0.5, away: 0.3 },
+        favorite: 'draw',
+        tailUpperBound: 0,
+      }),
+      matchRow(2, 0, 0, {
+        outcomes: { home: 0.25, draw: 0.25, away: 0.5 },
+        favorite: 'away',
+        tailUpperBound: 0,
+      }),
+    ]);
+    const { home, draw, away } = metrics!.calibration;
+    expect(home).toHaveLength(10);
+    expect(home[2]).toEqual({
+      lower: 0.2,
+      upper: 0.3,
+      count: 2,
+      meanProbability: 0.225,
+      observedFrequency: 0.5,
+    });
+    expect(home[1]).toEqual({
+      lower: 0.1,
+      upper: 0.2,
+      count: 0,
+      meanProbability: null,
+      observedFrequency: null,
+    });
+    expect(draw[2]).toMatchObject({
+      count: 1,
+      meanProbability: 0.25,
+      observedFrequency: 1,
+    });
+    expect(draw[5]).toMatchObject({
+      count: 1,
+      meanProbability: 0.5,
+      observedFrequency: 0,
+    });
+    expect(away[3]).toMatchObject({
+      count: 1,
+      meanProbability: 0.3,
+      observedFrequency: 0,
+    });
+    expect(away[5]).toMatchObject({
+      count: 1,
+      meanProbability: 0.5,
+      observedFrequency: 0,
+    });
+  });
+
+  it('includes zero in the first bin and one in the final bin', () => {
+    const { metrics } = summarizeMatchAccuracy([
+      matchRow(1, 0, 1, {
+        outcomes: { home: 1, draw: 0, away: 0 },
+        favorite: 'home',
+        tailUpperBound: 0,
+      }),
+    ]);
+    const { home, draw, away } = metrics!.calibration;
+    expect(home[9]).toEqual({
+      lower: 0.9,
+      upper: 1,
+      count: 1,
+      meanProbability: 1,
+      observedFrequency: 0,
+    });
+    expect(draw[0]).toMatchObject({
+      count: 1,
+      meanProbability: 0,
+      observedFrequency: 0,
+    });
+    expect(away[0]).toMatchObject({
+      count: 1,
+      meanProbability: 0,
+      observedFrequency: 1,
+    });
   });
 
   it('calculates the always-home baseline from the observed home-win rate', () => {
@@ -106,10 +190,11 @@ describe('summarizeMatchAccuracy', () => {
       favorite: 'home',
       tailUpperBound: 0.1,
     });
-    expect(summarizeMatchAccuracy([row]).metrics?.brierScore).toBeCloseTo(
-      104 / 81,
-      12,
-    );
+    const { metrics } = summarizeMatchAccuracy([row]);
+    expect(metrics?.brierScore).toBeCloseTo(104 / 81, 12);
+    const bin = metrics?.calibration.home[6];
+    expect(bin).toMatchObject({ count: 1, observedFrequency: 0 });
+    expect(bin?.meanProbability).toBeCloseTo(2 / 3, 12);
   });
 
   it('uses the saved favorite even when the displayed home and away percentages tie', () => {

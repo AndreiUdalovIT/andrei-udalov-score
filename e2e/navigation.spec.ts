@@ -28,12 +28,27 @@ test('sections navigate, highlight the current route and support browser history
 test('the match day stays in the URL, calendar link and browser history', async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
   await page.goto('/?date=2026-11-30');
   const days = page.getByRole('navigation', { name: 'Даты матчей' });
   const selected = days.locator('[aria-current="date"] time');
   const calendar = days.getByRole('link', { name: 'Весь календарь' });
 
   await expect(selected).toHaveAttribute('datetime', '2026-11-30');
+  await expect(days.locator('a time')).toHaveText(
+    ['28.11', '29.11', '30.11', '01.12', '02.12'],
+    { useInnerText: true },
+  );
+  const dateOverflows = await days.locator('a:has(time)').evaluateAll((links) =>
+    links.some((link) => {
+      const time = link.querySelector('time');
+      return (
+        time !== null &&
+        time.getBoundingClientRect().width > link.getBoundingClientRect().width
+      );
+    }),
+  );
+  expect(dateOverflows).toBe(false);
   await days.locator('a[href="/?date=2026-12-01"]').click();
   await expect(page).toHaveURL('/?date=2026-12-01');
   await expect(selected).toHaveAttribute('datetime', '2026-12-01');

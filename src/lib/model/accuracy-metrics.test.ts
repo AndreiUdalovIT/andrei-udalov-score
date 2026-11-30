@@ -1,0 +1,144 @@
+import { describe, expect, it } from 'vitest';
+
+import { summarizeMatchAccuracy, type MatchAccuracyRow } from './accuracy-metrics';
+import { calculateMatchProbabilities } from './match-probabilities';
+
+const homePrediction = {
+  outcomes: { home: 0.6, draw: 0.25, away: 0.15 },
+  favorite: 'home',
+  tailUpperBound: 0,
+} as const;
+
+function matchRow(
+  matchId: number,
+  homeGoals90: number,
+  awayGoals90: number,
+  prediction: MatchAccuracyRow['prediction'] = homePrediction,
+): MatchAccuracyRow {
+  return {
+    matchId,
+    match: {
+      status: 'FINISHED',
+      homeTeamId: 1,
+      awayTeamId: 2,
+      homeGoals90,
+      awayGoals90,
+    },
+    prediction,
+  };
+}
+
+describe('summarizeMatchAccuracy', () => {
+  it('scores three outcomes and both baselines over the same finished matches', () => {
+    const draw = matchRow(2, 0, 0, {
+      outcomes: { home: 0.2, draw: 0.5, away: 0.3 },
+      favorite: 'draw',
+      tailUpperBound: 0,
+    });
+    const away = matchRow(3, 1, 2);
+    const inProgress = matchRow(4, 2, 1);
+    const noFinalScore = matchRow(5, 2, 1);
+    const result = summarizeMatchAccuracy([
+      matchRow(1, 2, 1),
+      draw,
+      away,
+      { ...inProgress, match: { ...inProgress.match, status: 'IN_PLAY' } },
+      {
+        ...noFinalScore,
+        match: { ...noFinalScore.match, homeGoals90: null },
+      },
+      matchRow(6, 2, 1, null),
+    ]);
+
+    expect(result).toMatchObject({
+      sampleSize: 3,
+      correctCount: 2,
+      metrics: {
+        accuracy: 2 / 3,
+        baselines: {
+          uniformBrierScore: 2 / 3,
+          alwaysHome: { accuracy: 1 / 3, brierScore: 4 / 3 },
+        },
+      },
+    });
+    expect(result.metrics?.brierScore).toBeCloseTo((0.245 + 0.38 + 1.145) / 3, 12);
+    expect(result.metrics?.accuracyInterval95.lower).toBeCloseTo(0.2076596, 6);
+    expect(result.metrics?.accuracyInterval95.upper).toBeCloseTo(0.9385081, 6);
+  });
+
+  it('calculates the always-home baseline from the observed home-win rate', () => {
+    const rows = Array.from({ length: 25 }, (_, index) =>
+      matchRow(index + 1, index < 11 ? 2 : 0, 1),
+    );
+    expect(summarizeMatchAccuracy(rows).metrics?.baselines.alwaysHome).toEqual({
+      accuracy: 0.44,
+      brierScore: 1.12,
+    });
+  });
+
+  it.each([
+    { awayGoals: 0, score: 0, lower: 0.2065493144, upper: 1 },
+    { awayGoals: 2, score: 2, lower: 0, upper: 0.7934506856 },
+  ])(
+    'uses Wilson bounds at the extreme accuracy rates with one match',
+    (expected) => {
+      const row = matchRow(1, 1, expected.awayGoals, {
+        outcomes: { home: 1, draw: 0, away: 0 },
+        favorite: 'home',
+        tailUpperBound: 0,
+      });
+      const { metrics } = summarizeMatchAccuracy([row]);
+      expect(metrics?.brierScore).toBe(expected.score);
+      expect(metrics?.accuracyInterval95.lower).toBeCloseTo(expected.lower, 9);
+      expect(metrics?.accuracyInterval95.upper).toBeCloseTo(expected.upper, 9);
+    },
+  );
+
+  it('returns an empty sample when no match can be scored', () => {
+    const empty = { sampleSize: 0, correctCount: 0, metrics: null };
+    expect(summarizeMatchAccuracy([])).toEqual(empty);
+    expect(summarizeMatchAccuracy([matchRow(1, 2, 1, null)])).toEqual(empty);
+  });
+
+  it('conditions the saved probabilities on the retained score mass', () => {
+    const row = matchRow(1, 0, 1, {
+      outcomes: { home: 0.6, draw: 0.2, away: 0.1 },
+      favorite: 'home',
+      tailUpperBound: 0.1,
+    });
+    expect(summarizeMatchAccuracy([row]).metrics?.brierScore).toBeCloseTo(
+      104 / 81,
+      12,
+    );
+  });
+
+  it('uses the saved favorite even when the displayed home and away percentages tie', () => {
+    const prediction = calculateMatchProbabilities(1.5, 1.501, {
+      tailTolerance: 1e-10,
+      maxGoals: 64,
+    })!;
+    expect(prediction.percentages.home).toBe(prediction.percentages.away);
+    expect(
+      summarizeMatchAccuracy([matchRow(1, 0, 1, prediction)]).correctCount,
+    ).toBe(1);
+  });
+
+  it('rejects duplicate match IDs', () => {
+    expect(() =>
+      summarizeMatchAccuracy([matchRow(1, 2, 1), matchRow(1, 2, 1, null)]),
+    ).toThrow('accuracy match IDs must be unique');
+  });
+
+  it.each([
+    { ...homePrediction, outcomes: { home: Infinity, draw: 0, away: 0 } },
+    { ...homePrediction, outcomes: { home: -0.1, draw: 0.6, away: 0.5 } },
+    { ...homePrediction, outcomes: { home: 0, draw: 0, away: 0 } },
+    { ...homePrediction, outcomes: { home: 0.5, draw: 0.5, away: 0.5 } },
+    { ...homePrediction, outcomes: { home: 0.4, draw: 0.3, away: 0.1 } },
+    { ...homePrediction, tailUpperBound: NaN },
+  ])('rejects invalid outcome probabilities %#', (prediction) => {
+    expect(() => summarizeMatchAccuracy([matchRow(1, 2, 1, prediction)])).toThrow(
+      RangeError,
+    );
+  });
+});

@@ -1,4 +1,5 @@
 import { LocalTime } from '@/components/common/local-time';
+import { MatchRow } from '@/components/football/match-row';
 import { MatchStatus } from '@/components/football/match-status';
 import { PredictionBar } from '@/components/football/prediction-bar';
 import { ResultBadge } from '@/components/football/result-badge';
@@ -39,6 +40,53 @@ export function FootballSection() {
       note="Время — в часовом поясе браузера; сервер рисует своё, скрипт исправляет до отрисовки."
     >
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+        <div className="flex flex-col gap-2 lg:col-span-2">
+          <span className="text-caption text-muted-foreground">MatchRow</span>
+          <div className="divide-y divide-border rounded-lg border bg-card">
+            <MatchRow
+              id={560642}
+              status="TIMED"
+              kickoff={KICKOFF}
+              homeTeam={{
+                name: 'Arsenal',
+                crest: 'https://crests.football-data.org/57.png',
+                favorite: true,
+              }}
+              awayTeam={{
+                name: 'Chelsea',
+                crest: 'https://crests.football-data.org/61.png',
+              }}
+              homeGoals={null}
+              awayGoals={null}
+              prediction={{
+                percentages: { home: 46, draw: 25, away: 29 },
+                favorite: 'home',
+              }}
+            />
+            <MatchRow
+              id={560643}
+              status="FINISHED"
+              kickoff={KICKOFF}
+              homeTeam={{
+                name: 'Manchester City',
+                shortName: 'Man City',
+                crest: 'https://crests.football-data.org/65.png',
+              }}
+              awayTeam={{
+                name: 'Fulham',
+                crest: 'https://crests.football-data.org/63.png',
+              }}
+              homeGoals={1}
+              awayGoals={1}
+              prediction={{
+                percentages: { home: 47, draw: 26, away: 27 },
+                favorite: 'home',
+                outcome: 'draw',
+              }}
+            />
+          </div>
+        </div>
+
         <Demo label="ResultBadge · В / Н / П">
           <ResultBadge result="W" />
           <ResultBadge result="D" />

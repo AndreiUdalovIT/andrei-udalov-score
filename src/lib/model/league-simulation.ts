@@ -10,11 +10,9 @@ import {
   rankChampionsLeaguePhase,
   type ChampionsLeaguePhaseRanking,
   type ChampionsLeaguePhaseTieBreakContext,
-} from './champions-league-phase-ranking';
+} from './champions-league/phase-ranking';
 import {
-  createKnockoutSampler,
   KNOCKOUT_SAMPLING_ALGORITHM,
-  type KnockoutLegInput,
   type KnockoutSampler,
 } from './knockout-sampler';
 import {
@@ -56,6 +54,11 @@ import {
   planSerieAPlayOffs,
   type SerieAPlayOffEvent,
 } from './serie-a-play-off-plan';
+import {
+  copySerieAPlayOffScenarios,
+  prepareSerieAPlayOffs,
+  type SerieAPlayOffScenario,
+} from './serie-a-play-off-sampling';
 import { rankSerieASeason, SERIE_A_RANKING_ALGORITHM } from './serie-a-ranking';
 import {
   projectSeasonStats,
@@ -63,20 +66,9 @@ import {
   type ProjectedSeasonStats,
 } from './season-stats';
 
+export type { SerieAPlayOffScenario } from './serie-a-play-off-sampling';
+
 export const LEAGUE_SIMULATION_ALGORITHM = 'seeded-fixed-rate-league-simulation-v5';
-
-type PlayOffGoalRates = Readonly<{ homeRate90: number; awayRate90: number }>;
-
-export type SerieAPlayOffScenario = {
-  readonly higherTeamId: number;
-  readonly lowerTeamId: number;
-  readonly higherHome: PlayOffGoalRates;
-  /** Chance that the higher mini-table seed wins the shootout, if needed. */
-  readonly higherSeedShootoutWinProbability: number;
-} & (
-  | { readonly kind: 'title' }
-  | { readonly kind: 'survival'; readonly lowerHome: PlayOffGoalRates }
-);
 
 type FixedContext = {
   /** Applicable club coefficients and explicit final disciplinary totals for CL. */
@@ -179,97 +171,6 @@ const rankingAlgorithms: Partial<Record<SiteCompetitionCode, string>> = {
   FL1: LIGUE1_RANKING_ALGORITHM,
   CL: CHAMPIONS_LEAGUE_PHASE_RANKING_ALGORITHM,
 };
-
-function copySerieAPlayOffScenarios(
-  scenarios: readonly SerieAPlayOffScenario[],
-): SerieAPlayOffScenario[] {
-  function copyRates(rates: PlayOffGoalRates): PlayOffGoalRates {
-    if (rates == null) throw new RangeError('play-off goal rates are required');
-    return { homeRate90: rates.homeRate90, awayRate90: rates.awayRate90 };
-  }
-
-  return Array.from(scenarios, (scenario): SerieAPlayOffScenario => {
-    if (scenario == null)
-      throw new RangeError('play-off scenarios cannot contain missing rows');
-    const pair = {
-      higherTeamId: scenario.higherTeamId,
-      lowerTeamId: scenario.lowerTeamId,
-      higherHome: copyRates(scenario.higherHome),
-      higherSeedShootoutWinProbability: scenario.higherSeedShootoutWinProbability,
-    };
-    if (scenario.kind === 'title') return { ...pair, kind: 'title' };
-    if (scenario.kind === 'survival')
-      return { ...pair, kind: 'survival', lowerHome: copyRates(scenario.lowerHome) };
-    throw new RangeError('play-off scenarios must be title or survival');
-  }).sort(
-    (left, right) =>
-      Number(left.kind === 'survival') - Number(right.kind === 'survival') ||
-      left.higherTeamId - right.higherTeamId ||
-      left.lowerTeamId - right.lowerTeamId,
-  );
-}
-
-function playOffKey(
-  kind: SerieAPlayOffEvent['kind'],
-  higherTeamId: number,
-  lowerTeamId: number,
-): string {
-  return kind + ':' + higherTeamId + ':' + lowerTeamId;
-}
-
-function prepareSerieAPlayOffs(snapshot: LeagueSimulationSnapshot) {
-  const roster = new Set(snapshot.baseline.map((row) => row.teamId));
-  const samplers = new Map<string, KnockoutSampler | null>();
-  const tailByKind = { title: 0, survival: 0 };
-  for (const scenario of snapshot.fixedContext.serieAPlayOffScenarios) {
-    const { kind, higherTeamId, lowerTeamId, higherHome } = scenario;
-    const key = playOffKey(kind, higherTeamId, lowerTeamId);
-    if (
-      higherTeamId === lowerTeamId ||
-      !roster.has(higherTeamId) ||
-      !roster.has(lowerTeamId) ||
-      samplers.has(key)
-    ) {
-      throw new RangeError(
-        'play-off scenarios require distinct roster clubs and unique ordered pairs per kind',
-      );
-    }
-    const higherHomeLeg = {
-      kind: 'forecast' as const,
-      homeTeamId: higherTeamId,
-      awayTeamId: lowerTeamId,
-      ...higherHome,
-    };
-    const legs: KnockoutLegInput[] =
-      kind === 'title'
-        ? [{ ...higherHomeLeg, leg: 1 }]
-        : [
-            {
-              kind: 'forecast',
-              leg: 1,
-              homeTeamId: lowerTeamId,
-              awayTeamId: higherTeamId,
-              ...scenario.lowerHome,
-            },
-            { ...higherHomeLeg, leg: 2 },
-          ];
-    const sampler = createKnockoutSampler({
-      firstTeamId: higherTeamId,
-      secondTeamId: lowerTeamId,
-      legs,
-      extraTime: { kind: 'none' },
-      penalties: {
-        kind: 'forecast',
-        firstTeamWinProbability: scenario.higherSeedShootoutWinProbability,
-      },
-      sampling: snapshot.sampling,
-    });
-    samplers.set(key, sampler);
-    if (sampler !== null)
-      tailByKind[kind] = Math.max(tailByKind[kind], sampler.tailUpperBound);
-  }
-  return { samplers, tailUpperBound: tailByKind.title + tailByKind.survival };
-}
 
 function copyInput(input: LeagueSimulationInput): LeagueSimulationSnapshot {
   return {
@@ -434,7 +335,11 @@ export function createLeagueSimulation(
     throw new RangeError('fixed final context must belong to the selected league');
 
   const calendar = createSeasonCalendarSampler(snapshot.fixtures, snapshot.sampling);
-  const serieAPlayOffs = prepareSerieAPlayOffs(snapshot);
+  const serieAPlayOffs = prepareSerieAPlayOffs(
+    snapshot.baseline.map((row) => row.teamId),
+    context.serieAPlayOffScenarios,
+    snapshot.sampling,
+  );
   const previewScores: SeasonFixtureScore[] = snapshot.fixtures.map((fixture) => ({
     id: fixture.id,
     homeTeamId: fixture.homeTeamId,
@@ -576,12 +481,10 @@ export function createLeagueSimulation(
           event.selection === 'ordered-pair-known' &&
           event.decision === 'play-off-required';
         const sampler = selectedPair
-          ? serieAPlayOffs.samplers.get(
-              playOffKey(
-                event.kind,
-                event.higherSlot.candidateTeamIds[0]!,
-                event.lowerSlot.candidateTeamIds[0]!,
-              ),
+          ? serieAPlayOffs.getSampler(
+              event.kind,
+              event.higherSlot.candidateTeamIds[0]!,
+              event.lowerSlot.candidateTeamIds[0]!,
             )
           : undefined;
         if (sampler === undefined)
@@ -681,8 +584,7 @@ export function createLeagueSimulation(
           score: calendar.scoreSamplingAlgorithm,
           ranking: rankingAlgorithm,
           lots: SEASON_LOTS_SAMPLING_ALGORITHM,
-          knockout:
-            serieAPlayOffs.samplers.size === 0 ? null : KNOCKOUT_SAMPLING_ALGORITHM,
+          knockout: serieAPlayOffs.hasScenarios ? KNOCKOUT_SAMPLING_ALGORITHM : null,
         },
         lotPolicy: 'simulate-eligible-uniform-lots',
         samplingBounds: {

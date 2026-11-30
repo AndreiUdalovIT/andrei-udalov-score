@@ -1,7 +1,7 @@
 import 'server-only';
 
-import type { ChampionsLeagueForecastInput } from '@/lib/model/champions-league-forecast';
-import { snapshotChampionsLeagueKnockout } from '@/lib/model/champions-league-knockout-snapshot';
+import type { ChampionsLeagueForecastInput } from '@/lib/model/champions-league/forecast';
+import { snapshotChampionsLeagueKnockout } from '@/lib/model/champions-league/knockout-snapshot';
 import type { RandomSeed } from '@/lib/model/seeded-random';
 
 import {

@@ -4,7 +4,7 @@ import { getCompetitionSeasonConfig } from '@/lib/config/competition-seasons';
 import {
   championsLeagueKnockoutStages,
   type ChampionsLeagueKnockoutObservation,
-} from '@/lib/model/champions-league-knockout-observation';
+} from '@/lib/model/champions-league/knockout-observation';
 import { selectTrainingMatches } from '@/lib/model/matches';
 
 import type { matchObservations } from '../db/schema';

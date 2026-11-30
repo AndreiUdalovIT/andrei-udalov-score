@@ -8,11 +8,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import {
   CHAMPIONS_LEAGUE_FORECAST_ALGORITHM,
   createChampionsLeagueForecast,
-} from '@/lib/model/champions-league-forecast';
-import type { ChampionsLeagueKnockoutObservation } from '@/lib/model/champions-league-knockout-observation';
-import { restoreChampionsLeagueForecastInput } from '@/lib/model/champions-league-knockout-snapshot';
-import type { ChampionsLeagueMatchProviders } from '@/lib/model/champions-league-simulation';
-import type { ChampionsLeagueTwoLegMatchInputs } from '@/lib/model/champions-league-two-leg-round';
+} from '@/lib/model/champions-league/forecast';
+import type { ChampionsLeagueKnockoutObservation } from '@/lib/model/champions-league/knockout-observation';
+import { restoreChampionsLeagueForecastInput } from '@/lib/model/champions-league/knockout-snapshot';
+import type { ChampionsLeagueMatchProviders } from '@/lib/model/champions-league/simulation';
+import type { ChampionsLeagueTwoLegMatchInputs } from '@/lib/model/champions-league/two-leg-round';
 import type { SeasonCalendarFixture } from '@/lib/model/season-calendar-sampler';
 import { projectSeasonStats } from '@/lib/model/season-stats';
 

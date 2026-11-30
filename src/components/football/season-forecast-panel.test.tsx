@@ -5,12 +5,12 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import {
   CHAMPIONS_LEAGUE_FORECAST_ALGORITHM,
   type ChampionsLeagueForecastResult,
-} from '@/lib/model/champions-league-forecast';
+} from '@/lib/model/champions-league/forecast';
 import {
   snapshotChampionsLeagueKnockout,
   type StoredChampionsLeagueForecast,
-} from '@/lib/model/champions-league-knockout-snapshot';
-import { CHAMPIONS_LEAGUE_SIMULATION_ALGORITHM } from '@/lib/model/champions-league-simulation';
+} from '@/lib/model/champions-league/knockout-snapshot';
+import { CHAMPIONS_LEAGUE_SIMULATION_ALGORITHM } from '@/lib/model/champions-league/simulation';
 import {
   LEAGUE_FORECAST_ACCUMULATION_ALGORITHM,
   LEAGUE_POINTS_INTERVAL_METHOD,

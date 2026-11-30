@@ -3,11 +3,11 @@ import {
   type ChampionsLeagueForecast,
   type ChampionsLeagueForecastResult,
   type ChampionsLeagueForecastUnavailability,
-} from '../model/champions-league-forecast';
+} from '../model/champions-league/forecast';
 import {
   restoreChampionsLeagueForecastInput,
   type ReplayableChampionsLeagueInput,
-} from '../model/champions-league-knockout-snapshot';
+} from '../model/champions-league/knockout-snapshot';
 import {
   createLeagueSimulation,
   type LeagueSimulation,

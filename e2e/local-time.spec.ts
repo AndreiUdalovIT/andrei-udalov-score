@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 
 // The showcase fixture kicks off at 16:30 UTC; the server runs in UTC too.
-for (const { timezoneId, kickoff } of [
-  { timezoneId: 'America/New_York', kickoff: '12:30' },
-  { timezoneId: 'Asia/Tokyo', kickoff: '01:30' },
+for (const { timezoneId, kickoff, localDay } of [
+  { timezoneId: 'America/New_York', kickoff: '12:30', localDay: 24 },
+  { timezoneId: 'Asia/Tokyo', kickoff: '01:30', localDay: 25 },
 ]) {
   test.describe(timezoneId, () => {
     test.use({ timezoneId });
@@ -30,11 +30,17 @@ for (const { timezoneId, kickoff } of [
       await page.goto('/dev/kit', { waitUntil: 'domcontentloaded' });
       // Checked state arrives after hydration; don't assert the script's text too early.
       await expect(page.getByRole('radio', { name: 'Системная' })).toBeChecked();
-      const times = page.locator('time[datetime="2026-10-24T16:30:00Z"]');
-      await expect(times).toHaveCount(4);
-      for (const time of await times.all()) {
-        await expect(time).toHaveText(kickoff);
-      }
+      const kickoffTime = 'time[datetime="2026-10-24T16:30:00Z"]';
+      // MatchRow has two layouts, and the two upcoming statuses each have two variants.
+      const kickoffTimes = page.locator(
+        `${kickoffTime}:not(section[aria-label="Мои команды"] time)`,
+      );
+      await expect(kickoffTimes).toHaveText(Array<string>(6).fill(kickoff));
+
+      const cardTime = page
+        .getByRole('region', { name: 'Мои команды' })
+        .locator(kickoffTime);
+      await expect(cardTime).toHaveText(new RegExp(`^${localDay}\\s.*${kickoff}$`));
       expect(errors).toEqual([]);
     });
   });

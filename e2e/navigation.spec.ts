@@ -25,6 +25,25 @@ test('sections navigate, highlight the current route and support browser history
   await expect(navigation.locator('[aria-current="page"]')).toHaveCount(1);
 });
 
+test('the match day stays in the URL, calendar link and browser history', async ({
+  page,
+}) => {
+  await page.goto('/?date=2026-11-30');
+  const days = page.getByRole('navigation', { name: 'Даты матчей' });
+  const selected = days.locator('[aria-current="date"] time');
+  const calendar = days.getByRole('link', { name: 'Весь календарь' });
+
+  await expect(selected).toHaveAttribute('datetime', '2026-11-30');
+  await days.locator('a[href="/?date=2026-12-01"]').click();
+  await expect(page).toHaveURL('/?date=2026-12-01');
+  await expect(selected).toHaveAttribute('datetime', '2026-12-01');
+  await expect(calendar).toHaveAttribute('href', '/calendar?date=2026-12-01');
+
+  await page.goBack();
+  await expect(page).toHaveURL('/?date=2026-11-30');
+  await expect(selected).toHaveAttribute('datetime', '2026-11-30');
+});
+
 test('a direct leagues link redirects to the default league', async ({ page }) => {
   await page.goto('/leagues');
   await expect(page).toHaveURL('/leagues/pl');

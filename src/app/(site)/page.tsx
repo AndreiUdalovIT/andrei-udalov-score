@@ -21,6 +21,7 @@ import {
 
 import { HomeAccuracy } from './home-accuracy';
 import { HomeTimeZone } from './home-time-zone';
+import { MatchFeedBoundary } from './match-feed-boundary';
 
 const weekdayFormat = new Intl.DateTimeFormat('ru-RU', {
   weekday: 'short',
@@ -208,9 +209,11 @@ async function HomeFeed({ searchParams }: Pick<PageProps<'/'>, 'searchParams'>) 
     <div className="space-y-3">
       <HomeTimeZone stored={stored} />
       <DayNavigation day={day} today={today} />
-      <Suspense key={day} fallback={<MatchFeedSkeleton />}>
-        <DayMatches day={day} today={today} formatter={formatter} />
-      </Suspense>
+      <MatchFeedBoundary key={day} title="Не удалось загрузить матчи">
+        <Suspense fallback={<MatchFeedSkeleton />}>
+          <DayMatches day={day} today={today} formatter={formatter} />
+        </Suspense>
+      </MatchFeedBoundary>
     </div>
   );
 }

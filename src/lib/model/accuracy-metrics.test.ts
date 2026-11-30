@@ -184,6 +184,66 @@ describe('summarizeMatchAccuracy', () => {
     expect(summarizeMatchAccuracy([matchRow(1, 2, 1, null)])).toEqual(empty);
   });
 
+  it('scores only the first three candidates and excludes absent score lists from their sample', () => {
+    const prediction = {
+      ...homePrediction,
+      topScores: [
+        { homeGoals: 2, awayGoals: 0 },
+        { homeGoals: 1, awayGoals: 1 },
+        { homeGoals: 0, awayGoals: 1 },
+        { homeGoals: 3, awayGoals: 2 },
+      ],
+    };
+    const unfinished = matchRow(5, 2, 0, prediction);
+    const summary = summarizeMatchAccuracy([
+      matchRow(1, 0, 1, prediction),
+      matchRow(2, 3, 2, prediction),
+      matchRow(3, 2, 0),
+      matchRow(4, 2, 0, { ...homePrediction, topScores: [] }),
+      { ...unfinished, match: { ...unfinished.match, status: 'IN_PLAY' } },
+    ]);
+
+    expect(summary.sampleSize).toBe(4);
+    expect(summary.metrics?.topThreeScore).toEqual({
+      sampleSize: 2,
+      correctCount: 1,
+      accuracy: 0.5,
+    });
+  });
+
+  it('includes a single candidate and returns null accuracy when no scores were saved', () => {
+    const match = matchRow(1, 0, 0);
+    expect(summarizeMatchAccuracy([match]).metrics?.topThreeScore).toEqual({
+      sampleSize: 0,
+      correctCount: 0,
+      accuracy: null,
+    });
+    const prediction = calculateMatchProbabilities(0, 0, {
+      tailTolerance: 1e-10,
+      maxGoals: 64,
+    })!;
+    expect(
+      summarizeMatchAccuracy([{ ...match, prediction }]).metrics?.topThreeScore,
+    ).toEqual({
+      sampleSize: 1,
+      correctCount: 1,
+      accuracy: 1,
+    });
+  });
+
+  it('rejects an invalid score candidate', () => {
+    const row = matchRow(1, 2, 0, {
+      ...homePrediction,
+      topScores: [
+        { homeGoals: 2, awayGoals: 0 },
+        { homeGoals: -1, awayGoals: 1 },
+      ],
+    });
+    expect(() => summarizeMatchAccuracy([row])).toThrow(
+      'forecast scores must be non-negative safe integers',
+    );
+  });
+
   it('conditions the saved probabilities on the retained score mass', () => {
     const row = matchRow(1, 0, 1, {
       outcomes: { home: 0.6, draw: 0.2, away: 0.1 },

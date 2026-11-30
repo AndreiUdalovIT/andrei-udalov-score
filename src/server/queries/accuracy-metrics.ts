@@ -83,7 +83,8 @@ export async function loadMatchAccuracyRows(
         >`jsonb_build_object(
           'outcomes', ${predictions.probabilities}->'outcomes',
           'favorite', ${predictions.probabilities}->'favorite',
-          'tailUpperBound', ${predictions.probabilities}->'tailUpperBound'
+          'tailUpperBound', ${predictions.probabilities}->'tailUpperBound',
+          'topScores', ${predictions.probabilities}->'topScores'
         )`,
       })
       .from(predictions)

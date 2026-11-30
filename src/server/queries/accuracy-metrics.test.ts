@@ -1,4 +1,5 @@
 import { PGlite } from '@electric-sql/pglite';
+import { sql } from 'drizzle-orm';
 import { drizzle, type PgliteDatabase } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -189,11 +190,13 @@ describe('match accuracy sample lookup', () => {
         outcomes: older!.probabilities.outcomes,
         favorite: older!.probabilities.favorite,
         tailUpperBound: older!.probabilities.tailUpperBound,
+        topScores: latest!.probabilities.topScores,
       },
     });
     expect(summarizeMatchAccuracy(rows)).toMatchObject({
       sampleSize: 2,
       correctCount: 1,
+      metrics: { topThreeScore: { sampleSize: 2, correctCount: 1, accuracy: 0.5 } },
     });
 
     const versionRows = await loadMatchAccuracyRows({
@@ -206,6 +209,22 @@ describe('match accuracy sample lookup', () => {
       source: 'backtest',
     });
     expect(backtestRows.map((row) => row.predictionId)).toEqual([backtest!.id]);
+  });
+
+  it('keeps outcome metrics available for a stored forecast without exact-score candidates', async () => {
+    const saved = prediction(100);
+    await database.insert(schema.predictions).values({
+      ...saved,
+      probabilities: sql`${JSON.stringify(saved.probabilities)}::jsonb - 'topScores'`,
+    });
+    await database.insert(schema.matchObservations).values(observation(100));
+
+    const rows = await loadMatchAccuracyRows(scope);
+    expect(rows[0]?.prediction?.topScores).toBeNull();
+    expect(summarizeMatchAccuracy(rows)).toMatchObject({
+      sampleSize: 1,
+      metrics: { topThreeScore: { sampleSize: 0, correctCount: 0, accuracy: null } },
+    });
   });
 
   it('uses the latest recorded result strictly before the cutoff, including observation ID ties', async () => {

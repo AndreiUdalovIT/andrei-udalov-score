@@ -1,13 +1,14 @@
 import type { VenueMatch } from '@/lib/football/venue-stats';
 import type { Outcome } from '@/lib/types/football';
 
-import type { MatchProbabilities } from './match-probabilities';
+import type { MatchProbabilities, MostLikelyScore } from './match-probabilities';
 import { assessPredictionResult } from './prediction-result';
 
+type ScoreCandidate = Pick<MostLikelyScore, 'homeGoals' | 'awayGoals'>;
 type OutcomePrediction = Pick<
   MatchProbabilities,
   'outcomes' | 'favorite' | 'tailUpperBound'
->;
+> & { topScores?: readonly ScoreCandidate[] | null };
 
 export type MatchAccuracyRow = Readonly<{
   matchId: number;
@@ -101,10 +102,40 @@ function summarizeCalibrationBins(totals: readonly CalibrationBinTotals[]) {
   }));
 }
 
+function assessTopThreeScore(
+  match: Readonly<VenueMatch>,
+  scores: OutcomePrediction['topScores'],
+): boolean | null {
+  if (scores == null) return null;
+  if (!Array.isArray(scores)) throw new RangeError('invalid forecast score list');
+  if (scores.length === 0) return null;
+
+  let hit = false;
+  for (const score of scores.slice(0, 3)) {
+    if (
+      score == null ||
+      !Number.isSafeInteger(score.homeGoals) ||
+      !Number.isSafeInteger(score.awayGoals) ||
+      score.homeGoals < 0 ||
+      score.awayGoals < 0
+    ) {
+      throw new RangeError('forecast scores must be non-negative safe integers');
+    }
+    if (
+      score.homeGoals === match.homeGoals90 &&
+      score.awayGoals === match.awayGoals90
+    ) {
+      hit = true;
+    }
+  }
+  return hit;
+}
+
 /**
  * Score one prediction per match from a single model version and source.
  * The caller supplies the selected prematch snapshots. Include only completed
- * 90-minute results with a prediction and use that sample for all metrics.
+ * 90-minute results with a prediction. Exact-score accuracy uses the subset
+ * with at least one saved candidate and compares the first three candidates.
  * The 95% Wilson interval uses a binomial approximation for outcome hits.
  * Calibration compares each outcome's predicted probability to its frequency
  * in ten equal-width bins. Empty bins have a count of zero and null rates.
@@ -120,6 +151,8 @@ export function summarizeMatchAccuracy(rows: readonly MatchAccuracyRow[]) {
   let correctCount = 0;
   let homeWinCount = 0;
   let brierSum = 0;
+  let topThreeSampleSize = 0;
+  let topThreeCorrectCount = 0;
   for (const { matchId, match, prediction } of rows) {
     if (seen.has(matchId)) {
       throw new RangeError('accuracy match IDs must be unique');
@@ -149,6 +182,12 @@ export function summarizeMatchAccuracy(rows: readonly MatchAccuracyRow[]) {
 
     // Brier uses the sum across the three outcomes (range 0–2).
     brierSum += brier;
+
+    const scoreHit = assessTopThreeScore(match, prediction.topScores);
+    if (scoreHit !== null) {
+      topThreeSampleSize += 1;
+      topThreeCorrectCount += Number(scoreHit);
+    }
     sampleSize += 1;
     if (assessment.correct) correctCount += 1;
     if (assessment.outcome === 'home') homeWinCount += 1;
@@ -164,6 +203,14 @@ export function summarizeMatchAccuracy(rows: readonly MatchAccuracyRow[]) {
       accuracy,
       accuracyInterval95: wilsonInterval(accuracy, sampleSize),
       brierScore: brierSum / sampleSize,
+      topThreeScore: {
+        sampleSize: topThreeSampleSize,
+        correctCount: topThreeCorrectCount,
+        accuracy:
+          topThreeSampleSize === 0
+            ? null
+            : topThreeCorrectCount / topThreeSampleSize,
+      },
       calibration: {
         home: summarizeCalibrationBins(calibration.home),
         draw: summarizeCalibrationBins(calibration.draw),

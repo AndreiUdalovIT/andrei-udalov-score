@@ -320,7 +320,7 @@ export default function HomePage({ searchParams }: PageProps<'/'>) {
             </Suspense>
           </section>
         </div>
-        <aside className="min-w-0 space-y-4 xl:sticky xl:top-18">
+        <aside className="min-w-0 space-y-4 xl:sticky xl:top-20">
           <HomeAccuracy />
           <HomeLeagues sidebar />
         </aside>

@@ -1,0 +1,294 @@
+import { PGlite } from '@electric-sql/pglite';
+import { drizzle, type PgliteDatabase } from 'drizzle-orm/pglite';
+import { migrate } from 'drizzle-orm/pglite/migrator';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { strengthModelOptions } from '@/lib/config/model-strengths';
+import { summarizeMatchAccuracy } from '@/lib/model/accuracy-metrics';
+import { calculateMatchProbabilities } from '@/lib/model/match-probabilities';
+
+import * as schema from '../db/schema';
+import { loadMatchAccuracyRows, type MatchAccuracyScope } from './accuracy-metrics';
+
+const state = vi.hoisted(() => ({
+  database: null as PgliteDatabase<typeof schema> | null,
+  queryCount: 0,
+  failReads: false,
+}));
+
+vi.mock('server-only', () => ({}));
+vi.mock('../db/client', () => ({
+  get db() {
+    if (state.failReads)
+      throw new Error('postgresql://user:private-token@database.example');
+    if (!state.database) throw new Error('test database is unavailable');
+    return state.database;
+  },
+}));
+
+const day = 86_400_000;
+const kickoff = new Date('2020-10-03T12:00:00Z');
+const before = new Date(kickoff.getTime() + day);
+const observedAt = new Date(kickoff.getTime() + 3_600_000);
+const scope: Readonly<MatchAccuracyScope> = {
+  competitionCode: 'PL',
+  modelVersion: 'poisson-v1',
+  source: 'published',
+  from: kickoff,
+  until: before,
+  resultsBefore: before,
+};
+const distribution = { tailTolerance: 1e-10, maxGoals: 64 };
+
+type PredictionInsert = typeof schema.predictions.$inferInsert;
+type ObservationInsert = typeof schema.matchObservations.$inferInsert;
+let client: PGlite;
+let database: PgliteDatabase<typeof schema>;
+
+function prediction(
+  matchId: number,
+  overrides: Partial<PredictionInsert> = {},
+): PredictionInsert {
+  const kickoffAt = overrides.kickoffAt ?? kickoff;
+  const recordedAt = overrides.recordedAt ?? new Date(kickoffAt.getTime() - 60_000);
+  return {
+    matchId,
+    source: 'published',
+    modelVersion: scope.modelVersion,
+    homeTeamId: 57,
+    awayTeamId: 61,
+    kickoffAt,
+    dataCutoff: new Date(kickoffAt.getTime() - day),
+    calculatedAt: recordedAt,
+    recordedAt,
+    publishedAt: recordedAt,
+    expectedGoals: { home: 2, away: 1, lowData: false },
+    probabilities: calculateMatchProbabilities(2, 1, distribution)!,
+    modelOptions: { strengths: strengthModelOptions.PL, distribution },
+    ...overrides,
+  };
+}
+
+function observation(
+  matchId: number,
+  overrides: Partial<ObservationInsert> = {},
+): ObservationInsert {
+  return {
+    matchId,
+    competitionId: 2021,
+    season: 2020,
+    stage: 'REGULAR_SEASON',
+    utcDate: kickoff,
+    status: 'FINISHED',
+    homeTeamId: 57,
+    awayTeamId: 61,
+    homeGoals: 3,
+    awayGoals: 2,
+    homeGoals90: 1,
+    awayGoals90: 1,
+    duration: 'EXTRA_TIME',
+    lastUpdated: observedAt,
+    observedAt,
+    source: 'change',
+    ...overrides,
+  };
+}
+
+beforeAll(async () => {
+  client = new PGlite();
+  database = drizzle(client, {
+    schema,
+    casing: 'snake_case',
+    logger: {
+      logQuery() {
+        state.queryCount++;
+      },
+    },
+  });
+  state.database = database;
+  await migrate(database, { migrationsFolder: 'src/server/db/migrations' });
+}, 15_000);
+
+afterAll(async () => {
+  state.database = null;
+  await client?.close();
+});
+
+beforeEach(async () => {
+  state.failReads = false;
+  await client.exec(`
+    TRUNCATE competitions, teams RESTART IDENTITY CASCADE;
+    INSERT INTO competitions (id, code, name) VALUES
+      (2021, 'PL', 'Premier League'), (2001, 'CL', 'Champions League');
+    INSERT INTO teams (id, name, short_name, tla) VALUES
+      (57, 'Arsenal', 'Arsenal', 'ARS'), (61, 'Chelsea', 'Chelsea', 'CHE'),
+      (62, 'Liverpool', 'Liverpool', 'LIV');
+  `);
+  await database.insert(schema.matches).values(
+    [100, 101, 102, 103, 104, 105, 106].map((id) => ({
+      id,
+      competitionId: 2021,
+      season: 2020,
+      stage: 'REGULAR_SEASON',
+      status: 'TIMED' as const,
+      utcDate: kickoff,
+      lastUpdated: kickoff,
+      duration: 'REGULAR' as const,
+      homeTeamId: 57,
+      awayTeamId: 61,
+    })),
+  );
+  state.queryCount = 0;
+});
+
+describe('match accuracy sample lookup', () => {
+  it('scores the newest valid prediction per match with one query and isolates model versions and sources', async () => {
+    await database
+      .insert(schema.matchObservations)
+      .values([
+        observation(100),
+        observation(101, { homeGoals90: 2, awayGoals90: 1 }),
+      ]);
+    const [older, latest, otherVersion, backtest, otherMatch] = await database
+      .insert(schema.predictions)
+      .values([
+        prediction(100),
+        prediction(100, {
+          dataCutoff: new Date(kickoff.getTime() - 7_200_000),
+          recordedAt: new Date(kickoff.getTime() - 3_600_000),
+        }),
+        prediction(100, { modelVersion: 'poisson-v2' }),
+        prediction(100, {
+          source: 'backtest',
+          publishedAt: null,
+          recordedAt: new Date(before.getTime() + day),
+        }),
+        prediction(101),
+      ])
+      .returning();
+    state.queryCount = 0;
+
+    const rows = await loadMatchAccuracyRows(scope);
+    expect(state.queryCount).toBe(1);
+    expect(rows.map((row) => row.predictionId)).toEqual([
+      latest!.id,
+      otherMatch!.id,
+    ]);
+    expect(rows[0]).toEqual({
+      matchId: 100,
+      predictionId: latest!.id,
+      kickoffAt: kickoff,
+      match: {
+        status: 'FINISHED',
+        homeTeamId: 57,
+        awayTeamId: 61,
+        homeGoals90: 1,
+        awayGoals90: 1,
+      },
+      prediction: {
+        outcomes: older!.probabilities.outcomes,
+        favorite: older!.probabilities.favorite,
+        tailUpperBound: older!.probabilities.tailUpperBound,
+      },
+    });
+    expect(summarizeMatchAccuracy(rows)).toMatchObject({
+      sampleSize: 2,
+      correctCount: 1,
+    });
+
+    const versionRows = await loadMatchAccuracyRows({
+      ...scope,
+      modelVersion: 'poisson-v2',
+    });
+    expect(versionRows.map((row) => row.predictionId)).toEqual([otherVersion!.id]);
+    const backtestRows = await loadMatchAccuracyRows({
+      ...scope,
+      source: 'backtest',
+    });
+    expect(backtestRows.map((row) => row.predictionId)).toEqual([backtest!.id]);
+  });
+
+  it('uses the latest recorded result strictly before the cutoff, including observation ID ties', async () => {
+    await database.insert(schema.predictions).values(prediction(100));
+    await database
+      .insert(schema.matchObservations)
+      .values([
+        observation(100, { homeGoals90: 3, awayGoals90: 1 }),
+        observation(100, { homeGoals90: 1, awayGoals90: 2 }),
+        observation(100, { status: 'CANCELLED', observedAt: before }),
+      ]);
+    const [row] = await loadMatchAccuracyRows(scope);
+    expect(row?.match).toMatchObject({
+      status: 'FINISHED',
+      homeGoals90: 1,
+      awayGoals90: 2,
+    });
+    await expect(
+      loadMatchAccuracyRows({
+        ...scope,
+        resultsBefore: new Date(before.getTime() + 1),
+      }),
+    ).resolves.toEqual([]);
+  });
+
+  it('enforces competition, exclusive period end, and exact fixture identity', async () => {
+    const shifted = new Date(kickoff.getTime() + 60_000);
+    await database
+      .insert(schema.predictions)
+      .values([
+        prediction(100),
+        prediction(101, { kickoffAt: before }),
+        prediction(102),
+        prediction(103),
+        prediction(104),
+        prediction(105),
+        prediction(106),
+      ]);
+    await database.insert(schema.matchObservations).values([
+      observation(100),
+      observation(101, {
+        utcDate: before,
+        observedAt: new Date(before.getTime() + 3_600_000),
+      }),
+      observation(102, { competitionId: 2001 }),
+      observation(103, { utcDate: shifted }),
+      observation(104, { awayTeamId: 62 }),
+      observation(105, { homeGoals90: null }),
+      observation(106, { awayGoals90: -1 }),
+    ]);
+    const lateCutoff = new Date(before.getTime() + day);
+    const rows = await loadMatchAccuracyRows({
+      ...scope,
+      resultsBefore: lateCutoff,
+    });
+    expect(rows.map((row) => row.matchId)).toEqual([100]);
+    const other = await loadMatchAccuracyRows({
+      ...scope,
+      competitionCode: 'CL',
+      resultsBefore: lateCutoff,
+    });
+    expect(other.map((row) => row.matchId)).toEqual([102]);
+  });
+
+  it('rejects invalid inputs before database access', async () => {
+    state.failReads = true;
+    await expect(loadMatchAccuracyRows({ ...scope, from: before })).rejects.toThrow(
+      RangeError,
+    );
+    await expect(
+      loadMatchAccuracyRows({ ...scope, modelVersion: ' ' }),
+    ).rejects.toThrow(RangeError);
+    await expect(
+      loadMatchAccuracyRows({ ...scope, resultsBefore: new Date(NaN) }),
+    ).rejects.toThrow(RangeError);
+    expect(state.queryCount).toBe(0);
+  });
+
+  it('returns an empty sample without a matching forecast and sanitizes database errors', async () => {
+    await expect(loadMatchAccuracyRows(scope)).resolves.toEqual([]);
+    state.failReads = true;
+    await expect(loadMatchAccuracyRows(scope)).rejects.toThrow(
+      'match accuracy rows could not be loaded',
+    );
+  });
+});

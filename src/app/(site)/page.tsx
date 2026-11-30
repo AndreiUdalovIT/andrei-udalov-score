@@ -6,6 +6,7 @@ import { Suspense } from 'react';
 
 import { EmptyState } from '@/components/common/empty-state';
 import { MatchRow } from '@/components/football/match-row';
+import { MyTeams } from '@/components/football/my-team-card';
 import { TeamLogo } from '@/components/football/team-logo';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -225,6 +226,7 @@ export default function HomePage({ searchParams }: PageProps<'/'>) {
   return (
     <div className="space-y-5 py-6 sm:space-y-6 sm:py-8">
       <h1 className="text-h1">Udalov Score</h1>
+      <MyTeams />
       <section aria-labelledby="home-matches" className="space-y-3">
         <h2 id="home-matches" className="text-h2 font-semibold">
           Матчи

@@ -18,6 +18,7 @@ export type MatchAccuracyRow = Readonly<{
 
 const OUTCOMES = ['home', 'draw', 'away'] as const;
 const CALIBRATION_BIN_COUNT = 10;
+const UNEXPECTED_OUTCOME_THRESHOLD = 0.2;
 const NORMAL_95_QUANTILE = 1.959963984540054;
 const PROBABILITY_ROUND_OFF = 1e-12;
 
@@ -102,6 +103,31 @@ function summarizeCalibrationBins(totals: readonly CalibrationBinTotals[]) {
   }));
 }
 
+function summarizeOutcomeDistribution(
+  totals: readonly CalibrationBinTotals[],
+  sampleSize: number,
+  favoriteCount: number,
+) {
+  let probabilitySum = 0;
+  let observedCount = 0;
+  for (const bin of totals) {
+    probabilitySum += bin.probabilitySum;
+    observedCount += bin.observedCount;
+  }
+  return {
+    meanProbability: probabilitySum / sampleSize,
+    favoriteCount,
+    observedCount,
+    observedFrequency: observedCount / sampleSize,
+  };
+}
+
+type UnexpectedResult = {
+  matchId: number;
+  outcome: Outcome;
+  probability: number;
+};
+
 function assessTopThreeScore(
   match: Readonly<VenueMatch>,
   scores: OutcomePrediction['topScores'],
@@ -139,6 +165,7 @@ function assessTopThreeScore(
  * The 95% Wilson interval uses a binomial approximation for outcome hits.
  * Calibration compares each outcome's predicted probability to its frequency
  * in ten equal-width bins. Empty bins have a count of zero and null rates.
+ * Unexpected results have a realized-outcome probability below 20%.
  */
 export function summarizeMatchAccuracy(rows: readonly MatchAccuracyRow[]) {
   const seen = new Set<number>();
@@ -149,7 +176,8 @@ export function summarizeMatchAccuracy(rows: readonly MatchAccuracyRow[]) {
   };
   let sampleSize = 0;
   let correctCount = 0;
-  let homeWinCount = 0;
+  const favoriteCounts: Record<Outcome, number> = { home: 0, draw: 0, away: 0 };
+  const unexpectedResults: UnexpectedResult[] = [];
   let brierSum = 0;
   let topThreeSampleSize = 0;
   let topThreeCorrectCount = 0;
@@ -190,13 +218,43 @@ export function summarizeMatchAccuracy(rows: readonly MatchAccuracyRow[]) {
     }
     sampleSize += 1;
     if (assessment.correct) correctCount += 1;
-    if (assessment.outcome === 'home') homeWinCount += 1;
+    favoriteCounts[prediction.favorite] += 1;
+
+    const realizedProbability = probabilities[assessment.outcome];
+    if (realizedProbability < UNEXPECTED_OUTCOME_THRESHOLD) {
+      unexpectedResults.push({
+        matchId,
+        outcome: assessment.outcome,
+        probability: realizedProbability,
+      });
+    }
   }
 
   const counts = { sampleSize, correctCount };
   if (sampleSize === 0) return { ...counts, metrics: null };
 
   const accuracy = correctCount / sampleSize;
+  const outcomeDistribution = {
+    home: summarizeOutcomeDistribution(
+      calibration.home,
+      sampleSize,
+      favoriteCounts.home,
+    ),
+    draw: summarizeOutcomeDistribution(
+      calibration.draw,
+      sampleSize,
+      favoriteCounts.draw,
+    ),
+    away: summarizeOutcomeDistribution(
+      calibration.away,
+      sampleSize,
+      favoriteCounts.away,
+    ),
+  };
+  unexpectedResults.sort(
+    (left, right) =>
+      left.probability - right.probability || left.matchId - right.matchId,
+  );
   return {
     ...counts,
     metrics: {
@@ -216,11 +274,19 @@ export function summarizeMatchAccuracy(rows: readonly MatchAccuracyRow[]) {
         draw: summarizeCalibrationBins(calibration.draw),
         away: summarizeCalibrationBins(calibration.away),
       },
+      outcomeDistribution,
+      unexpectedResults: {
+        probabilityThreshold: UNEXPECTED_OUTCOME_THRESHOLD,
+        count: unexpectedResults.length,
+        rate: unexpectedResults.length / sampleSize,
+        matches: unexpectedResults,
+      },
       baselines: {
         uniformBrierScore: 2 / 3,
         alwaysHome: {
-          accuracy: homeWinCount / sampleSize,
-          brierScore: (2 * (sampleSize - homeWinCount)) / sampleSize,
+          accuracy: outcomeDistribution.home.observedFrequency,
+          brierScore:
+            (2 * (sampleSize - outcomeDistribution.home.observedCount)) / sampleSize,
         },
       },
     },

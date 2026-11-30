@@ -150,6 +150,67 @@ describe('summarizeMatchAccuracy', () => {
     });
   });
 
+  it('compares forecast probabilities, saved favorites and observed outcomes on the scored sample', () => {
+    const unfinished = matchRow(4, 1, 0);
+    const { metrics } = summarizeMatchAccuracy([
+      matchRow(1, 0, 1),
+      matchRow(2, 0, 0, {
+        outcomes: { home: 0.5, draw: 0.2, away: 0.3 },
+        favorite: 'home',
+        tailUpperBound: 0,
+      }),
+      matchRow(3, 1, 0, {
+        outcomes: { home: 0.1, draw: 0.3, away: 0.6 },
+        favorite: 'away',
+        tailUpperBound: 0,
+      }),
+      { ...unfinished, match: { ...unfinished.match, status: 'IN_PLAY' } },
+      matchRow(5, 2, 0, null),
+    ]);
+
+    expect(metrics?.outcomeDistribution).toMatchObject({
+      home: { favoriteCount: 2, observedCount: 1, observedFrequency: 1 / 3 },
+      draw: { favoriteCount: 0, observedCount: 1, observedFrequency: 1 / 3 },
+      away: { favoriteCount: 1, observedCount: 1, observedFrequency: 1 / 3 },
+    });
+    expect(metrics?.outcomeDistribution.home.meanProbability).toBeCloseTo(0.4, 12);
+    expect(metrics?.outcomeDistribution.draw.meanProbability).toBeCloseTo(0.25, 12);
+    expect(metrics?.outcomeDistribution.away.meanProbability).toBeCloseTo(0.35, 12);
+
+    expect(metrics?.unexpectedResults).toMatchObject({
+      probabilityThreshold: 0.2,
+      count: 2,
+      rate: 2 / 3,
+      matches: [
+        { matchId: 3, outcome: 'home' },
+        { matchId: 1, outcome: 'away' },
+      ],
+    });
+    expect(metrics?.unexpectedResults.matches[0]?.probability).toBeCloseTo(0.1, 12);
+    expect(metrics?.unexpectedResults.matches[1]?.probability).toBeCloseTo(0.15, 12);
+  });
+
+  it('orders equally unlikely results by match ID and uses probabilities after conditioning', () => {
+    const veryUnlikelyDraw = {
+      outcomes: { home: 0.6, draw: 0, away: 0.4 },
+      favorite: 'home',
+      tailUpperBound: 0,
+    } as const;
+    const { metrics } = summarizeMatchAccuracy([
+      matchRow(3, 0, 0, veryUnlikelyDraw),
+      matchRow(2, 1, 1, veryUnlikelyDraw),
+      matchRow(1, 0, 1, {
+        outcomes: { home: 0.5, draw: 0.21, away: 0.19 },
+        favorite: 'home',
+        tailUpperBound: 0.1,
+      }),
+    ]);
+    expect(metrics?.unexpectedResults.matches).toEqual([
+      { matchId: 2, outcome: 'draw', probability: 0 },
+      { matchId: 3, outcome: 'draw', probability: 0 },
+    ]);
+  });
+
   it('calculates the always-home baseline from the observed home-win rate', () => {
     const rows = Array.from({ length: 25 }, (_, index) =>
       matchRow(index + 1, index < 11 ? 2 : 0, 1),

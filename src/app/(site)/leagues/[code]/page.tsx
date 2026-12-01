@@ -19,9 +19,12 @@ import {
 } from '@/lib/config/competition-seasons';
 import {
   competitionConfig,
+  findSiteCompetitionBySlug,
   siteCompetitionCodes,
   type SiteCompetitionCode,
 } from '@/lib/config/competitions';
+
+import { RememberLeague } from '../remember-league';
 
 export const metadata: Metadata = { title: 'Лига' };
 
@@ -61,9 +64,7 @@ async function LeagueContent({
   searchParams,
 }: PageProps<'/leagues/[code]'>) {
   const { code: slug } = await params;
-  const code = siteCompetitionCodes.find(
-    (candidate) => competitionConfig[candidate].slug === slug,
-  );
+  const code = findSiteCompetitionBySlug(slug);
   if (code === undefined) notFound();
 
   const { tab } = await searchParams;
@@ -76,6 +77,7 @@ async function LeagueContent({
 
   return (
     <div className="space-y-4 py-6">
+      <RememberLeague slug={slug} />
       <DropdownMenu>
         <h1 aria-labelledby="league-title" className="text-h1 font-semibold">
           <DropdownMenuTrigger asChild>

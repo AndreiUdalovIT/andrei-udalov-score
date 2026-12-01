@@ -22,3 +22,11 @@ export const siteCompetitionCodes = [
 ] as const satisfies readonly CompetitionCode[];
 
 export type SiteCompetitionCode = (typeof siteCompetitionCodes)[number];
+
+export const lastLeagueCookie = 'football-last-league';
+
+export function findSiteCompetitionBySlug(
+  slug: string | undefined,
+): SiteCompetitionCode | undefined {
+  return siteCompetitionCodes.find((code) => competitionConfig[code].slug === slug);
+}

@@ -1,7 +1,6 @@
 'use client';
 
 import { ChevronDown, Menu } from 'lucide-react';
-import Link from 'next/link';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -13,6 +12,7 @@ import {
 import { isNavActive, mainNav } from '@/lib/config/nav';
 import { cn } from '@/lib/utils';
 
+import { SectionLink } from './section-link';
 import { withPathname } from './with-pathname';
 
 type NavProps = { className?: string };
@@ -32,7 +32,7 @@ export const NavLinks = withPathname<NavProps>(function NavLinksView({
       {mainNav.map((item) => {
         const current = active(item.href, pathname);
         return (
-          <Link
+          <SectionLink
             key={item.href}
             href={item.href}
             aria-current={current ? 'page' : undefined}
@@ -46,7 +46,7 @@ export const NavLinks = withPathname<NavProps>(function NavLinksView({
             )}
           >
             {item.label}
-          </Link>
+          </SectionLink>
         );
       })}
     </nav>
@@ -76,10 +76,13 @@ export const NavMenu = withPathname<NavProps>(function NavMenuView({
               asChild
               className={cn(current && 'bg-muted')}
             >
-              <Link href={item.href} aria-current={current ? 'page' : undefined}>
+              <SectionLink
+                href={item.href}
+                aria-current={current ? 'page' : undefined}
+              >
                 <item.icon aria-hidden="true" />
                 {item.label}
-              </Link>
+              </SectionLink>
             </DropdownMenuItem>
           );
         })}

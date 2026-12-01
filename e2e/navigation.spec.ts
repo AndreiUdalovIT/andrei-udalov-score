@@ -65,6 +65,51 @@ test('a direct leagues link redirects to the default league', async ({ page }) =
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('АПЛ');
 });
 
+test('the leagues section reopens the last visited league', async ({
+  context,
+  page,
+}) => {
+  await page.goto('/calendar');
+  const navigation = page.getByRole('navigation', { name: 'Разделы', exact: true });
+  const leagues = navigation.getByRole('link', { name: 'Лиги', exact: true });
+  await leagues.click();
+  await expect(page).toHaveURL('/leagues/pl');
+
+  await page.getByRole('button', { name: 'АПЛ' }).click();
+  await page.getByRole('menuitem', { name: 'Серия А' }).click();
+  await expect(page).toHaveURL('/leagues/sa');
+  await expect
+    .poll(async () => {
+      const cookies = await context.cookies(new URL('/leagues', page.url()).href);
+      return cookies.find(({ name }) => name === 'football-last-league')?.value;
+    })
+    .toBe('sa');
+
+  await navigation.getByRole('link', { name: 'Календарь', exact: true }).click();
+  await expect(page).toHaveURL('/calendar');
+  await leagues.click();
+  await expect(page).toHaveURL('/leagues/sa');
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Серия А' }),
+  ).toBeVisible();
+
+  await page.goto('/leagues');
+  await expect(page).toHaveURL('/leagues/sa');
+});
+
+test('the leagues section ignores a saved competition outside the site list', async ({
+  baseURL,
+  context,
+  page,
+}) => {
+  await context.addCookies([
+    { name: 'football-last-league', value: 'elc', url: baseURL },
+  ]);
+
+  await page.goto('/leagues');
+  await expect(page).toHaveURL('/leagues/pl');
+});
+
 test('league navigation keeps supported tabs in the URL and browser history', async ({
   page,
 }) => {

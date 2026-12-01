@@ -65,6 +65,55 @@ test('a direct leagues link redirects to the default league', async ({ page }) =
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('АПЛ');
 });
 
+test('league navigation keeps supported tabs in the URL and browser history', async ({
+  page,
+}) => {
+  await page.goto('/leagues/pl');
+  const tabs = page.getByRole('navigation', { name: 'Вкладки лиги' });
+  await expect(tabs.locator('[aria-current="page"]')).toHaveText('Прогноз сезона');
+
+  await tabs.getByRole('link', { name: 'Матчи' }).click();
+  await expect(page).toHaveURL('/leagues/pl?tab=matches');
+  await expect(tabs.locator('[aria-current="page"]')).toHaveText('Матчи');
+
+  const leaguePicker = page.getByRole('button', { name: 'АПЛ' });
+  await leaguePicker.press('Enter');
+  const leagues = page.getByRole('menu', { name: 'АПЛ' });
+  await expect(leagues.getByRole('menuitem')).toHaveCount(6);
+  await expect(leagues.locator('[aria-current="page"]')).toHaveText('АПЛ');
+  await leagues.getByRole('menuitem', { name: 'Серия А' }).click();
+  await expect(page).toHaveURL('/leagues/sa?tab=matches');
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Серия А' }),
+  ).toBeVisible();
+  await expect(tabs.locator('[aria-current="page"]')).toHaveText('Матчи');
+
+  await page.goBack();
+  await expect(page).toHaveURL('/leagues/pl?tab=matches');
+  await expect(tabs.locator('[aria-current="page"]')).toHaveText('Матчи');
+});
+
+test('league navigation falls back for invalid or unsupported tabs', async ({
+  page,
+}) => {
+  const tabs = page.getByRole('navigation', { name: 'Вкладки лиги' });
+
+  for (const query of ['tab=unknown', 'tab=table&tab=matches', 'tab=charts']) {
+    await page.goto(`/leagues/cl?${query}`);
+    await expect(tabs.locator('[aria-current="page"]')).toHaveText(
+      'Прогноз турнира',
+    );
+  }
+  await expect(tabs.getByRole('link', { name: 'Графики' })).toHaveCount(0);
+  await expect(tabs.getByRole('link', { name: 'Сетка' })).toBeVisible();
+
+  await page.goto('/leagues/pl?tab=charts');
+  await page.getByRole('button', { name: 'АПЛ' }).click();
+  await page.getByRole('menuitem', { name: 'Лига чемпионов' }).click();
+  await expect(page).toHaveURL('/leagues/cl');
+  await expect(tabs.locator('[aria-current="page"]')).toHaveText('Прогноз турнира');
+});
+
 test('an unknown URL returns 404 and offers a way home', async ({ page }) => {
   const response = await page.goto('/this-page-does-not-exist');
   expect(response?.status()).toBe(404);

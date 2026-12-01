@@ -1,6 +1,6 @@
 import type { Zone } from '@/lib/types/football';
 
-import type { CompetitionCode } from './competitions';
+import type { CompetitionCode, SiteCompetitionCode } from './competitions';
 
 export type CompetitionTab =
   'table' | 'matches' | 'bracket' | 'scorers' | 'charts' | 'forecast';
@@ -110,6 +110,12 @@ const championsLeagueTabs = [
   { value: 'scorers', label: 'Бомбардиры' },
   { value: 'forecast', label: 'Прогноз турнира' },
 ] as const;
+
+export function getCompetitionTabs(
+  code: SiteCompetitionCode,
+): CompetitionSeasonConfig['tabs'] {
+  return code === 'CL' ? championsLeagueTabs : domesticFormat.tabs;
+}
 
 // UEFA 2023/24, articles 16–17. Positions apply within each group.
 const championsLeagueGroups = {

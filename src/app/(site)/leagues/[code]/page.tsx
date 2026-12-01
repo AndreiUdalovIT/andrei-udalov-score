@@ -26,6 +26,7 @@ import {
 
 import { RememberLeague } from '../remember-league';
 import { CurrentStandings } from './current-standings';
+import { StandingsVenueControl } from './standings-venue-control';
 
 export const metadata: Metadata = { title: 'Лига' };
 
@@ -68,7 +69,8 @@ async function LeagueContent({
   const code = findSiteCompetitionBySlug(slug);
   if (code === undefined) notFound();
 
-  const { tab } = await searchParams;
+  const { tab, venue } = await searchParams;
+  const standingsVenue = venue === 'home' || venue === 'away' ? venue : 'all';
   const tabs = getCompetitionTabs(code);
   const activeTab =
     tabs.find(({ value }) => value === tab)?.value ?? defaultLeagueTab;
@@ -100,14 +102,17 @@ async function LeagueContent({
               activeTab !== defaultLeagueTab &&
               getCompetitionTabs(candidate).some(({ value }) => value === activeTab);
 
+            const query =
+              activeTab === 'table' && standingsVenue !== 'all'
+                ? `?tab=table&venue=${standingsVenue}`
+                : keepTab
+                  ? `?tab=${activeTab}`
+                  : '';
+
             return (
               <DropdownMenuItem key={candidate} asChild className="min-h-11 px-2">
                 <Link
-                  href={
-                    keepTab
-                      ? `/leagues/${league.slug}?tab=${activeTab}`
-                      : `/leagues/${league.slug}`
-                  }
+                  href={`/leagues/${league.slug}${query}`}
                   aria-current={current ? 'page' : undefined}
                   prefetch={false}
                 >
@@ -149,15 +154,19 @@ async function LeagueContent({
           {heading}
         </h2>
         {activeTab === 'table' ? (
-          <Suspense
-            fallback={
-              <p className="text-body-sm text-muted-foreground">
-                Загружаем таблицу…
-              </p>
-            }
-          >
-            <CurrentStandings code={code} />
-          </Suspense>
+          <>
+            <StandingsVenueControl slug={slug} venue={standingsVenue} />
+            <Suspense
+              key={`${code}:${standingsVenue}`}
+              fallback={
+                <p className="text-body-sm text-muted-foreground">
+                  Загружаем таблицу…
+                </p>
+              }
+            >
+              <CurrentStandings code={code} venue={standingsVenue} />
+            </Suspense>
+          </>
         ) : activeTab === 'forecast' ? (
           <Suspense
             fallback={

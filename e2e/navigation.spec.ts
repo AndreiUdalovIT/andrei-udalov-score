@@ -147,6 +147,42 @@ test('league navigation keeps supported tabs in the URL and browser history', as
   await expect(tabs.locator('[aria-current="page"]')).toHaveText('Матчи');
 });
 
+test('league venue selection follows the URL and browser history', async ({
+  page,
+}) => {
+  await page.goto('/leagues/pl');
+  const venues = page.getByRole('radiogroup', { name: 'Матчи в таблице' });
+  const all = venues.getByRole('radio', { name: 'Все' });
+  const home = venues.getByRole('radio', { name: 'Дома' });
+  const away = venues.getByRole('radio', { name: 'В гостях' });
+  await expect(all).toBeChecked();
+  await home.click();
+  await expect(page).toHaveURL('/leagues/pl?tab=table&venue=home');
+  await expect(home).toBeChecked();
+
+  await home.focus();
+  await page.keyboard.down('ArrowRight');
+  await expect(page).toHaveURL('/leagues/pl?tab=table&venue=away');
+  await page.keyboard.up('ArrowRight');
+  await expect(away).toBeChecked();
+  await page.goBack();
+  await expect(home).toBeChecked();
+
+  await page.getByRole('button', { name: 'АПЛ' }).click();
+  await page.getByRole('menuitem', { name: 'Серия А' }).click();
+  await expect(page).toHaveURL('/leagues/sa?tab=table&venue=home');
+  await expect(home).toBeChecked();
+
+  await all.click();
+  await expect(page).toHaveURL('/leagues/sa?tab=table');
+  await expect(all).toBeChecked();
+
+  for (const venue of ['home&venue=away', 'unknown']) {
+    await page.goto(`/leagues/sa?venue=${venue}`);
+    await expect(all).toBeChecked();
+  }
+});
+
 test('league navigation falls back for invalid or unsupported tabs', async ({
   page,
 }) => {

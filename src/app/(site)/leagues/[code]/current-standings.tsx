@@ -5,8 +5,21 @@ import { StandingsTable } from '@/components/football/standings-table';
 import { ZoneBadge } from '@/components/football/zone-badge';
 import { getCompetitionSeasonConfig } from '@/lib/config/competition-seasons';
 import type { SiteCompetitionCode } from '@/lib/config/competitions';
+import { rankVenueStats, type StandingsVenue } from '@/lib/football/venue-stats';
 
-export async function CurrentStandings({ code }: { code: SiteCompetitionCode }) {
+const tableCaptions: Record<StandingsVenue, string> = {
+  all: 'Турнирная таблица',
+  home: 'Домашняя таблица',
+  away: 'Гостевая таблица',
+};
+
+export async function CurrentStandings({
+  code,
+  venue,
+}: {
+  code: SiteCompetitionCode;
+  venue: StandingsVenue;
+}) {
   if (!process.env.DATABASE_URL) {
     return <EmptyState title="Данные таблицы недоступны" />;
   }
@@ -17,8 +30,22 @@ export async function CurrentStandings({ code }: { code: SiteCompetitionCode }) 
     const { getCompetitionSeasons } = await import('@/server/queries/competitions');
     [season] = await getCompetitionSeasons(code);
     if (season !== undefined) {
-      const { getCompetitionStandings } = await import('@/server/queries/standings');
-      standings = await getCompetitionStandings(code, season);
+      if (venue === 'all') {
+        const { getCompetitionStandings } =
+          await import('@/server/queries/standings');
+        standings = await getCompetitionStandings(code, season);
+      } else {
+        const { getCompetitionVenueStats } =
+          await import('@/server/queries/venue-stats');
+        const stats = await getCompetitionVenueStats(code, season, venue);
+        standings = stats
+          ? rankVenueStats(stats).map((row) => ({
+              ...row,
+              stage: null,
+              group: null,
+            }))
+          : [];
+      }
     }
   } catch (error) {
     unstable_rethrow(error);
@@ -30,7 +57,8 @@ export async function CurrentStandings({ code }: { code: SiteCompetitionCode }) 
     return <EmptyState title="Таблица текущего сезона пока недоступна" />;
   }
 
-  const config = getCompetitionSeasonConfig(code, season);
+  const config =
+    venue === 'all' ? getCompetitionSeasonConfig(code, season) : undefined;
   const rows = config
     ? standings.filter(({ stage }) => stage === config.mainStage || stage === null)
     : standings;
@@ -38,7 +66,15 @@ export async function CurrentStandings({ code }: { code: SiteCompetitionCode }) 
     return <EmptyState title="Таблица текущего сезона пока недоступна" />;
   }
   if (rows.every(({ playedGames }) => playedGames === 0)) {
-    return <EmptyState title="В таблице пока нет сыгранных матчей" />;
+    return (
+      <EmptyState
+        title={
+          venue === 'all'
+            ? 'В таблице пока нет сыгранных матчей'
+            : 'Пока нет завершённых матчей для выбранной таблицы'
+        }
+      />
+    );
   }
 
   const tables = Map.groupBy(rows, ({ stage, group }) =>
@@ -59,7 +95,9 @@ export async function CurrentStandings({ code }: { code: SiteCompetitionCode }) 
               rows={tableRows}
               zones={zones}
               caption={
-                group ? `Турнирная таблица. Группа ${group}` : 'Турнирная таблица'
+                group
+                  ? `${tableCaptions[venue]}. Группа ${group}`
+                  : tableCaptions[venue]
               }
             />
           </div>
@@ -76,6 +114,13 @@ export async function CurrentStandings({ code }: { code: SiteCompetitionCode }) 
             </li>
           ))}
         </ul>
+      )}
+      {venue !== 'all' && (
+        <p className="text-body-sm text-muted-foreground">
+          Расчёт по завершённым матчам с известным счётом за 90 минут. Места
+          определяются по очкам, разнице мячей и забитым голам. При полном равенстве
+          команды делят место.
+        </p>
       )}
       {config?.qualificationNote && (
         <p className="text-body-sm text-muted-foreground">

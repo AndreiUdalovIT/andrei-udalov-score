@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { calculateVenueStats, type VenueMatch } from './venue-stats';
+import { calculateVenueStats, rankVenueStats, type VenueMatch } from './venue-stats';
 
 const emptyStats = {
   playedGames: 0,
@@ -121,4 +121,23 @@ describe('venue statistics', () => {
     ]);
     expect(calculateVenueStats([], [], 'away')).toEqual([]);
   });
+});
+
+it('ranks venue results by points, goal difference and goals scored with shared places', () => {
+  const rows = [
+    { ...emptyStats, teamId: 1, points: 4, goalDifference: 2, goalsFor: 4 },
+    { ...emptyStats, teamId: 2, points: 4, goalDifference: 3, goalsFor: 4 },
+    { ...emptyStats, teamId: 3, points: 5, goalDifference: 1, goalsFor: 5 },
+    { ...emptyStats, teamId: 4, points: 4, goalDifference: 3, goalsFor: 5 },
+    { ...emptyStats, teamId: 5, points: 4, goalDifference: 3, goalsFor: 5 },
+  ];
+  expect(
+    rankVenueStats(rows).map(({ teamId, position }) => [teamId, position]),
+  ).toEqual([
+    [3, 1],
+    [4, 2],
+    [5, 2],
+    [2, 4],
+    [1, 5],
+  ]);
 });

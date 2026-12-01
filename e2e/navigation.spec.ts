@@ -115,7 +115,16 @@ test('league navigation keeps supported tabs in the URL and browser history', as
 }) => {
   await page.goto('/leagues/pl');
   const tabs = page.getByRole('navigation', { name: 'Вкладки лиги' });
-  await expect(tabs.locator('[aria-current="page"]')).toHaveText('Прогноз сезона');
+  await expect(tabs.locator('[aria-current="page"]')).toHaveText('Таблица');
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Таблица' }),
+  ).toBeVisible();
+
+  await tabs.getByRole('link', { name: 'Прогноз сезона' }).click();
+  await expect(page).toHaveURL('/leagues/pl?tab=forecast');
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Прогноз сезона' }),
+  ).toBeVisible();
 
   await tabs.getByRole('link', { name: 'Матчи' }).click();
   await expect(page).toHaveURL('/leagues/pl?tab=matches');
@@ -145,9 +154,7 @@ test('league navigation falls back for invalid or unsupported tabs', async ({
 
   for (const query of ['tab=unknown', 'tab=table&tab=matches', 'tab=charts']) {
     await page.goto(`/leagues/cl?${query}`);
-    await expect(tabs.locator('[aria-current="page"]')).toHaveText(
-      'Прогноз турнира',
-    );
+    await expect(tabs.locator('[aria-current="page"]')).toHaveText('Таблица');
   }
   await expect(tabs.getByRole('link', { name: 'Графики' })).toHaveCount(0);
   await expect(tabs.getByRole('link', { name: 'Сетка' })).toBeVisible();
@@ -156,7 +163,7 @@ test('league navigation falls back for invalid or unsupported tabs', async ({
   await page.getByRole('button', { name: 'АПЛ' }).click();
   await page.getByRole('menuitem', { name: 'Лига чемпионов' }).click();
   await expect(page).toHaveURL('/leagues/cl');
-  await expect(tabs.locator('[aria-current="page"]')).toHaveText('Прогноз турнира');
+  await expect(tabs.locator('[aria-current="page"]')).toHaveText('Таблица');
 });
 
 test('an unknown URL returns 404 and offers a way home', async ({ page }) => {

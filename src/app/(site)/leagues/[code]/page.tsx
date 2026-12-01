@@ -25,6 +25,7 @@ import {
 } from '@/lib/config/competitions';
 
 import { RememberLeague } from '../remember-league';
+import { CurrentStandings } from './current-standings';
 
 export const metadata: Metadata = { title: 'Лига' };
 
@@ -57,7 +58,7 @@ async function PublishedSeasonForecast({ code }: { code: SiteCompetitionCode }) 
   );
 }
 
-const defaultLeagueTab: CompetitionTab = 'forecast';
+const defaultLeagueTab: CompetitionTab = 'table';
 
 async function LeagueContent({
   params,
@@ -147,7 +148,17 @@ async function LeagueContent({
         <h2 id={headingId} className="text-h2 font-semibold">
           {heading}
         </h2>
-        {activeTab === 'forecast' ? (
+        {activeTab === 'table' ? (
+          <Suspense
+            fallback={
+              <p className="text-body-sm text-muted-foreground">
+                Загружаем таблицу…
+              </p>
+            }
+          >
+            <CurrentStandings code={code} />
+          </Suspense>
+        ) : activeTab === 'forecast' ? (
           <Suspense
             fallback={
               <p className="text-body-sm text-muted-foreground">

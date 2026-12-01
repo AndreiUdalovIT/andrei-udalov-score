@@ -25,6 +25,40 @@ test('sections navigate, highlight the current route and support browser history
   await expect(navigation.locator('[aria-current="page"]')).toHaveCount(1);
 });
 
+test('the match day stays in the URL, calendar link and browser history', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/?date=2026-11-30');
+  const days = page.getByRole('navigation', { name: 'Даты матчей' });
+  const selected = days.locator('[aria-current="date"] time');
+  const calendar = days.getByRole('link', { name: 'Весь календарь' });
+
+  await expect(selected).toHaveAttribute('datetime', '2026-11-30');
+  await expect(days.locator('a time')).toHaveText(
+    ['28.11', '29.11', '30.11', '01.12', '02.12'],
+    { useInnerText: true },
+  );
+  const dateOverflows = await days.locator('a:has(time)').evaluateAll((links) =>
+    links.some((link) => {
+      const time = link.querySelector('time');
+      return (
+        time !== null &&
+        time.getBoundingClientRect().width > link.getBoundingClientRect().width
+      );
+    }),
+  );
+  expect(dateOverflows).toBe(false);
+  await days.locator('a[href="/?date=2026-12-01"]').click();
+  await expect(page).toHaveURL('/?date=2026-12-01');
+  await expect(selected).toHaveAttribute('datetime', '2026-12-01');
+  await expect(calendar).toHaveAttribute('href', '/calendar?date=2026-12-01');
+
+  await page.goBack();
+  await expect(page).toHaveURL('/?date=2026-11-30');
+  await expect(selected).toHaveAttribute('datetime', '2026-11-30');
+});
+
 test('a direct leagues link redirects to the default league', async ({ page }) => {
   await page.goto('/leagues');
   await expect(page).toHaveURL('/leagues/pl');
@@ -59,6 +93,37 @@ test('the skip link transfers keyboard focus to the main content', async ({
   await expect(skipLink).toBeInViewport();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('main')).toBeFocused();
+});
+
+test('the desktop header stays visible while scrolling', async ({ page }) => {
+  for (const width of [1024, 1100, 1440]) {
+    await page.setViewportSize({ width, height: 400 });
+    await page.goto('/');
+    const header = page.getByRole('banner');
+    await expect(header).toBeVisible();
+    await expect(
+      page.getByRole('navigation', { name: 'Даты матчей' }),
+    ).toBeVisible();
+
+    await page.evaluate(() =>
+      window.scrollTo(0, document.documentElement.scrollHeight),
+    );
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await expect.poll(async () => (await header.boundingBox())?.y).toBe(0);
+    await expect(header).toBeInViewport();
+
+    const skipLink = page.getByRole('link', { name: 'Перейти к содержимому' });
+    await skipLink.focus();
+    await page.keyboard.press('Enter');
+    const main = page.getByRole('main');
+    await expect(main).toBeFocused();
+    const headerBottom = await header.evaluate(
+      (element) => element.getBoundingClientRect().bottom,
+    );
+    await expect
+      .poll(() => main.evaluate((element) => element.getBoundingClientRect().top))
+      .toBeGreaterThanOrEqual(headerBottom);
+  }
 });
 
 test('the compact desktop menu opens a section', async ({ page }) => {

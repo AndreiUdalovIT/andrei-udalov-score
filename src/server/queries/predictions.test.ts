@@ -14,11 +14,13 @@ import {
   vi,
 } from 'vitest';
 
+import { predictionModelConfig } from '@/lib/config/model-predictions';
 import { strengthModelOptions } from '@/lib/config/model-strengths';
 import { calculateMatchProbabilities } from '@/lib/model/match-probabilities';
 import { MATCH_STATUSES } from '@/lib/types/football';
 
 import * as schema from '../db/schema';
+import { getMatchFeed } from './matches';
 import {
   getMatchPrediction,
   getMatchPredictionAssessment,
@@ -498,5 +500,104 @@ describe('published match prediction lookup', () => {
     });
     expect(cacheLife).toHaveBeenCalledExactlyOnceWith('minutes');
     expect(cacheTag).toHaveBeenCalledExactlyOnceWith('football:matches');
+  });
+});
+
+describe('match feed', () => {
+  it('includes the opening instant, excludes the end and keeps unknown opponents', async () => {
+    const until = new Date(kickoffAt.getTime() + 60_000);
+    await database
+      .update(schema.matches)
+      .set({ utcDate: until })
+      .where(eq(schema.matches.id, 101));
+    await database.insert(schema.competitions).values({
+      id: 2016,
+      code: 'ELC',
+      name: 'Championship',
+    });
+    const [opening] = await database
+      .select()
+      .from(schema.matches)
+      .where(eq(schema.matches.id, 100));
+    if (!opening) throw new Error('missing opening match fixture');
+    await database.insert(schema.matches).values([
+      { ...opening, id: 99, awayTeamId: null },
+      { ...opening, id: 102, competitionId: 2016 },
+    ]);
+
+    const result = await getMatchFeed(kickoffAt, until);
+    expect(result.map(({ id }) => id)).toEqual([99, 100]);
+    expect(result[0]).toMatchObject({
+      awayTeam: null,
+      homeTeam: { name: 'Arsenal' },
+      competition: { code: 'PL' },
+      prediction: null,
+    });
+    expect(cacheLife).toHaveBeenCalledWith('minutes');
+    expect(cacheTag).toHaveBeenCalledWith('football:matches', 'football:teams');
+  });
+
+  it('attaches only the newest eligible publication and assesses regulation-time goals', async () => {
+    const selected = calculateMatchProbabilities(
+      2,
+      1,
+      predictionModelConfig.distribution,
+    )!;
+    const stale = calculateMatchProbabilities(
+      1,
+      2,
+      predictionModelConfig.distribution,
+    )!;
+    await database.insert(schema.predictions).values([
+      prediction({
+        probabilities: stale,
+        dataCutoff: new Date(now.getTime() - 180_000),
+      }),
+      prediction({
+        probabilities: selected,
+        dataCutoff: new Date(now.getTime() - 140_000),
+      }),
+      prediction({
+        source: 'backtest',
+        probabilities: stale,
+        dataCutoff: new Date(now.getTime() - 125_000),
+        publishedAt: null,
+      }),
+      prediction({
+        kickoffAt: new Date(kickoffAt.getTime() + 60_000),
+        probabilities: stale,
+      }),
+      prediction({ matchId: 101 }),
+    ]);
+    await database
+      .update(schema.matches)
+      .set({
+        status: 'FINISHED',
+        homeGoals: 2,
+        awayGoals: 1,
+        homeGoals90: 1,
+        awayGoals90: 1,
+      })
+      .where(eq(schema.matches.id, 100));
+    await database
+      .update(schema.matches)
+      .set({ status: 'CANCELLED' })
+      .where(eq(schema.matches.id, 101));
+
+    const rows = await getMatchFeed(
+      kickoffAt,
+      new Date(kickoffAt.getTime() + 60_000),
+    );
+    expect(rows.map(({ id, prediction }) => ({ id, prediction }))).toEqual([
+      {
+        id: 100,
+        prediction: {
+          percentages: selected.percentages,
+          favorite: selected.favorite,
+          outcome: 'draw',
+        },
+      },
+      { id: 101, prediction: null },
+    ]);
   });
 });

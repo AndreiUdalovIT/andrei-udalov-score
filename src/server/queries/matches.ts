@@ -1,31 +1,44 @@
 import 'server-only';
 
-import { and, asc, eq, getTableColumns } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns, gte, inArray, lt, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { cacheLife, cacheTag } from 'next/cache';
 
-import type { CompetitionCode } from '@/lib/config/competitions';
+import {
+  siteCompetitionCodes,
+  type CompetitionCode,
+} from '@/lib/config/competitions';
+import { predictionModelConfig } from '@/lib/config/model-predictions';
+import type { MatchProbabilities } from '@/lib/model/match-probabilities';
+import { roundOutcomePercentages } from '@/lib/model/outcome-percentages';
+import { assessPredictionResult } from '@/lib/model/prediction-result';
 
 import { footballCacheTags } from '../cache-tags';
 import { db } from '../db/client';
-import { competitions, matches, teams } from '../db/schema';
+import { competitions, matches, predictions, teams } from '../db/schema';
+import {
+  publishedPredictionForFixture,
+  publishedPredictionOrder,
+} from './predictions';
 
 const homeTeam = alias(teams, 'home_team');
 const awayTeam = alias(teams, 'away_team');
 
+const matchFields = {
+  ...getTableColumns(matches),
+  competition: {
+    code: competitions.code,
+    name: competitions.name,
+    emblem: competitions.emblem,
+  },
+  homeTeam: getTableColumns(homeTeam),
+  awayTeam: getTableColumns(awayTeam),
+};
+
 function selectMatches() {
   // Keep matches even when a knockout opponent is not known yet.
   return db
-    .select({
-      ...getTableColumns(matches),
-      competition: {
-        code: competitions.code,
-        name: competitions.name,
-        emblem: competitions.emblem,
-      },
-      homeTeam: getTableColumns(homeTeam),
-      awayTeam: getTableColumns(awayTeam),
-    })
+    .select(matchFields)
     .from(matches)
     .innerJoin(competitions, eq(matches.competitionId, competitions.id))
     .leftJoin(homeTeam, eq(matches.homeTeamId, homeTeam.id))
@@ -69,5 +82,59 @@ export async function getCompetitionMatches(
     return rows;
   } catch {
     throw new Error('competition matches could not be loaded');
+  }
+}
+
+/** Match feed for a half-open UTC window, including the latest eligible publication. */
+export async function getMatchFeed(from: Date, until: Date) {
+  'use cache';
+
+  cacheLife('minutes');
+  cacheTag(footballCacheTags.matches, footballCacheTags.teams);
+
+  try {
+    const latest = db
+      .select({
+        outcomeProbabilities: sql<Pick<
+          MatchProbabilities,
+          'outcomes' | 'favorite'
+        > | null>`jsonb_build_object(
+          'outcomes', ${predictions.probabilities}->'outcomes',
+          'favorite', ${predictions.probabilities}->'favorite'
+        )`.as('outcome_probabilities'),
+      })
+      .from(predictions)
+      .where(publishedPredictionForFixture(predictionModelConfig.version))
+      .orderBy(...publishedPredictionOrder)
+      .limit(1)
+      .as('latest_prediction');
+
+    const rows = await db
+      .select({ ...matchFields, outcomeProbabilities: latest.outcomeProbabilities })
+      .from(matches)
+      .innerJoin(competitions, eq(matches.competitionId, competitions.id))
+      .leftJoin(homeTeam, eq(matches.homeTeamId, homeTeam.id))
+      .leftJoin(awayTeam, eq(matches.awayTeamId, awayTeam.id))
+      .leftJoinLateral(latest, sql`true`)
+      .where(
+        and(
+          inArray(competitions.code, siteCompetitionCodes),
+          gte(matches.utcDate, from),
+          lt(matches.utcDate, until),
+        ),
+      )
+      .orderBy(asc(matches.utcDate), asc(matches.id));
+
+    return rows.map(({ outcomeProbabilities, ...match }) => {
+      const prediction = outcomeProbabilities && {
+        percentages: roundOutcomePercentages(outcomeProbabilities.outcomes),
+        favorite: outcomeProbabilities.favorite,
+        outcome: assessPredictionResult(match, outcomeProbabilities.favorite)
+          ?.outcome,
+      };
+      return { ...match, prediction };
+    });
+  } catch {
+    throw new Error('match feed could not be loaded');
   }
 }

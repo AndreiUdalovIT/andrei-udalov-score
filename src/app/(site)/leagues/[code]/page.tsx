@@ -26,6 +26,7 @@ import {
 import { isCalendarDay } from '@/lib/football/calendar-day';
 
 import { RememberLeague } from '../remember-league';
+import { CurrentScorers } from './current-scorers';
 import { CurrentStandings } from './current-standings';
 import { LeagueMatches } from './league-matches';
 import { StandingsVenueControl } from './standings-venue-control';
@@ -202,6 +203,16 @@ async function LeagueContent({
               week={week}
               team={team}
             />
+          </Suspense>
+        ) : activeTab === 'scorers' ? (
+          <Suspense
+            fallback={
+              <p className="text-body-sm text-muted-foreground">
+                Загружаем бомбардиров…
+              </p>
+            }
+          >
+            <CurrentScorers code={code} />
           </Suspense>
         ) : activeTab === 'forecast' ? (
           <Suspense

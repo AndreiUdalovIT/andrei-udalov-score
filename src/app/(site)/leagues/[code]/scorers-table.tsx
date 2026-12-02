@@ -69,7 +69,14 @@ export function ScorersTable({
           <caption className="sr-only">Бомбардиры сезона {seasonLabel}</caption>
           <thead className="text-muted-foreground">
             <tr>
-              <th scope="col" className="px-2 text-left font-medium sm:px-3">
+              <th
+                scope="col"
+                aria-label="Номер строки"
+                className="w-7 text-center text-caption font-medium sm:w-9"
+              >
+                №
+              </th>
+              <th scope="col" className="px-1 text-left font-medium sm:px-3">
                 Игрок и клуб
               </th>
               {columns.map(({ key, label, name }) => {
@@ -109,9 +116,15 @@ export function ScorersTable({
             </tr>
           </thead>
           <tbody>
-            {sortedRows.map((row) => (
+            {sortedRows.map((row, index) => (
               <tr key={row.playerId} className="border-t border-border">
-                <th scope="row" className="px-2 py-2 text-left font-medium sm:px-3">
+                <td
+                  className="pt-2.5 text-center align-top text-caption
+                    text-muted-foreground"
+                >
+                  {index + 1}
+                </td>
+                <th scope="row" className="px-1 py-2 text-left font-medium sm:px-3">
                   <span className="block wrap-break-word">{row.playerName}</span>
                   <Link
                     href={`/teams/${row.team.id}`}

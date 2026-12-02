@@ -101,6 +101,12 @@ it('sorts assists in both directions and keeps unknown values after known values
   ).toHaveAttribute('aria-sort', 'descending');
   expect(table.getAllByRole('rowheader')[0]).toHaveTextContent('Третий игрок');
   expect(table.getAllByRole('rowheader').at(-1)).toHaveTextContent('Первый игрок');
+  expect(
+    table
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => within(row).getAllByRole('cell')[0]?.textContent),
+  ).toEqual(['1', '2', '3']);
 
   await user.click(assists);
   expect(

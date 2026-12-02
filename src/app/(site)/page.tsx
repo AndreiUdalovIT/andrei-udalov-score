@@ -19,8 +19,8 @@ import {
   utcMidnight,
 } from '@/lib/football/calendar-day';
 
+import { BrowserTimeZone } from './browser-time-zone';
 import { HomeAccuracy } from './home-accuracy';
-import { HomeTimeZone } from './home-time-zone';
 import { MatchFeedBoundary } from './match-feed-boundary';
 
 const weekdayFormat = new Intl.DateTimeFormat('ru-RU', {
@@ -224,7 +224,7 @@ async function HomeFeed({ searchParams }: Pick<PageProps<'/'>, 'searchParams'>) 
 
   return (
     <div className="space-y-3">
-      <HomeTimeZone stored={stored} />
+      <BrowserTimeZone stored={stored} />
       <DayNavigation day={day} today={today} />
       <MatchFeedBoundary key={day} title="Не удалось загрузить матчи">
         <Suspense fallback={<MatchFeedSkeleton />}>

@@ -5,7 +5,7 @@ import { useEffect } from 'react';
 
 import { browserTimeZoneCookie } from '@/lib/football/calendar-day';
 
-export function HomeTimeZone({ stored }: { stored: string | undefined }) {
+export function BrowserTimeZone({ stored }: { stored: string | undefined }) {
   const router = useRouter();
 
   useEffect(() => {

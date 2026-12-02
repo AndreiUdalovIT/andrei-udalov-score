@@ -23,9 +23,11 @@ import {
   siteCompetitionCodes,
   type SiteCompetitionCode,
 } from '@/lib/config/competitions';
+import { isCalendarDay } from '@/lib/football/calendar-day';
 
 import { RememberLeague } from '../remember-league';
 import { CurrentStandings } from './current-standings';
+import { LeagueMatches } from './league-matches';
 import { StandingsVenueControl } from './standings-venue-control';
 
 export const metadata: Metadata = { title: 'Лига' };
@@ -69,11 +71,29 @@ async function LeagueContent({
   const code = findSiteCompetitionBySlug(slug);
   if (code === undefined) notFound();
 
-  const { tab, venue } = await searchParams;
+  const { tab, venue, round, view, week, team } = await searchParams;
+  const matchView = view === 'dates' ? 'dates' : 'rounds';
+  const matchesQuery =
+    matchView === 'dates'
+      ? `?tab=matches&view=dates${isCalendarDay(week) ? `&week=${week}` : ''}`
+      : '?tab=matches';
+  const currentMatchesQuery = new URLSearchParams(matchesQuery);
+  if (
+    matchView === 'rounds' &&
+    typeof round === 'string' &&
+    /^[1-9]\d*$/.test(round)
+  ) {
+    currentMatchesQuery.set('round', round);
+  }
+  if (typeof team === 'string' && /^[1-9]\d*$/.test(team)) {
+    currentMatchesQuery.set('team', team);
+  }
+  const currentMatchesTabQuery = `?${currentMatchesQuery}`;
   const standingsVenue = venue === 'home' || venue === 'away' ? venue : 'all';
   const tabs = getCompetitionTabs(code);
   const activeTab =
     tabs.find(({ value }) => value === tab)?.value ?? defaultLeagueTab;
+  const tabQuery = activeTab === 'matches' ? matchesQuery : `?tab=${activeTab}`;
   const heading = tabs.find(({ value }) => value === activeTab)?.label;
   const headingId =
     activeTab === 'forecast' ? 'season-forecast-heading' : 'league-section-heading';
@@ -103,11 +123,13 @@ async function LeagueContent({
               getCompetitionTabs(candidate).some(({ value }) => value === activeTab);
 
             const query =
-              activeTab === 'table' && standingsVenue !== 'all'
-                ? `?tab=table&venue=${standingsVenue}`
-                : keepTab
-                  ? `?tab=${activeTab}`
-                  : '';
+              current && activeTab === 'matches'
+                ? currentMatchesTabQuery
+                : activeTab === 'table' && standingsVenue !== 'all'
+                  ? `?tab=table&venue=${standingsVenue}`
+                  : keepTab
+                    ? tabQuery
+                    : '';
 
             return (
               <DropdownMenuItem key={candidate} asChild className="min-h-11 px-2">
@@ -134,7 +156,7 @@ async function LeagueContent({
         {tabs.map(({ value, label }) => (
           <Link
             key={value}
-            href={`/leagues/${slug}?tab=${value}`}
+            href={`/leagues/${slug}${value === 'matches' ? currentMatchesTabQuery : `?tab=${value}`}`}
             aria-current={activeTab === value ? 'page' : undefined}
             prefetch={false}
             scroll={false}
@@ -167,6 +189,20 @@ async function LeagueContent({
               <CurrentStandings code={code} venue={standingsVenue} />
             </Suspense>
           </>
+        ) : activeTab === 'matches' ? (
+          <Suspense
+            fallback={
+              <p className="text-body-sm text-muted-foreground">Загружаем матчи…</p>
+            }
+          >
+            <LeagueMatches
+              code={code}
+              view={matchView}
+              round={round}
+              week={week}
+              team={team}
+            />
+          </Suspense>
         ) : activeTab === 'forecast' ? (
           <Suspense
             fallback={

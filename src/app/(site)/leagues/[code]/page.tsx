@@ -23,10 +23,11 @@ import {
   siteCompetitionCodes,
   type SiteCompetitionCode,
 } from '@/lib/config/competitions';
+import { isCalendarDay } from '@/lib/football/calendar-day';
 
 import { RememberLeague } from '../remember-league';
 import { CurrentStandings } from './current-standings';
-import { LeagueRoundMatches } from './league-round-matches';
+import { LeagueMatches } from './league-matches';
 import { StandingsVenueControl } from './standings-venue-control';
 
 export const metadata: Metadata = { title: 'Лига' };
@@ -70,11 +71,17 @@ async function LeagueContent({
   const code = findSiteCompetitionBySlug(slug);
   if (code === undefined) notFound();
 
-  const { tab, venue, round } = await searchParams;
+  const { tab, venue, round, view, week } = await searchParams;
+  const matchView = view === 'dates' ? 'dates' : 'rounds';
+  const matchesQuery =
+    matchView === 'dates'
+      ? `?tab=matches&view=dates${isCalendarDay(week) ? `&week=${week}` : ''}`
+      : '?tab=matches';
   const standingsVenue = venue === 'home' || venue === 'away' ? venue : 'all';
   const tabs = getCompetitionTabs(code);
   const activeTab =
     tabs.find(({ value }) => value === tab)?.value ?? defaultLeagueTab;
+  const tabQuery = activeTab === 'matches' ? matchesQuery : `?tab=${activeTab}`;
   const heading = tabs.find(({ value }) => value === activeTab)?.label;
   const headingId =
     activeTab === 'forecast' ? 'season-forecast-heading' : 'league-section-heading';
@@ -107,7 +114,7 @@ async function LeagueContent({
               activeTab === 'table' && standingsVenue !== 'all'
                 ? `?tab=table&venue=${standingsVenue}`
                 : keepTab
-                  ? `?tab=${activeTab}`
+                  ? tabQuery
                   : '';
 
             return (
@@ -135,7 +142,7 @@ async function LeagueContent({
         {tabs.map(({ value, label }) => (
           <Link
             key={value}
-            href={`/leagues/${slug}?tab=${value}`}
+            href={`/leagues/${slug}${value === 'matches' ? matchesQuery : `?tab=${value}`}`}
             aria-current={activeTab === value ? 'page' : undefined}
             prefetch={false}
             scroll={false}
@@ -174,7 +181,7 @@ async function LeagueContent({
               <p className="text-body-sm text-muted-foreground">Загружаем матчи…</p>
             }
           >
-            <LeagueRoundMatches code={code} round={round} />
+            <LeagueMatches code={code} view={matchView} round={round} week={week} />
           </Suspense>
         ) : activeTab === 'forecast' ? (
           <Suspense

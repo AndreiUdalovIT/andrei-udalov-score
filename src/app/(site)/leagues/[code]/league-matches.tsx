@@ -11,11 +11,17 @@ import {
 import {
   browserTimeZoneCookie,
   calendarDayFormatter,
+  isCalendarDay,
+  shiftCalendarDay,
   utcMidnight,
 } from '@/lib/football/calendar-day';
 
 import { BrowserTimeZone } from '../../browser-time-zone';
-import { LeagueRoundNavigation } from './league-round-navigation';
+import {
+  LeagueMatchesNavigation,
+  type LeagueMatchPeriod,
+  type LeagueMatchView,
+} from './league-matches-navigation';
 
 const dateLabel = new Intl.DateTimeFormat('ru-RU', {
   weekday: 'long',
@@ -23,6 +29,15 @@ const dateLabel = new Intl.DateTimeFormat('ru-RU', {
   month: 'long',
   timeZone: 'UTC',
 });
+
+const weekLabel = new Intl.DateTimeFormat('ru-RU', {
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'UTC',
+});
+
+type SearchValue = string | string[] | undefined;
+type SeasonMatches = NonNullable<Awaited<ReturnType<typeof loadSeasonMatches>>>;
 
 async function loadSeasonMatches(code: SiteCompetitionCode) {
   const { getCompetition, getCompetitionSeasons } =
@@ -38,28 +53,11 @@ async function loadSeasonMatches(code: SiteCompetitionCode) {
   return { season, matches, currentRound: competition?.currentMatchday };
 }
 
-export async function LeagueRoundMatches({
-  code,
-  round,
-}: {
-  code: SiteCompetitionCode;
-  round: string | string[] | undefined;
-}) {
-  if (!process.env.DATABASE_URL) {
-    return <EmptyState title="Данные матчей недоступны" />;
-  }
-
-  let data;
-  try {
-    data = await loadSeasonMatches(code);
-  } catch (error) {
-    unstable_rethrow(error);
-    console.error('league matches could not be loaded');
-    return <EmptyState title="Не удалось загрузить матчи" />;
-  }
-
-  if (!data) return <EmptyState title="Матчи текущего сезона пока недоступны" />;
-
+function selectRound(
+  code: SiteCompetitionCode,
+  data: SeasonMatches,
+  round: SearchValue,
+) {
   const stage =
     getCompetitionSeasonConfig(code, data.season)?.mainStage ??
     (code === 'CL' ? 'LEAGUE_STAGE' : 'REGULAR_SEASON');
@@ -83,26 +81,111 @@ export async function LeagueRoundMatches({
       (candidate) => typeof candidate === 'number' && byRound.has(candidate),
     ) ?? rounds[0];
 
-  if (selectedRound === undefined) {
+  return {
+    matches: selectedRound === undefined ? [] : (byRound.get(selectedRound) ?? []),
+    period:
+      selectedRound === undefined
+        ? null
+        : {
+            selected: String(selectedRound),
+            options: rounds.map((value) => ({
+              value: String(value),
+              label: `Тур ${value}`,
+            })),
+          },
+  };
+}
+
+function monday(day: string): string {
+  const daysSinceMonday = (utcMidnight(day).getUTCDay() + 6) % 7;
+  return shiftCalendarDay(day, -daysSinceMonday);
+}
+
+function selectWeek(
+  days: Iterable<string>,
+  week: SearchValue,
+  today: string,
+): LeagueMatchPeriod {
+  const current = monday(today);
+  const weeks = [current, ...Array.from(days, monday)].sort();
+  const first = weeks[0] ?? current;
+  const last = weeks.at(-1) ?? current;
+  const requested = isCalendarDay(week) ? monday(week) : current;
+  const selected = requested >= first && requested <= last ? requested : current;
+  const options = [];
+  for (let value = first; value <= last; value = shiftCalendarDay(value, 7)) {
+    const end = shiftCalendarDay(value, 6);
+    options.push({
+      value,
+      label: weekLabel.formatRange(utcMidnight(value), utcMidnight(end)),
+    });
+  }
+  return { selected, options };
+}
+
+export async function LeagueMatches({
+  code,
+  view,
+  round,
+  week,
+}: {
+  code: SiteCompetitionCode;
+  view: LeagueMatchView;
+  round?: SearchValue;
+  week?: SearchValue;
+}) {
+  if (!process.env.DATABASE_URL) {
+    return <EmptyState title="Данные матчей недоступны" />;
+  }
+
+  let data;
+  try {
+    data = await loadSeasonMatches(code);
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error('league matches could not be loaded');
+    return <EmptyState title="Не удалось загрузить матчи" />;
+  }
+
+  if (!data || data.matches.length === 0) {
     return <EmptyState title="Матчи текущего сезона пока недоступны" />;
   }
 
   const cookieStore = await cookies();
   const stored = cookieStore.get(browserTimeZoneCookie)?.value;
   const formatter = calendarDayFormatter(stored);
-  const byDay = Map.groupBy(byRound.get(selectedRound) ?? [], (match) =>
+  const roundSelection = view === 'rounds' ? selectRound(code, data, round) : null;
+  let period: LeagueMatchPeriod | null = roundSelection?.period ?? null;
+  const byDay = Map.groupBy(roundSelection?.matches ?? data.matches, (match) =>
     formatter.format(match.utcDate),
   );
+
+  let visibleDays = Array.from(byDay);
+  if (view === 'dates') {
+    period = selectWeek(byDay.keys(), week, formatter.format(new Date()));
+    const start = period.selected;
+    const end = shiftCalendarDay(start, 7);
+    visibleDays = visibleDays.filter(([day]) => day >= start && day < end);
+  }
 
   return (
     <div className="min-w-0 space-y-3">
       <BrowserTimeZone stored={stored} />
-      <LeagueRoundNavigation
+      <LeagueMatchesNavigation
         slug={competitionConfig[code].slug}
-        rounds={rounds}
-        selectedRound={selectedRound}
+        view={view}
+        period={period}
       />
-      {Array.from(byDay, ([day, matches]) => (
+      {visibleDays.length === 0 && (
+        <EmptyState
+          title={
+            view === 'dates'
+              ? 'На этой неделе нет матчей'
+              : 'Матчи по турам пока недоступны'
+          }
+        />
+      )}
+      {visibleDays.map(([day, matches]) => (
         <div
           key={day}
           className="overflow-hidden rounded-lg border border-border bg-card"

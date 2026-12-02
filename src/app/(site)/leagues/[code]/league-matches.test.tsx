@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { LeagueRoundMatches } from './league-round-matches';
+import { LeagueMatches } from './league-matches';
 
 const mocks = vi.hoisted(() => ({
   seasons: vi.fn(),
@@ -29,7 +29,7 @@ vi.mock('next/navigation', async (importOriginal) => ({
 
 function match(
   id: number,
-  matchday: number,
+  matchday: number | null,
   kickoff: string,
   stage = 'REGULAR_SEASON',
 ) {
@@ -58,12 +58,15 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.clearAllMocks();
   vi.unstubAllEnvs();
 });
 
 it('keeps rescheduled matches in their original round and groups them by local date', async () => {
-  const { container } = render(await LeagueRoundMatches({ code: 'PL', round: '1' }));
+  const { container } = render(
+    await LeagueMatches({ code: 'PL', view: 'rounds', round: '1' }),
+  );
 
   expect(mocks.matches).toHaveBeenCalledExactlyOnceWith('PL', 2026);
   expect(
@@ -87,7 +90,7 @@ it('keeps rescheduled matches in their original round and groups them by local d
 it.each([{ round: undefined }, { round: '2' }, { round: ['1', '3'] }])(
   'uses the current round when the requested round is unavailable ($round)',
   async ({ round }) => {
-    render(await LeagueRoundMatches({ code: 'PL', round }));
+    render(await LeagueMatches({ code: 'PL', view: 'rounds', round }));
 
     expect(screen.getByRole('combobox', { name: 'Тур' })).toHaveTextContent('Тур 3');
     expect(screen.getByRole('link')).toHaveAttribute('href', '/matches/30');
@@ -101,7 +104,67 @@ it('only includes Champions League matches from the season’s main stage', asyn
     match(32, 3, '2027-03-03T20:00:00Z', 'LAST_16'),
   ]);
 
-  render(await LeagueRoundMatches({ code: 'CL', round: '3' }));
+  render(await LeagueMatches({ code: 'CL', view: 'rounds', round: '3' }));
 
   expect(screen.getByRole('link')).toHaveAttribute('href', '/matches/31');
+});
+
+it('uses the local Monday and includes matches from different rounds in the same week', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-09-06T21:15:00Z'));
+  mocks.matches.mockResolvedValue([
+    match(29, 3, '2026-09-06T20:59:00Z'),
+    match(40, 4, '2026-09-06T21:00:00Z'),
+    match(11, 1, '2026-09-11T22:30:00Z'),
+  ]);
+
+  const { container } = render(await LeagueMatches({ code: 'PL', view: 'dates' }));
+
+  expect(screen.getByRole('radio', { name: 'По датам' })).toBeChecked();
+  expect(screen.getByRole('combobox', { name: 'Неделя' })).toHaveTextContent(
+    /7.*13.*сент/,
+  );
+  expect(
+    screen.getAllByRole('link').map((link) => link.getAttribute('href')),
+  ).toEqual(['/matches/40', '/matches/11']);
+  expect(
+    Array.from(container.querySelectorAll('h3 time'), (time) =>
+      time.getAttribute('datetime'),
+    ),
+  ).toEqual(['2026-09-07', '2026-09-12']);
+
+  await userEvent.click(screen.getByRole('button', { name: 'Предыдущая неделя' }));
+  expect(mocks.push).toHaveBeenLastCalledWith(
+    '/leagues/pl?tab=matches&view=dates&week=2026-08-31',
+    { scroll: false },
+  );
+  await userEvent.click(screen.getByRole('radio', { name: 'По турам' }));
+  expect(mocks.push).toHaveBeenLastCalledWith('/leagues/pl?tab=matches', {
+    scroll: false,
+  });
+});
+
+it('opens an empty week from a date within it and keeps week navigation available', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-09-11T15:00:00Z'));
+
+  render(await LeagueMatches({ code: 'PL', view: 'dates', week: '2026-08-20' }));
+
+  expect(screen.getByText('На этой неделе нет матчей')).toBeInTheDocument();
+  expect(screen.queryByRole('link')).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Следующая неделя' }));
+  expect(mocks.push).toHaveBeenLastCalledWith(
+    '/leagues/pl?tab=matches&view=dates&week=2026-08-24',
+    { scroll: false },
+  );
+});
+
+it('includes a knockout match without a round number in the selected week', async () => {
+  mocks.matches.mockResolvedValue([
+    match(32, null, '2027-03-03T20:00:00Z', 'LAST_16'),
+  ]);
+
+  render(await LeagueMatches({ code: 'CL', view: 'dates', week: '2027-03-01' }));
+
+  expect(screen.getByRole('link')).toHaveAttribute('href', '/matches/32');
 });

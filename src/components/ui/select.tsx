@@ -72,8 +72,11 @@ function SelectContent({
   children,
   position = 'item-aligned',
   align = 'center',
+  showScrollButtons = true,
   ...props
-}: React.ComponentProps<typeof SelectPrimitive.Content>) {
+}: React.ComponentProps<typeof SelectPrimitive.Content> & {
+  showScrollButtons?: boolean;
+}) {
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Content
@@ -100,15 +103,16 @@ function SelectContent({
         align={align}
         {...props}
       >
-        <SelectScrollUpButton />
+        {showScrollButtons && <SelectScrollUpButton />}
         <SelectPrimitive.Viewport
           data-position={position}
+          style={showScrollButtons ? undefined : { scrollbarWidth: 'thin' }}
           className="min-h-0 data-[position=popper]:w-full
             data-[position=popper]:min-w-(--radix-select-trigger-width)"
         >
           {children}
         </SelectPrimitive.Viewport>
-        <SelectScrollDownButton />
+        {showScrollButtons && <SelectScrollDownButton />}
       </SelectPrimitive.Content>
     </SelectPrimitive.Portal>
   );

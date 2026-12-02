@@ -33,6 +33,7 @@ const views: readonly SegmentOption<LeagueMatchView>[] = [
 const matchSelectContent = {
   position: 'popper',
   align: 'start',
+  showScrollButtons: false,
   className: 'max-h-[min(15rem,var(--radix-select-content-available-height))]',
 } as const;
 

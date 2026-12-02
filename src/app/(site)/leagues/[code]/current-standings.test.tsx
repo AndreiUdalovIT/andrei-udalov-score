@@ -87,3 +87,41 @@ it('uses an empty state while there are no finished matches for the venue', asyn
   ).toBeInTheDocument();
   expect(screen.queryByRole('table')).toBeNull();
 });
+
+it.each([
+  {
+    label: 'the current standings are absent',
+    standings: [],
+    message: 'Таблица текущего сезона пока недоступна',
+  },
+  {
+    label: 'the current standings only have preseason rows',
+    standings: rows.map((row, index) => ({
+      ...row,
+      stage: 'REGULAR_SEASON',
+      group: null,
+      position: index + 1,
+      playedGames: 0,
+      won: 0,
+      draw: 0,
+      lost: 0,
+      goalsFor: 0,
+      goalsAgainst: 0,
+      goalDifference: 0,
+      points: 0,
+    })),
+    message: 'В таблице пока нет сыгранных матчей',
+  },
+])('shows an empty state when $label', async ({ standings, message }) => {
+  vi.stubEnv('DATABASE_URL', 'fixture');
+  queries.seasons.mockResolvedValue([2026, 2025]);
+  queries.official.mockResolvedValue(standings);
+
+  render(await CurrentStandings({ code: 'PL', venue: 'all' }));
+
+  expect(queries.official).toHaveBeenCalledExactlyOnceWith('PL', 2026);
+  expect(queries.venue).not.toHaveBeenCalled();
+  expect(screen.getByText(message)).toBeInTheDocument();
+  expect(screen.queryByRole('table')).toBeNull();
+  expect(screen.queryByRole('list', { name: 'Зоны турнирной таблицы' })).toBeNull();
+});

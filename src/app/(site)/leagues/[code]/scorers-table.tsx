@@ -120,7 +120,7 @@ export function ScorersTable({
               <tr key={row.playerId} className="border-t border-border">
                 <td
                   className="pt-2.5 text-center align-top text-caption
-                    text-muted-foreground"
+                    text-muted-foreground lg:pt-2 lg:text-body-sm"
                 >
                   {index + 1}
                 </td>

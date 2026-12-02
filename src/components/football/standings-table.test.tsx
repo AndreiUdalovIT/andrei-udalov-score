@@ -66,3 +66,28 @@ it('sorts by points without changing official places or qualification zones', as
   expect(within(third).getAllByRole('cell')[0]).toHaveTextContent(/^3$/);
   expect(within(first).getAllByRole('cell')[0]).toHaveTextContent('Лига чемпионов');
 });
+
+it('toggles detailed columns and returns to place sorting when that column is hidden', async () => {
+  render(<StandingsTable rows={[]} caption="Турнирная таблица" zones={[]} />);
+  const user = userEvent.setup();
+  const views = within(screen.getByRole('radiogroup', { name: 'Колонки таблицы' }));
+  const wins = screen.getByRole('columnheader', { name: 'Победы' });
+  const points = screen.getByRole('columnheader', { name: 'Очки' });
+
+  expect(views.getByRole('radio', { name: 'Кратко' })).toBeChecked();
+  expect(wins).toHaveClass('hidden', 'sm:table-cell');
+  expect(points).not.toHaveClass('hidden');
+
+  await user.click(views.getByRole('radio', { name: 'Все колонки' }));
+  expect(wins).not.toHaveClass('hidden');
+  await user.click(screen.getByRole('button', { name: 'Победы' }));
+  expect(wins).toHaveAttribute('aria-sort', 'descending');
+
+  await user.click(views.getByRole('radio', { name: 'Кратко' }));
+  expect(wins).toHaveClass('hidden', 'sm:table-cell');
+  expect(wins).not.toHaveAttribute('aria-sort');
+  expect(screen.getByRole('columnheader', { name: 'Место' })).toHaveAttribute(
+    'aria-sort',
+    'ascending',
+  );
+});

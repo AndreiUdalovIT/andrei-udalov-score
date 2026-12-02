@@ -127,11 +127,16 @@ it.each([
 });
 
 it.each([
-  { code: 'PL', stage: 'REGULAR_SEASON', group: 'Matchday' },
-  { code: 'CL', stage: 'LEAGUE_STAGE', group: 'League phase' },
+  { code: 'PL', stage: 'REGULAR_SEASON', group: 'Matchday', headings: [] },
+  {
+    code: 'CL',
+    stage: 'LEAGUE_STAGE',
+    group: 'League phase',
+    headings: ['Общий этап'],
+  },
 ] as const)(
-  'shows one table for $code without a group heading',
-  async ({ code, stage, group }) => {
+  'shows one table with the expected stage heading for $code',
+  async ({ code, stage, group, headings }) => {
     vi.stubEnv('DATABASE_URL', 'fixture');
     queries.seasons.mockResolvedValue([2026]);
     queries.official.mockResolvedValue(
@@ -148,7 +153,11 @@ it.each([
     const table = within(screen.getByRole('table', { name: 'Турнирная таблица' }));
     expect(table.getAllByRole('rowheader')).toHaveLength(2);
     expect(screen.getAllByRole('table')).toHaveLength(1);
-    expect(screen.queryAllByRole('heading', { name: /^Группа/ })).toHaveLength(0);
+    expect(
+      screen
+        .queryAllByRole('heading', { level: 3 })
+        .map((heading) => heading.textContent),
+    ).toEqual(headings);
   },
 );
 

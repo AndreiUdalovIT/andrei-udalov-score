@@ -89,6 +89,9 @@ export async function CurrentStandings({
   return (
     <div className="min-w-0 space-y-3">
       <p className="text-body-sm text-muted-foreground">Сезон {seasonLabel}</p>
+      {config?.format === 'league-phase' && (
+        <h3 className="text-body font-semibold">{config.mainStageLabel}</h3>
+      )}
       {Array.from(tables, ([key, tableRows]) => {
         const group = tableRows[0]?.group?.replace(/^GROUP_/, '');
         return (

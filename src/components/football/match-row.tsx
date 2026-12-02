@@ -203,7 +203,7 @@ function MatchTeam({
       <span
         aria-hidden="true"
         className={cn(
-          'ml-auto shrink-0 font-semibold tabular-nums @2xl:hidden',
+          'mr-1 ml-auto shrink-0 font-semibold tabular-nums @2xl:hidden',
           goals === null && 'text-subtle-foreground',
         )}
       >

@@ -77,7 +77,10 @@ export async function CurrentStandings({
     );
   }
 
-  const tables = Map.groupBy(rows, ({ stage, group }) =>
+  const normalizedRows = rows.map((row) =>
+    row.stage === 'GROUP_STAGE' ? row : { ...row, group: null },
+  );
+  const tables = Map.groupBy(normalizedRows, ({ stage, group }) =>
     JSON.stringify([stage, group]),
   );
   const zones = config?.zones ?? [];

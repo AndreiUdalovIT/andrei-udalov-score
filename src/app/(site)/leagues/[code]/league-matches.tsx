@@ -128,11 +128,13 @@ export async function LeagueMatches({
   view,
   round,
   week,
+  team,
 }: {
   code: SiteCompetitionCode;
   view: LeagueMatchView;
   round?: SearchValue;
   week?: SearchValue;
+  team?: SearchValue;
 }) {
   if (!process.env.DATABASE_URL) {
     return <EmptyState title="Данные матчей недоступны" />;
@@ -151,6 +153,17 @@ export async function LeagueMatches({
     return <EmptyState title="Матчи текущего сезона пока недоступны" />;
   }
 
+  const teamNames = new Map<string, string>();
+  for (const { homeTeam, awayTeam } of data.matches) {
+    for (const participant of [homeTeam, awayTeam]) {
+      if (participant) teamNames.set(String(participant.id), participant.shortName);
+    }
+  }
+  const teams = Array.from(teamNames, ([value, label]) => ({ value, label })).sort(
+    (a, b) => a.label.localeCompare(b.label, 'ru'),
+  );
+  const selectedTeam = typeof team === 'string' && teamNames.has(team) ? team : null;
+
   const cookieStore = await cookies();
   const stored = cookieStore.get(browserTimeZoneCookie)?.value;
   const formatter = calendarDayFormatter(stored);
@@ -168,6 +181,18 @@ export async function LeagueMatches({
     visibleDays = visibleDays.filter(([day]) => day >= start && day < end);
   }
 
+  if (selectedTeam !== null) {
+    const teamId = Number(selectedTeam);
+    visibleDays = visibleDays.map(([day, matches]) => [
+      day,
+      matches.filter(
+        ({ homeTeam, awayTeam }) =>
+          homeTeam?.id === teamId || awayTeam?.id === teamId,
+      ),
+    ]);
+    visibleDays = visibleDays.filter(([, matches]) => matches.length > 0);
+  }
+
   return (
     <div className="min-w-0 space-y-3">
       <BrowserTimeZone stored={stored} />
@@ -175,13 +200,17 @@ export async function LeagueMatches({
         slug={competitionConfig[code].slug}
         view={view}
         period={period}
+        team={selectedTeam}
+        teams={teams}
       />
       {visibleDays.length === 0 && (
         <EmptyState
           title={
-            view === 'dates'
-              ? 'На этой неделе нет матчей'
-              : 'Матчи по турам пока недоступны'
+            period && selectedTeam !== null
+              ? 'У выбранной команды нет матчей за этот период'
+              : view === 'dates'
+                ? 'На этой неделе нет матчей'
+                : 'Матчи по турам пока недоступны'
           }
         />
       )}

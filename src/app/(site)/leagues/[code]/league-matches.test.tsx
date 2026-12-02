@@ -39,8 +39,8 @@ function match(
     stage,
     utcDate: new Date(kickoff),
     status: 'FINISHED',
-    homeTeam: { name: 'Хозяева' },
-    awayTeam: { name: 'Гости' },
+    homeTeam: { id: 1, name: 'Хозяева', shortName: 'Хозяева' },
+    awayTeam: { id: 2, name: 'Гости', shortName: 'Гости' },
     homeGoals: 2,
     awayGoals: 1,
   };
@@ -168,3 +168,93 @@ it('includes a knockout match without a round number in the selected week', asyn
 
   expect(screen.getByRole('link')).toHaveAttribute('href', '/matches/32');
 });
+
+const club = { id: 3, name: 'Третий клуб', shortName: 'Третий клуб' };
+
+it('filters home and away matches in the selected round and keeps the filter on navigation', async () => {
+  mocks.matches.mockResolvedValue([
+    { ...match(10, 1, '2026-08-15T13:00:00Z'), homeTeam: club },
+    match(12, 1, '2026-08-16T13:00:00Z'),
+    match(30, 3, '2026-08-29T13:00:00Z'),
+    { ...match(11, 1, '2026-09-11T22:30:00Z'), awayTeam: club },
+  ]);
+
+  render(await LeagueMatches({ code: 'PL', view: 'rounds', round: '1', team: '3' }));
+
+  expect(screen.getByRole('combobox', { name: 'Команда' })).toHaveTextContent(
+    club.shortName,
+  );
+  expect(
+    screen.getAllByRole('link').map((link) => link.getAttribute('href')),
+  ).toEqual(['/matches/10', '/matches/11']);
+  expect(screen.queryByRole('heading', { name: /16 августа/ })).toBeNull();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Следующий тур' }));
+  expect(mocks.push).toHaveBeenLastCalledWith(
+    '/leagues/pl?tab=matches&round=3&team=3',
+    { scroll: false },
+  );
+  await userEvent.click(screen.getByRole('radio', { name: 'По датам' }));
+  expect(mocks.push).toHaveBeenLastCalledWith(
+    '/leagues/pl?tab=matches&view=dates&team=3',
+    { scroll: false },
+  );
+});
+
+it('keeps the selected week and its navigation when the team has no matches that week', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-09-11T15:00:00Z'));
+  mocks.matches.mockResolvedValue([
+    { ...match(10, 1, '2026-08-15T13:00:00Z'), homeTeam: club },
+    match(20, 2, '2026-08-22T13:00:00Z'),
+    match(30, 3, '2026-08-29T13:00:00Z'),
+  ]);
+
+  render(
+    await LeagueMatches({
+      code: 'PL',
+      view: 'dates',
+      week: '2026-08-17',
+      team: '3',
+    }),
+  );
+
+  expect(
+    screen.getByText('У выбранной команды нет матчей за этот период'),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole('link')).toBeNull();
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Следующая неделя' }));
+  expect(mocks.push).toHaveBeenLastCalledWith(
+    '/leagues/pl?tab=matches&view=dates&week=2026-08-24&team=3',
+    { scroll: false },
+  );
+
+  // Radix uses scrolling when it focuses a list option, which JSDOM omits.
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+    configurable: true,
+    value: vi.fn(),
+  });
+  try {
+    screen.getByRole('combobox', { name: 'Команда' }).focus();
+    await user.keyboard('{Enter}{Home}{Enter}');
+  } finally {
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+  }
+  expect(mocks.push).toHaveBeenLastCalledWith(
+    '/leagues/pl?tab=matches&view=dates&week=2026-08-17',
+    { scroll: false },
+  );
+});
+
+it.each([{ team: '999999' }, { team: ['1', '2'] }])(
+  'shows all matches when the team filter is invalid ($team)',
+  async ({ team }) => {
+    render(await LeagueMatches({ code: 'PL', view: 'rounds', round: '1', team }));
+
+    expect(screen.getByRole('combobox', { name: 'Команда' })).toHaveTextContent(
+      'Все команды',
+    );
+    expect(screen.getAllByRole('link')).toHaveLength(2);
+  },
+);

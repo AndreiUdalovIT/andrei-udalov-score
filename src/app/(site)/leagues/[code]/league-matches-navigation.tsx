@@ -18,9 +18,11 @@ import {
 
 export type LeagueMatchView = 'rounds' | 'dates';
 
+type MatchOption = { value: string; label: string };
+
 export type LeagueMatchPeriod = {
   selected: string;
-  options: { value: string; label: string }[];
+  options: MatchOption[];
 };
 
 const views: readonly SegmentOption<LeagueMatchView>[] = [
@@ -32,24 +34,36 @@ export function LeagueMatchesNavigation({
   slug,
   view,
   period,
+  team,
+  teams,
 }: {
   slug: string;
   view: LeagueMatchView;
   period: LeagueMatchPeriod | null;
+  team: string | null;
+  teams: MatchOption[];
 }) {
   const router = useRouter();
   const byDates = view === 'dates';
-  const base = `/leagues/${slug}?tab=matches`;
-  const dates = `${base}&view=dates`;
   const index =
     period?.options.findIndex(({ value }) => value === period.selected) ?? -1;
   const previous = period?.options[index - 1];
   const next = period?.options[index + 1];
 
+  function openMatches(
+    nextView: LeagueMatchView,
+    nextPeriod?: string,
+    nextTeam = team,
+  ) {
+    const query = new URLSearchParams({ tab: 'matches' });
+    if (nextView === 'dates') query.set('view', 'dates');
+    if (nextPeriod) query.set(nextView === 'dates' ? 'week' : 'round', nextPeriod);
+    if (nextTeam !== null) query.set('team', nextTeam);
+    router.push(`/leagues/${slug}?${query}`, { scroll: false });
+  }
+
   function openPeriod(value: string) {
-    router.push(byDates ? `${dates}&week=${value}` : `${base}&round=${value}`, {
-      scroll: false,
-    });
+    openMatches(view, value);
   }
 
   return (
@@ -58,9 +72,7 @@ export function LeagueMatchesNavigation({
         label="Просмотр матчей"
         options={views}
         value={view}
-        onChange={(value) =>
-          router.push(value === 'dates' ? dates : base, { scroll: false })
-        }
+        onChange={(value) => openMatches(value)}
       />
       {period && (
         <nav
@@ -103,6 +115,26 @@ export function LeagueMatchesNavigation({
             <ChevronRight aria-hidden="true" />
           </Button>
         </nav>
+      )}
+      {teams.length > 0 && (
+        <Select
+          value={team ?? 'all'}
+          onValueChange={(value) =>
+            openMatches(view, period?.selected, value === 'all' ? null : value)
+          }
+        >
+          <SelectTrigger aria-label="Команда" className="min-h-11 w-44 max-w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Все команды</SelectItem>
+            {teams.map(({ value, label }) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       )}
     </div>
   );

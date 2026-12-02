@@ -1,14 +1,32 @@
+import { Check, ChevronDown } from 'lucide-react';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound, unstable_rethrow } from 'next/navigation';
 import { Suspense } from 'react';
 
 import { EmptyState } from '@/components/common/empty-state';
 import { SeasonForecastPanel } from '@/components/football/season-forecast-panel';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
+  getCompetitionTabs,
+  type CompetitionTab,
+} from '@/lib/config/competition-seasons';
 import {
   competitionConfig,
+  findSiteCompetitionBySlug,
   siteCompetitionCodes,
   type SiteCompetitionCode,
 } from '@/lib/config/competitions';
+
+import { RememberLeague } from '../remember-league';
+import { CurrentStandings } from './current-standings';
+import { StandingsVenueControl } from './standings-venue-control';
 
 export const metadata: Metadata = { title: 'Лига' };
 
@@ -41,38 +59,136 @@ async function PublishedSeasonForecast({ code }: { code: SiteCompetitionCode }) 
   );
 }
 
+const defaultLeagueTab: CompetitionTab = 'table';
+
 async function LeagueContent({
   params,
-}: Pick<PageProps<'/leagues/[code]'>, 'params'>) {
+  searchParams,
+}: PageProps<'/leagues/[code]'>) {
   const { code: slug } = await params;
-  const code = siteCompetitionCodes.find(
-    (candidate) => competitionConfig[candidate].slug === slug,
-  );
+  const code = findSiteCompetitionBySlug(slug);
   if (code === undefined) notFound();
+
+  const { tab, venue } = await searchParams;
+  const standingsVenue = venue === 'home' || venue === 'away' ? venue : 'all';
+  const tabs = getCompetitionTabs(code);
+  const activeTab =
+    tabs.find(({ value }) => value === tab)?.value ?? defaultLeagueTab;
+  const heading = tabs.find(({ value }) => value === activeTab)?.label;
+  const headingId =
+    activeTab === 'forecast' ? 'season-forecast-heading' : 'league-section-heading';
 
   return (
     <div className="space-y-4 py-6">
-      <h1 className="text-h1 font-semibold">{competitionConfig[code].label}</h1>
-      <section aria-labelledby="season-forecast-heading" className="space-y-3">
-        <h2 id="season-forecast-heading" className="text-h2 font-semibold">
-          Прогноз сезона
+      <RememberLeague slug={slug} />
+      <DropdownMenu>
+        <h1 aria-labelledby="league-title" className="text-h1 font-semibold">
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="lg"
+              className="-ml-2 px-2 text-h1 font-semibold text-foreground"
+            >
+              <span id="league-title">{competitionConfig[code].label}</span>
+              <ChevronDown aria-hidden="true" className="text-muted-foreground" />
+            </Button>
+          </DropdownMenuTrigger>
+        </h1>
+        <DropdownMenuContent className="w-64">
+          {siteCompetitionCodes.map((candidate) => {
+            const league = competitionConfig[candidate];
+            const current = candidate === code;
+            const keepTab =
+              activeTab !== defaultLeagueTab &&
+              getCompetitionTabs(candidate).some(({ value }) => value === activeTab);
+
+            const query =
+              activeTab === 'table' && standingsVenue !== 'all'
+                ? `?tab=table&venue=${standingsVenue}`
+                : keepTab
+                  ? `?tab=${activeTab}`
+                  : '';
+
+            return (
+              <DropdownMenuItem key={candidate} asChild className="min-h-11 px-2">
+                <Link
+                  href={`/leagues/${league.slug}${query}`}
+                  aria-current={current ? 'page' : undefined}
+                  prefetch={false}
+                >
+                  {league.label}
+                  {current && (
+                    <Check aria-hidden="true" className="ml-auto text-primary" />
+                  )}
+                </Link>
+              </DropdownMenuItem>
+            );
+          })}
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      <nav
+        aria-label="Вкладки лиги"
+        className="flex flex-wrap gap-x-1 border-b border-border"
+      >
+        {tabs.map(({ value, label }) => (
+          <Link
+            key={value}
+            href={`/leagues/${slug}?tab=${value}`}
+            aria-current={activeTab === value ? 'page' : undefined}
+            prefetch={false}
+            scroll={false}
+            className="inline-flex min-h-11 items-center border-b-2
+              border-transparent px-2 text-body font-medium text-muted-foreground
+              hover:text-foreground focus-visible:outline-2
+              focus-visible:-outline-offset-2 focus-visible:outline-ring
+              aria-[current=page]:border-primary aria-[current=page]:text-foreground"
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
+
+      <section aria-labelledby={headingId} className="space-y-3">
+        <h2 id={headingId} className="text-h2 font-semibold">
+          {heading}
         </h2>
-        <Suspense
-          fallback={
-            <p className="text-body-sm text-muted-foreground">Загружаем прогноз…</p>
-          }
-        >
-          <PublishedSeasonForecast code={code} />
-        </Suspense>
+        {activeTab === 'table' ? (
+          <>
+            <StandingsVenueControl slug={slug} venue={standingsVenue} />
+            <Suspense
+              key={`${code}:${standingsVenue}`}
+              fallback={
+                <p className="text-body-sm text-muted-foreground">
+                  Загружаем таблицу…
+                </p>
+              }
+            >
+              <CurrentStandings code={code} venue={standingsVenue} />
+            </Suspense>
+          </>
+        ) : activeTab === 'forecast' ? (
+          <Suspense
+            fallback={
+              <p className="text-body-sm text-muted-foreground">
+                Загружаем прогноз…
+              </p>
+            }
+          >
+            <PublishedSeasonForecast code={code} />
+          </Suspense>
+        ) : (
+          <EmptyState title="Раздел в разработке" />
+        )}
       </section>
     </div>
   );
 }
 
-export default function LeaguePage({ params }: PageProps<'/leagues/[code]'>) {
+export default function LeaguePage(props: PageProps<'/leagues/[code]'>) {
   return (
     <Suspense>
-      <LeagueContent params={params} />
+      <LeagueContent {...props} />
     </Suspense>
   );
 }

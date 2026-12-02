@@ -1,10 +1,9 @@
 'use client';
 
-import Link from 'next/link';
-
 import { isNavActive, tabBarNav } from '@/lib/config/nav';
 import { cn } from '@/lib/utils';
 
+import { SectionLink } from './section-link';
 import { withPathname } from './with-pathname';
 
 type TabBarProps = { signedIn?: boolean };
@@ -28,7 +27,7 @@ export const BottomTabBar = withPathname<TabBarProps>(function BottomTabBarView(
         // `null` path — the build-time fallback: nothing is highlighted.
         const active = pathname !== null && isNavActive(item.href, pathname);
         return (
-          <Link
+          <SectionLink
             key={item.label}
             href={item.href}
             aria-current={active ? 'page' : undefined}
@@ -51,7 +50,7 @@ export const BottomTabBar = withPathname<TabBarProps>(function BottomTabBarView(
               <item.icon className="size-5" strokeWidth={active ? 2 : 1.75} />
             </span>
             {item.label}
-          </Link>
+          </SectionLink>
         );
       })}
     </nav>

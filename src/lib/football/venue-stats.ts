@@ -1,5 +1,7 @@
 import type { MatchStatus } from '@/lib/types/football';
 
+export type StandingsVenue = 'all' | 'home' | 'away';
+
 export type VenueMatch = {
   status: MatchStatus;
   homeTeamId: number | null;
@@ -84,4 +86,19 @@ export function calculateVenueStats(
   }
 
   return [...rows.values()];
+}
+
+/** Compare venue results using points, goal difference and goals scored. Exact ties share a place. */
+export function rankVenueStats<T extends VenueStats>(rows: readonly T[]) {
+  const compare = (a: T, b: T) =>
+    b.points - a.points ||
+    b.goalDifference - a.goalDifference ||
+    b.goalsFor - a.goalsFor;
+  const sorted = rows.toSorted(compare);
+  let position = 0;
+  return sorted.map((row, index) => {
+    const previous = sorted[index - 1];
+    if (!previous || compare(previous, row) !== 0) position = index + 1;
+    return { ...row, position };
+  });
 }

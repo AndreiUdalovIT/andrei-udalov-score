@@ -65,6 +65,143 @@ test('a direct leagues link redirects to the default league', async ({ page }) =
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('АПЛ');
 });
 
+test('the leagues section reopens the last visited league', async ({
+  context,
+  page,
+}) => {
+  await page.goto('/calendar');
+  const navigation = page.getByRole('navigation', { name: 'Разделы', exact: true });
+  const leagues = navigation.getByRole('link', { name: 'Лиги', exact: true });
+  await leagues.click();
+  await expect(page).toHaveURL('/leagues/pl');
+
+  await page.getByRole('button', { name: 'АПЛ' }).click();
+  await page.getByRole('menuitem', { name: 'Серия А' }).click();
+  await expect(page).toHaveURL('/leagues/sa');
+  await expect
+    .poll(async () => {
+      const cookies = await context.cookies(new URL('/leagues', page.url()).href);
+      return cookies.find(({ name }) => name === 'football-last-league')?.value;
+    })
+    .toBe('sa');
+
+  await navigation.getByRole('link', { name: 'Календарь', exact: true }).click();
+  await expect(page).toHaveURL('/calendar');
+  await leagues.click();
+  await expect(page).toHaveURL('/leagues/sa');
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Серия А' }),
+  ).toBeVisible();
+
+  await page.goto('/leagues');
+  await expect(page).toHaveURL('/leagues/sa');
+});
+
+test('the leagues section ignores a saved competition outside the site list', async ({
+  baseURL,
+  context,
+  page,
+}) => {
+  await context.addCookies([
+    { name: 'football-last-league', value: 'elc', url: baseURL },
+  ]);
+
+  await page.goto('/leagues');
+  await expect(page).toHaveURL('/leagues/pl');
+});
+
+test('league navigation keeps supported tabs in the URL and browser history', async ({
+  page,
+}) => {
+  await page.goto('/leagues/pl');
+  const tabs = page.getByRole('navigation', { name: 'Вкладки лиги' });
+  await expect(tabs.locator('[aria-current="page"]')).toHaveText('Таблица');
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Таблица' }),
+  ).toBeVisible();
+
+  await tabs.getByRole('link', { name: 'Прогноз сезона' }).click();
+  await expect(page).toHaveURL('/leagues/pl?tab=forecast');
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Прогноз сезона' }),
+  ).toBeVisible();
+
+  await tabs.getByRole('link', { name: 'Матчи' }).click();
+  await expect(page).toHaveURL('/leagues/pl?tab=matches');
+  await expect(tabs.locator('[aria-current="page"]')).toHaveText('Матчи');
+
+  const leaguePicker = page.getByRole('button', { name: 'АПЛ' });
+  await leaguePicker.press('Enter');
+  const leagues = page.getByRole('menu', { name: 'АПЛ' });
+  await expect(leagues.getByRole('menuitem')).toHaveCount(6);
+  await expect(leagues.locator('[aria-current="page"]')).toHaveText('АПЛ');
+  await leagues.getByRole('menuitem', { name: 'Серия А' }).click();
+  await expect(page).toHaveURL('/leagues/sa?tab=matches');
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Серия А' }),
+  ).toBeVisible();
+  await expect(tabs.locator('[aria-current="page"]')).toHaveText('Матчи');
+
+  await page.goBack();
+  await expect(page).toHaveURL('/leagues/pl?tab=matches');
+  await expect(tabs.locator('[aria-current="page"]')).toHaveText('Матчи');
+});
+
+test('league venue selection follows the URL and browser history', async ({
+  page,
+}) => {
+  await page.goto('/leagues/pl');
+  const venues = page.getByRole('radiogroup', { name: 'Матчи в таблице' });
+  const all = venues.getByRole('radio', { name: 'Все' });
+  const home = venues.getByRole('radio', { name: 'Дома' });
+  const away = venues.getByRole('radio', { name: 'В гостях' });
+  await expect(all).toBeChecked();
+  await home.click();
+  await expect(page).toHaveURL('/leagues/pl?tab=table&venue=home');
+  await expect(home).toBeChecked();
+
+  await home.focus();
+  await page.keyboard.down('ArrowRight');
+  await expect(page).toHaveURL('/leagues/pl?tab=table&venue=away');
+  await page.keyboard.up('ArrowRight');
+  await expect(away).toBeChecked();
+  await page.goBack();
+  await expect(home).toBeChecked();
+
+  await page.getByRole('button', { name: 'АПЛ' }).click();
+  await page.getByRole('menuitem', { name: 'Серия А' }).click();
+  await expect(page).toHaveURL('/leagues/sa?tab=table&venue=home');
+  await expect(home).toBeChecked();
+
+  await all.click();
+  await expect(page).toHaveURL('/leagues/sa?tab=table');
+  await expect(all).toBeChecked();
+
+  for (const venue of ['home&venue=away', 'unknown']) {
+    await page.goto(`/leagues/sa?venue=${venue}`);
+    await expect(all).toBeChecked();
+  }
+});
+
+test('league navigation falls back for invalid or unsupported tabs', async ({
+  page,
+}) => {
+  const tabs = page.getByRole('navigation', { name: 'Вкладки лиги' });
+
+  for (const query of ['tab=unknown', 'tab=table&tab=matches', 'tab=charts']) {
+    await page.goto(`/leagues/cl?${query}`);
+    await expect(tabs.locator('[aria-current="page"]')).toHaveText('Таблица');
+  }
+  await expect(tabs.getByRole('link', { name: 'Графики' })).toHaveCount(0);
+  await expect(tabs.getByRole('link', { name: 'Сетка' })).toBeVisible();
+
+  await page.goto('/leagues/pl?tab=charts');
+  await page.getByRole('button', { name: 'АПЛ' }).click();
+  await page.getByRole('menuitem', { name: 'Лига чемпионов' }).click();
+  await expect(page).toHaveURL('/leagues/cl');
+  await expect(tabs.locator('[aria-current="page"]')).toHaveText('Таблица');
+});
+
 test('an unknown URL returns 404 and offers a way home', async ({ page }) => {
   const response = await page.goto('/this-page-does-not-exist');
   expect(response?.status()).toBe(404);

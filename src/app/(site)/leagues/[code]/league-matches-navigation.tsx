@@ -30,6 +30,12 @@ const views: readonly SegmentOption<LeagueMatchView>[] = [
   { value: 'dates', label: 'По датам' },
 ];
 
+const matchSelectContent = {
+  position: 'popper',
+  align: 'start',
+  className: 'max-h-[min(15rem,var(--radix-select-content-available-height))]',
+} as const;
+
 export function LeagueMatchesNavigation({
   slug,
   view,
@@ -96,7 +102,7 @@ export function LeagueMatchesNavigation({
             >
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent {...matchSelectContent}>
               {period.options.map(({ value, label }) => (
                 <SelectItem key={value} value={value}>
                   {label}
@@ -126,7 +132,7 @@ export function LeagueMatchesNavigation({
           <SelectTrigger aria-label="Команда" className="min-h-11 w-44 max-w-full">
             <SelectValue />
           </SelectTrigger>
-          <SelectContent>
+          <SelectContent {...matchSelectContent}>
             <SelectItem value="all">Все команды</SelectItem>
             {teams.map(({ value, label }) => (
               <SelectItem key={value} value={value}>

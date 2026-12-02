@@ -135,6 +135,7 @@ export function StandingsTable({
           <thead className="text-muted-foreground">
             <tr>
               {columns.map(({ key, label, name, compact }) => {
+                const isStatistic = key !== 'position' && key !== 'team';
                 const direction = sort.column === key ? sort.direction : undefined;
                 const SortIcon = direction === 'ascending' ? ArrowUp : ArrowDown;
                 return (
@@ -162,14 +163,19 @@ export function StandingsTable({
                         `flex min-h-11 w-full items-center gap-0.5 px-1 font-medium
                         hover:text-foreground focus-visible:-outline-offset-2
                         focus-visible:outline-ring sm:gap-1 sm:px-2`,
-                        key === 'team' ? 'text-left' : 'justify-end',
+                        isStatistic && 'relative justify-center',
+                        key === 'position' && 'justify-end',
+                        key === 'team' && 'text-left',
                         direction && 'text-foreground',
                       )}
                     >
                       {label}
                       <SortIcon
                         className={cn(
-                          'size-2.5 shrink-0 sm:size-3',
+                          isStatistic
+                            ? `absolute right-0.5 size-2 sm:size-2.5 lg:right-1
+                              lg:size-3`
+                            : 'size-2.5 shrink-0 sm:size-3',
                           !direction && 'invisible',
                         )}
                         aria-hidden="true"
@@ -230,7 +236,7 @@ export function StandingsTable({
                       key={key}
                       className={cn(
                         bodyCell,
-                        'text-right',
+                        'text-center',
                         !compact && detailedColumn,
                         key === 'points' && 'font-semibold',
                       )}

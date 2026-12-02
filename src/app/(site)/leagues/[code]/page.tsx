@@ -26,6 +26,7 @@ import {
 
 import { RememberLeague } from '../remember-league';
 import { CurrentStandings } from './current-standings';
+import { LeagueRoundMatches } from './league-round-matches';
 import { StandingsVenueControl } from './standings-venue-control';
 
 export const metadata: Metadata = { title: 'Лига' };
@@ -69,7 +70,7 @@ async function LeagueContent({
   const code = findSiteCompetitionBySlug(slug);
   if (code === undefined) notFound();
 
-  const { tab, venue } = await searchParams;
+  const { tab, venue, round } = await searchParams;
   const standingsVenue = venue === 'home' || venue === 'away' ? venue : 'all';
   const tabs = getCompetitionTabs(code);
   const activeTab =
@@ -167,6 +168,14 @@ async function LeagueContent({
               <CurrentStandings code={code} venue={standingsVenue} />
             </Suspense>
           </>
+        ) : activeTab === 'matches' ? (
+          <Suspense
+            fallback={
+              <p className="text-body-sm text-muted-foreground">Загружаем матчи…</p>
+            }
+          >
+            <LeagueRoundMatches code={code} round={round} />
+          </Suspense>
         ) : activeTab === 'forecast' ? (
           <Suspense
             fallback={

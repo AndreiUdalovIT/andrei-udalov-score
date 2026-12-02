@@ -125,3 +125,53 @@ it.each([
   expect(screen.queryByRole('table')).toBeNull();
   expect(screen.queryByRole('list', { name: 'Зоны турнирной таблицы' })).toBeNull();
 });
+
+it.each([
+  { code: 'PL', stage: 'REGULAR_SEASON', group: 'Matchday' },
+  { code: 'CL', stage: 'LEAGUE_STAGE', group: 'League phase' },
+] as const)(
+  'shows one table for $code without a group heading',
+  async ({ code, stage, group }) => {
+    vi.stubEnv('DATABASE_URL', 'fixture');
+    queries.seasons.mockResolvedValue([2026]);
+    queries.official.mockResolvedValue(
+      rows.map((row, index) => ({
+        ...row,
+        stage,
+        group: index === 0 ? group : null,
+        position: index + 1,
+      })),
+    );
+
+    render(await CurrentStandings({ code, venue: 'all' }));
+
+    const table = within(screen.getByRole('table', { name: 'Турнирная таблица' }));
+    expect(table.getAllByRole('rowheader')).toHaveLength(2);
+    expect(screen.getAllByRole('table')).toHaveLength(1);
+    expect(screen.queryAllByRole('heading', { name: /^Группа/ })).toHaveLength(0);
+  },
+);
+
+it('keeps separate standings for actual group-stage groups', async () => {
+  vi.stubEnv('DATABASE_URL', 'fixture');
+  queries.seasons.mockResolvedValue([2023]);
+  queries.official.mockResolvedValue(
+    rows.map((row, index) => ({
+      ...row,
+      stage: 'GROUP_STAGE',
+      group: index === 0 ? 'GROUP_A' : 'GROUP_B',
+      position: 1,
+    })),
+  );
+
+  render(await CurrentStandings({ code: 'CL', venue: 'all' }));
+
+  const groupA = within(
+    screen.getByRole('table', { name: 'Турнирная таблица. Группа A' }),
+  );
+  const groupB = within(
+    screen.getByRole('table', { name: 'Турнирная таблица. Группа B' }),
+  );
+  expect(groupA.getByRole('rowheader')).toHaveTextContent('Первый');
+  expect(groupB.getByRole('rowheader')).toHaveTextContent('Второй');
+});

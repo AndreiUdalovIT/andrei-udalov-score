@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import { LocalTime } from '@/components/common/local-time';
 import { Button } from '@/components/ui/button';
 import type { ChampionsLeagueForecastResult } from '@/lib/model/champions-league/forecast';
 import type { StoredChampionsLeagueForecast } from '@/lib/model/champions-league/knockout-snapshot';
+import type { LeagueTeamForecast } from '@/lib/model/league-forecast-accumulator';
 import type { LeagueSimulationResult } from '@/lib/model/league-simulation';
 import type { RandomSeed } from '@/lib/model/seeded-random';
 import {
@@ -93,14 +94,51 @@ function ForecastProbabilityRanges({
   );
 }
 
-function teamMetrics(forecast: Forecast) {
+type TeamMetric = {
+  teamId: number;
+  value: number;
+  pointsInterval?: LeagueTeamForecast['pointsInterval80'];
+};
+
+function teamMetrics(forecast: Forecast): TeamMetric[] {
   return 'forecast' in forecast
     ? forecast.forecast.teams.map(
-        ({ teamId, expectedPoints }) => [teamId, expectedPoints] as const,
+        ({ teamId, expectedPoints, pointsInterval80 }) => ({
+          teamId,
+          value: expectedPoints,
+          pointsInterval: pointsInterval80,
+        }),
       )
-    : forecast.teams.map(
-        ({ teamId, events }) => [teamId, events.champion.probability] as const,
-      );
+    : forecast.teams.map(({ teamId, events }) => ({
+        teamId,
+        value: events.champion.probability,
+      }));
+}
+
+function ForecastMetric({
+  metric,
+  format,
+}: {
+  metric: TeamMetric | undefined;
+  format: Intl.NumberFormat;
+}) {
+  if (!metric) return '—';
+  const value = format.format(metric.value);
+  if (!metric.pointsInterval) return value;
+  const lower = format.format(metric.pointsInterval.lower);
+  const upper = format.format(metric.pointsInterval.upper);
+
+  return (
+    <>
+      {value}
+      <span className="block text-caption whitespace-nowrap text-muted-foreground">
+        <span className="sr-only">{`. Диапазон очков от ${lower} до ${upper}.`}</span>
+        <span aria-hidden="true">
+          {lower}–{upper}
+        </span>
+      </span>
+    </>
+  );
 }
 
 export function SeasonForecastPanel({
@@ -111,6 +149,7 @@ export function SeasonForecastPanel({
   teamNames: TeamNames;
 }) {
   const { dataCutoffMs, runs } = published.inputSnapshot;
+  const pointsIntervalNoteId = useId();
   const activeRun = useRef<AbortController | null>(null);
   const [calculation, setCalculation] = useState<Calculation>({ status: 'idle' });
 
@@ -189,11 +228,13 @@ export function SeasonForecastPanel({
   const metric = leagueTable ? 'Ожидаемые очки' : 'Шанс на титул';
   const format = leagueTable ? pointsFormat : chanceFormat;
   const publishedRows = teamMetrics(published).sort(
-    ([firstId, first], [secondId, second]) => second - first || firstId - secondId,
+    (first, second) => second.value - first.value || first.teamId - second.teamId,
   );
   const local =
     calculation.status === 'complete'
-      ? new Map(teamMetrics(calculation.forecast))
+      ? new Map(
+          teamMetrics(calculation.forecast).map((metric) => [metric.teamId, metric]),
+        )
       : null;
 
   return (
@@ -275,8 +316,16 @@ export function SeasonForecastPanel({
           teamNames={teamNames}
         />
       )}
+      {leagueTable && (
+        <p id={pointsIntervalNoteId} className="text-caption text-muted-foreground">
+          Диапазон очков рассчитан по центральным 80% результатов симуляции.
+        </p>
+      )}
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-body-sm tabular-nums">
+        <table
+          aria-describedby={leagueTable ? pointsIntervalNoteId : undefined}
+          className="w-full border-collapse text-body-sm tabular-nums"
+        >
           <caption className="pb-2 text-left font-semibold">{metric}</caption>
           <thead className="text-muted-foreground">
             <tr>
@@ -294,24 +343,21 @@ export function SeasonForecastPanel({
             </tr>
           </thead>
           <tbody>
-            {publishedRows.map(([id, value]) => {
-              const recalculated = local?.get(id);
-              return (
-                <tr key={id} className="border-t border-border">
-                  <th scope="row" className="py-2 pr-4 text-left font-medium">
-                    {teamNames[id] ?? `Клуб ${id}`}
-                  </th>
-                  <td className="py-2 text-right">{format.format(value)}</td>
-                  {local !== null && (
-                    <td className="py-2 pl-4 text-right">
-                      {recalculated === undefined
-                        ? '—'
-                        : format.format(recalculated)}
-                    </td>
-                  )}
-                </tr>
-              );
-            })}
+            {publishedRows.map((row) => (
+              <tr key={row.teamId} className="border-t border-border">
+                <th scope="row" className="py-2 pr-4 text-left font-medium">
+                  {teamNames[row.teamId] ?? `Клуб ${row.teamId}`}
+                </th>
+                <td className="py-2 text-right">
+                  <ForecastMetric metric={row} format={format} />
+                </td>
+                {local !== null && (
+                  <td className="py-2 pl-4 text-right">
+                    <ForecastMetric metric={local.get(row.teamId)} format={format} />
+                  </td>
+                )}
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>

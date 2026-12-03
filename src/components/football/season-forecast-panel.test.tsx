@@ -122,8 +122,11 @@ it('compares the local simulation with the unchanged published forecast', async 
   );
 
   const table = screen.getByRole('table', { name: 'Ожидаемые очки' });
+  expect(table).toHaveAccessibleDescription(/центральным 80% результатов симуляции/);
   const team = within(table).getByRole('row', { name: /Арсенал/ });
-  expect(within(team).getByRole('cell', { name: '71,8' })).toBeVisible();
+  expect(
+    within(team).getByRole('cell', { name: /71,8.*Диапазон очков от 67 до 76/ }),
+  ).toBeVisible();
   expect(container.querySelector('time')).toHaveAttribute('datetime', cutoff);
 
   await user.click(screen.getByRole('button', { name: 'Пересчитать' }));
@@ -145,7 +148,13 @@ it('compares the local simulation with the unchanged published forecast', async 
         ...league,
         forecast: {
           ...league.forecast,
-          teams: [{ ...league.forecast.teams[0]!, expectedPoints: 72.2 }],
+          teams: [
+            {
+              ...league.forecast.teams[0]!,
+              expectedPoints: 72.2,
+              pointsInterval80: { lower: 69, upper: 77 },
+            },
+          ],
         },
       },
     }),
@@ -157,10 +166,11 @@ it('compares the local simulation with the unchanged published forecast', async 
     within(table).getByRole('columnheader', { name: 'Пересчитано' }),
   ).toBeVisible();
   expect(
-    within(team)
-      .getAllByRole('cell')
-      .map((cell) => cell.textContent),
-  ).toEqual(['71,8', '72,2']);
+    within(team).getByRole('cell', { name: /71,8.*Диапазон очков от 67 до 76/ }),
+  ).toBeVisible();
+  expect(
+    within(team).getByRole('cell', { name: /72,2.*Диапазон очков от 69 до 77/ }),
+  ).toBeVisible();
 });
 
 it('cancels the worker and ignores a late result', async () => {

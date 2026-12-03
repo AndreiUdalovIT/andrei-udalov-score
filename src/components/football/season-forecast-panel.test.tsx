@@ -26,6 +26,7 @@ import type { SeasonForecastWorkerResult } from '@/lib/workers/season-forecast-a
 
 import { SeasonForecastDataNotes } from './season-forecast-data-notes';
 import { SeasonForecastPanel } from './season-forecast-panel';
+import { SeasonForecastUnavailable } from './season-forecast-unavailable';
 
 vi.mock('@/lib/workers/run-season-forecast', () => ({
   runSeasonForecastInWorker: vi.fn(),
@@ -480,4 +481,21 @@ it('lists the requirements for a Champions League forecast without sample counts
   expect(screen.getByText(/подтверждённые пары плей-офф/)).toBeVisible();
   expect(screen.queryByText(/Матчи общего этапа в симуляции/)).toBeNull();
   expect(screen.queryByText(/Чемпионшипе/)).toBeNull();
+});
+
+it('explains why a Champions League forecast was withheld and shows its cutoff', () => {
+  const { container } = render(
+    <SeasonForecastUnavailable
+      competitionCode="CL"
+      failure={{
+        reason: 'official-draw-required',
+        stage: 'PLAYOFFS',
+        dataCutoff: new Date(cutoff),
+      }}
+    />,
+  );
+  expect(
+    screen.getByText('Нужны подтверждённые пары для стадии «Стыковые матчи».'),
+  ).toBeVisible();
+  expect(container.querySelector('time')).toHaveAttribute('datetime', cutoff);
 });

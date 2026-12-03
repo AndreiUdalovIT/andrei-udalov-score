@@ -7,7 +7,7 @@ import type { SiteCompetitionCode } from '@/lib/config/competitions';
 
 import { footballCacheTags } from '../cache-tags';
 import { db } from '../db/client';
-import { competitions, seasonForecasts } from '../db/schema';
+import { competitions, seasonForecastFailures, seasonForecasts } from '../db/schema';
 import { getCompetitionSeasons } from './competitions';
 import { getCompetitionTeams } from './teams';
 
@@ -48,15 +48,51 @@ async function getLatestSeasonForecast(code: SiteCompetitionCode, season: number
   }
 }
 
+async function getSeasonForecastFailure(code: SiteCompetitionCode, season: number) {
+  'use cache';
+
+  cacheLife('minutes');
+  cacheTag(
+    footballCacheTags.competition(code),
+    footballCacheTags.season(code, season),
+  );
+  try {
+    const [failure] = await db
+      .select({
+        reason: seasonForecastFailures.reason,
+        stage: seasonForecastFailures.stage,
+        dataCutoff: seasonForecastFailures.dataCutoff,
+      })
+      .from(seasonForecastFailures)
+      .innerJoin(
+        competitions,
+        eq(seasonForecastFailures.competitionId, competitions.id),
+      )
+      .where(
+        and(eq(competitions.code, code), eq(seasonForecastFailures.season, season)),
+      );
+    return failure ?? null;
+  } catch {
+    // A diagnostic read should not prevent the normal unpublished state from rendering.
+    return null;
+  }
+}
+
 export async function getCurrentSeasonForecast(code: SiteCompetitionCode) {
   const [season] = await getCompetitionSeasons(code);
-  if (season === undefined) return null;
+  if (season === undefined) return { status: 'unpublished', failure: null } as const;
 
   const archived = await getLatestSeasonForecast(code, season);
-  if (archived === null) return null;
+  if (archived === null) {
+    return {
+      status: 'unpublished',
+      failure: await getSeasonForecastFailure(code, season),
+    } as const;
+  }
 
   const teams = await getCompetitionTeams(code, season);
   return {
+    status: 'published' as const,
     ...archived,
     teamNames: Object.fromEntries(teams.map(({ id, shortName }) => [id, shortName])),
   };

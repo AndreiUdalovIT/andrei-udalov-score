@@ -5,8 +5,8 @@ import { notFound, unstable_rethrow } from 'next/navigation';
 import { Suspense } from 'react';
 
 import { EmptyState } from '@/components/common/empty-state';
-import { SeasonForecastDataNotes } from '@/components/football/season-forecast-data-notes';
 import { SeasonForecastPanel } from '@/components/football/season-forecast-panel';
+import { SeasonForecastUnavailable } from '@/components/football/season-forecast-unavailable';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -51,12 +51,12 @@ async function PublishedSeasonForecast({ code }: { code: SiteCompetitionCode }) 
     return <EmptyState title="Не удалось загрузить прогноз сезона" />;
   }
 
-  if (published === null) {
+  if (published.status === 'unpublished') {
     return (
-      <div className="space-y-3">
-        <EmptyState title="Опубликованного прогноза на этот сезон пока нет" />
-        <SeasonForecastDataNotes competitionCode={code} />
-      </div>
+      <SeasonForecastUnavailable
+        competitionCode={code}
+        failure={published.failure}
+      />
     );
   }
 

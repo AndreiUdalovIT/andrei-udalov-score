@@ -11,6 +11,7 @@ import type { RandomSeed } from '@/lib/model/seeded-random';
 import { calculateAndStoreSeasonForecast } from './calculate-and-store';
 import { calculateChampionsLeagueForecast } from './calculate-champions-league-forecast';
 import { loadLeagueForecastInput } from './load-league-input';
+import { saveSeasonForecastFailure } from './save-season-forecast-failure';
 
 function randomSeed(): RandomSeed {
   const bytes = randomBytes(16);
@@ -52,19 +53,30 @@ export async function calculateSyncedSeasonForecasts(
     if (code === undefined) continue;
 
     const label = `${code} ${season}`;
+    let failure: Parameters<typeof saveSeasonForecastFailure>[3];
     try {
       const result = await calculateForecast(code, season, before);
       if (result.status === 'stored') {
         console.log(`Stored season forecast for ${label} (ID ${result.id}).`);
-      } else {
-        const diagnostic = 'detail' in result ? result.detail : result;
-        const reason = 'reason' in diagnostic ? diagnostic.reason : result.status;
-        const stage = 'stage' in diagnostic ? ` (${diagnostic.stage})` : '';
-        console.log(`Season forecast skipped for ${label}: ${reason}${stage}.`);
+        continue;
       }
+
+      const diagnostic = 'detail' in result ? result.detail : result;
+      const reason = 'reason' in diagnostic ? diagnostic.reason : result.status;
+      const stage = 'stage' in diagnostic ? diagnostic.stage : undefined;
+      failure = { reason, stage };
+      const stageLabel = stage ? ` (${stage})` : '';
+      console.log(`Season forecast skipped for ${label}: ${reason}${stageLabel}.`);
     } catch {
       // Driver errors can include connection details or query parameters.
+      failure = { reason: 'calculation-error' };
       console.warn(`Season forecast failed for ${label}.`);
+    }
+
+    try {
+      await saveSeasonForecastFailure(code, season, before, failure);
+    } catch {
+      console.warn(`Season forecast diagnostic could not be saved for ${label}.`);
     }
   }
 }

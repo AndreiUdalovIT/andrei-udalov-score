@@ -4,6 +4,7 @@ import { calculateAndStoreSeasonForecast } from './calculate-and-store';
 import { calculateChampionsLeagueForecast } from './calculate-champions-league-forecast';
 import { calculateSyncedSeasonForecasts } from './calculate-synced-season-forecasts';
 import { loadLeagueForecastInput } from './load-league-input';
+import { saveSeasonForecastFailure } from './save-season-forecast-failure';
 
 vi.mock('server-only', () => ({}));
 vi.mock('./calculate-and-store', () => ({
@@ -13,15 +14,20 @@ vi.mock('./calculate-champions-league-forecast', () => ({
   calculateChampionsLeagueForecast: vi.fn(),
 }));
 vi.mock('./load-league-input', () => ({ loadLeagueForecastInput: vi.fn() }));
+vi.mock('./save-season-forecast-failure', () => ({
+  saveSeasonForecastFailure: vi.fn(),
+}));
 
 const loadLeague = vi.mocked(loadLeagueForecastInput);
 const storeLeague = vi.mocked(calculateAndStoreSeasonForecast);
 const runChampionsLeague = vi.mocked(calculateChampionsLeagueForecast);
+const saveFailure = vi.mocked(saveSeasonForecastFailure);
 
 beforeEach(() => {
   loadLeague.mockReset();
   storeLeague.mockReset();
   runChampionsLeague.mockReset();
+  saveFailure.mockReset().mockResolvedValue(undefined);
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
@@ -93,9 +99,10 @@ describe('calculateSyncedSeasonForecasts', () => {
       'Stored season forecast for CL 2025 (ID 22).',
     );
     expect(console.warn).not.toHaveBeenCalled();
+    expect(saveFailure).not.toHaveBeenCalled();
   });
 
-  it('prints the reason a forecast is unavailable and omits a row when preparation fails', async () => {
+  it('records the reason a forecast is unavailable without publishing a forecast', async () => {
     loadLeague.mockResolvedValueOnce({
       status: 'unavailable',
       reason: 'incomplete-calendar',
@@ -112,6 +119,15 @@ describe('calculateSyncedSeasonForecasts', () => {
     ]);
 
     expect(storeLeague).not.toHaveBeenCalled();
+    const cutoff = loadLeague.mock.calls[0]![2].before;
+    expect(saveFailure).toHaveBeenNthCalledWith(1, 'SA', 2026, cutoff, {
+      reason: 'incomplete-calendar',
+      stage: undefined,
+    });
+    expect(saveFailure).toHaveBeenNthCalledWith(2, 'CL', 2026, cutoff, {
+      reason: 'official-draw-required',
+      stage: 'PLAYOFFS',
+    });
     expect(console.log).toHaveBeenNthCalledWith(
       1,
       'Season forecast skipped for SA 2026: incomplete-calendar.',
@@ -146,6 +162,13 @@ describe('calculateSyncedSeasonForecasts', () => {
     expect(console.warn).toHaveBeenCalledExactlyOnceWith(
       'Season forecast failed for PL 2026.',
     );
+    expect(saveFailure).toHaveBeenNthCalledWith(1, 'PL', 2026, expect.any(Date), {
+      reason: 'calculation-error',
+    });
+    expect(saveFailure).toHaveBeenNthCalledWith(2, 'CL', 2026, expect.any(Date), {
+      reason: 'unresolved-seeding',
+      stage: 'league-phase',
+    });
     expect(console.log).toHaveBeenCalledExactlyOnceWith(
       'Season forecast skipped for CL 2026: unresolved-seeding (league-phase).',
     );

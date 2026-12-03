@@ -219,6 +219,8 @@ function copyInput(input: LeagueSimulationInput): LeagueSimulationSnapshot {
           kind: 'forecast',
           homeRate90: fixture.homeRate90,
           awayRate90: fixture.awayRate90,
+          ...(fixture.homeLowData && { homeLowData: true }),
+          ...(fixture.awayLowData && { awayLowData: true }),
         };
       throw new RangeError('fixture kind must be known-result or forecast');
     }).sort((left, right) => left.id - right.id),

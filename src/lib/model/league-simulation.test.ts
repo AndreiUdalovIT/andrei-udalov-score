@@ -966,6 +966,27 @@ describe('cooperative seeded league simulation', () => {
     expect(expected.inputSnapshot.fixtures).toHaveLength(380);
   });
 
+  it('preserves venue history flags in a snapshot with the same simulated results', () => {
+    const source = input();
+    const [first, ...otherFixtures] = source.fixtures;
+    if (first?.kind !== 'forecast') throw new Error('Missing forecast fixture');
+    const baseline = createLeagueSimulation(source)!;
+    const annotated = createLeagueSimulation({
+      ...source,
+      fixtures: [{ ...first, homeLowData: true }, ...otherFixtures],
+    })!;
+
+    baseline.advance(source.runs);
+    annotated.advance(source.runs);
+    expect(annotated.result()?.forecast).toEqual(baseline.result()?.forecast);
+    expect(annotated.result()?.inputSnapshot.fixtures[0]).toMatchObject({
+      homeLowData: true,
+    });
+    expect(baseline.result()?.inputSnapshot.fixtures[0]).not.toHaveProperty(
+      'homeLowData',
+    );
+  });
+
   it('accepts frozen input snapshots and returns independent unavailability diagnostics', () => {
     const base = withPoints(input('FL1', 1, false), { 1: 0, 2: 0 });
     for (const row of base.baseline) Object.freeze(row);

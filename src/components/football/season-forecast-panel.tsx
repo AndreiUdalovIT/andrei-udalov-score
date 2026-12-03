@@ -15,6 +15,7 @@ import type { ChampionsLeagueForecastResult } from '@/lib/model/champions-league
 import type { StoredChampionsLeagueForecast } from '@/lib/model/champions-league/knockout-snapshot';
 import type { LeagueTeamForecast } from '@/lib/model/league-forecast-accumulator';
 import type { LeagueSimulationResult } from '@/lib/model/league-simulation';
+import type { SeasonCalendarFixture } from '@/lib/model/season-calendar-sampler';
 import type { RandomSeed } from '@/lib/model/seeded-random';
 import {
   runSeasonForecastInWorker,
@@ -177,6 +178,27 @@ function ForecastMetric({
   );
 }
 
+function limitedVenueHistory(fixtures: readonly SeasonCalendarFixture[]) {
+  const home = new Set<number>();
+  const away = new Set<number>();
+  for (const fixture of fixtures) {
+    if (fixture.kind !== 'forecast') continue;
+    if (fixture.homeLowData) home.add(fixture.homeTeamId);
+    if (fixture.awayLowData) away.add(fixture.awayTeamId);
+  }
+  return { home, away };
+}
+
+function VenueHistoryNote({ home, away }: { home: boolean; away: boolean }) {
+  if (!home && !away) return null;
+  const venue = home && away ? 'дома и в гостях' : home ? 'дома' : 'в гостях';
+  return (
+    <span className="block text-caption font-normal text-muted-foreground">
+      Мало данных {venue}
+    </span>
+  );
+}
+
 export function SeasonForecastPanel({
   published,
   teamNames,
@@ -184,7 +206,8 @@ export function SeasonForecastPanel({
   published: PublishedForecast;
   teamNames: TeamNames;
 }) {
-  const { dataCutoffMs, runs } = published.inputSnapshot;
+  const { dataCutoffMs, runs, fixtures } = published.inputSnapshot;
+  const limitedHistory = limitedVenueHistory(fixtures);
   const metricNoteId = useId();
   const [selectedMetric, setSelectedMetric] = useState('points');
   const activeRun = useRef<AbortController | null>(null);
@@ -314,7 +337,7 @@ export function SeasonForecastPanel({
       </p>
       <SeasonForecastDataNotes
         competitionCode={leagueTable ? published.forecast.competitionCode : 'CL'}
-        fixtures={published.inputSnapshot.fixtures}
+        fixtures={fixtures}
       />
       <div className="flex flex-wrap items-center gap-2">
         {leagueTable || published.knockoutSnapshot !== undefined ? (
@@ -441,6 +464,10 @@ export function SeasonForecastPanel({
               <tr key={row.teamId} className="border-t border-border">
                 <th scope="row" className="py-2 pr-4 text-left font-medium">
                   {teamNames[row.teamId] ?? `Клуб ${row.teamId}`}
+                  <VenueHistoryNote
+                    home={limitedHistory.home.has(row.teamId)}
+                    away={limitedHistory.away.has(row.teamId)}
+                  />
                 </th>
                 <td className="py-2 text-right">
                   <ForecastMetric metric={row} format={format} />

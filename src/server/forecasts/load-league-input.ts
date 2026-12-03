@@ -222,11 +222,9 @@ async function loadObservedLeagueTableInput(
   const strengthByTeam = new Map(strengths.teams.map((team) => [team.teamId, team]));
   const fixtures: SeasonCalendarFixture[] = [...known];
   for (const fixture of upcoming) {
-    const rates = calculateExpectedGoals(
-      strengths.league,
-      strengthByTeam.get(fixture.homeTeamId)?.home ?? null,
-      strengthByTeam.get(fixture.awayTeamId)?.away ?? null,
-    );
+    const home = strengthByTeam.get(fixture.homeTeamId)?.home ?? null;
+    const away = strengthByTeam.get(fixture.awayTeamId)?.away ?? null;
+    const rates = calculateExpectedGoals(strengths.league, home, away);
     if (rates === null)
       return {
         status: 'unavailable',
@@ -238,6 +236,8 @@ async function loadObservedLeagueTableInput(
       kind: 'forecast',
       homeRate90: rates.home,
       awayRate90: rates.away,
+      ...(home?.lowData && { homeLowData: true }),
+      ...(away?.lowData && { awayLowData: true }),
     });
   }
 

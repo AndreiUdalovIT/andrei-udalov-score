@@ -129,6 +129,7 @@ it('compares the local simulation with the unchanged published forecast', async 
     within(team).getByRole('cell', { name: /71,8.*Диапазон очков от 67 до 76/ }),
   ).toBeVisible();
   expect(container.querySelector('time')).toHaveAttribute('datetime', cutoff);
+  expect(within(team).queryByText(/Мало данных/)).toBeNull();
 
   await user.click(screen.getByRole('button', { name: 'Пересчитать' }));
   const [request, options] = run.mock.calls[0]!;
@@ -445,6 +446,7 @@ it('explains which results and simulations are in the published snapshot', async
               kind: 'forecast',
               homeRate90: 1.5,
               awayRate90: 1,
+              homeLowData: true,
             },
           ],
         },
@@ -452,6 +454,8 @@ it('explains which results and simulations are in the published snapshot', async
       teamNames={{ 1: 'Арсенал' }}
     />,
   );
+  const arsenal = screen.getByRole('rowheader', { name: /Арсенал/ });
+  expect(within(arsenal).getByText('Мало данных дома')).toBeVisible();
   await userEvent.setup().click(screen.getByText('Данные и ограничения'));
 
   expect(

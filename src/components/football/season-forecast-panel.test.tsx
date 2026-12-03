@@ -24,6 +24,7 @@ import { SEEDED_RANDOM_ALGORITHM } from '@/lib/model/seeded-random';
 import { runSeasonForecastInWorker } from '@/lib/workers/run-season-forecast';
 import type { SeasonForecastWorkerResult } from '@/lib/workers/season-forecast-api';
 
+import { SeasonForecastDataNotes } from './season-forecast-data-notes';
 import { SeasonForecastPanel } from './season-forecast-panel';
 
 vi.mock('@/lib/workers/run-season-forecast', () => ({
@@ -411,4 +412,68 @@ it('sorts by the selected published zone and compares its probabilities with the
   const row = table.getByRole('row', { name: /Челси/ });
   expect(within(row).getByRole('cell', { name: /40\s*%/ })).toBeVisible();
   expect(within(row).getByRole('cell', { name: /35\s*%/ })).toBeVisible();
+});
+
+it('explains which results and simulations are in the published snapshot', async () => {
+  render(
+    <SeasonForecastPanel
+      published={{
+        ...league,
+        inputSnapshot: {
+          ...league.inputSnapshot,
+          fixtures: [
+            {
+              id: 1,
+              homeTeamId: 1,
+              awayTeamId: 2,
+              kind: 'known-result',
+              homeGoals90: 2,
+              awayGoals90: 1,
+            },
+            {
+              id: 2,
+              homeTeamId: 2,
+              awayTeamId: 1,
+              kind: 'known-result',
+              homeGoals90: 0,
+              awayGoals90: 0,
+            },
+            {
+              id: 3,
+              homeTeamId: 1,
+              awayTeamId: 3,
+              kind: 'forecast',
+              homeRate90: 1.5,
+              awayRate90: 1,
+            },
+          ],
+        },
+      }}
+      teamNames={{ 1: 'Арсенал' }}
+    />,
+  );
+  await userEvent.setup().click(screen.getByText('Данные и ограничения'));
+
+  expect(
+    within(screen.getByText('Результаты в срезе').parentElement!).getByRole(
+      'definition',
+    ),
+  ).toHaveTextContent(/^2$/);
+  expect(
+    within(screen.getByText('Матчи в симуляции').parentElement!).getByRole(
+      'definition',
+    ),
+  ).toHaveTextContent(/^1$/);
+  expect(screen.getByText(/отдельно для домашних и выездных матчей/)).toBeVisible();
+  expect(screen.getByText(/история матчей в Чемпионшипе/)).toBeVisible();
+});
+
+it('lists the requirements for a Champions League forecast without sample counts', async () => {
+  render(<SeasonForecastDataNotes competitionCode="CL" />);
+  await userEvent.setup().click(screen.getByText('Данные и ограничения'));
+
+  expect(screen.getByText(/нужны официальный снимок таблицы/)).toBeVisible();
+  expect(screen.getByText(/подтверждённые пары плей-офф/)).toBeVisible();
+  expect(screen.queryByText(/Матчи общего этапа в симуляции/)).toBeNull();
+  expect(screen.queryByText(/Чемпионшипе/)).toBeNull();
 });

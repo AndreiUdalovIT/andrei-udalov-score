@@ -22,6 +22,8 @@ import {
 } from '@/lib/workers/run-season-forecast';
 import type { SeasonForecastWorkerRequest } from '@/lib/workers/season-forecast-api';
 
+import { SeasonForecastDataNotes } from './season-forecast-data-notes';
+
 type Forecast = LeagueSimulationResult | ChampionsLeagueForecastResult;
 type PublishedForecast = LeagueSimulationResult | StoredChampionsLeagueForecast;
 type TeamNames = Readonly<Partial<Record<number, string>>>;
@@ -310,6 +312,10 @@ export function SeasonForecastPanel({
         {' · '}
         {runs.toLocaleString('ru-RU')} прогонов
       </p>
+      <SeasonForecastDataNotes
+        competitionCode={leagueTable ? published.forecast.competitionCode : 'CL'}
+        fixtures={published.inputSnapshot.fixtures}
+      />
       <div className="flex flex-wrap items-center gap-2">
         {leagueTable || published.knockoutSnapshot !== undefined ? (
           <>

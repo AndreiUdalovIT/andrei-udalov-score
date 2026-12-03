@@ -5,6 +5,7 @@ import { notFound, unstable_rethrow } from 'next/navigation';
 import { Suspense } from 'react';
 
 import { EmptyState } from '@/components/common/empty-state';
+import { SeasonForecastDataNotes } from '@/components/football/season-forecast-data-notes';
 import { SeasonForecastPanel } from '@/components/football/season-forecast-panel';
 import { Button } from '@/components/ui/button';
 import {
@@ -51,7 +52,12 @@ async function PublishedSeasonForecast({ code }: { code: SiteCompetitionCode }) 
   }
 
   if (published === null) {
-    return <EmptyState title="Опубликованного прогноза на этот сезон пока нет" />;
+    return (
+      <div className="space-y-3">
+        <EmptyState title="Опубликованного прогноза на этот сезон пока нет" />
+        <SeasonForecastDataNotes competitionCode={code} />
+      </div>
+    );
   }
 
   return (

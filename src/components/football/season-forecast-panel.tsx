@@ -470,12 +470,15 @@ export function SeasonForecastPanel({
             {publishedRows.map((row, index) => (
               <tr key={row.teamId} className="border-t border-border">
                 <td
-                  className="pt-2.5 text-center align-top text-caption
-                    text-muted-foreground lg:pt-2 lg:text-body-sm"
+                  className="py-2 text-center align-baseline text-caption
+                    text-muted-foreground lg:text-body-sm"
                 >
                   {index + 1}
                 </td>
-                <th scope="row" className="py-2 pr-4 text-left font-medium">
+                <th
+                  scope="row"
+                  className="py-2 pr-4 text-left align-baseline font-medium"
+                >
                   {teamNames[row.teamId] ?? `Клуб ${row.teamId}`}
                   <VenueHistoryNote
                     home={limitedHistory.home.has(row.teamId)}

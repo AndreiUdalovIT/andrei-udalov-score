@@ -121,7 +121,7 @@ jobs:
             args+=(--competition "$competition")
           done
           if [[ "$SYNC_MODE" == full ]]; then
-            args+=(--season-forecasts)
+            args+=(--season-forecasts --standings-history)
           fi
           pnpm "sync:$SYNC_MODE" "${args[@]}"
 

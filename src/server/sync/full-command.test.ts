@@ -5,12 +5,15 @@ import type { calculateSyncedSeasonForecasts } from '../forecasts/calculate-sync
 import type { syncFullCompetitions } from './full';
 import { runFullCommand } from './full-command';
 import type { runSync } from './run';
+import type { syncMissingCompetitionStandingsHistory } from './standings-history';
 
 const mocks = vi.hoisted(() => ({
   loadEnvConfig: vi.fn(),
   calculateSyncedSeasonForecasts: vi.fn<typeof calculateSyncedSeasonForecasts>(),
   runSync: vi.fn<typeof runSync>(),
   syncFullCompetitions: vi.fn<typeof syncFullCompetitions>(),
+  syncMissingCompetitionStandingsHistory:
+    vi.fn<typeof syncMissingCompetitionStandingsHistory>(),
 }));
 
 vi.mock('server-only', () => ({}));
@@ -23,7 +26,13 @@ vi.mock('./full', () => ({
   syncFullCompetitions: mocks.syncFullCompetitions,
 }));
 
+vi.mock('./standings-history', () => ({
+  syncMissingCompetitionStandingsHistory:
+    mocks.syncMissingCompetitionStandingsHistory,
+}));
+
 beforeEach(() => {
+  mocks.syncMissingCompetitionStandingsHistory.mockReset().mockResolvedValue(null);
   mocks.loadEnvConfig.mockReset();
   mocks.calculateSyncedSeasonForecasts.mockReset().mockResolvedValue(undefined);
   mocks.runSync
@@ -94,6 +103,43 @@ describe('full sync command', () => {
     expect(console.log).toHaveBeenNthCalledWith(3, 'Synced 3 unique team squads.');
     expect(console.error).not.toHaveBeenCalled();
     expect(mocks.calculateSyncedSeasonForecasts).not.toHaveBeenCalled();
+    expect(mocks.syncMissingCompetitionStandingsHistory).not.toHaveBeenCalled();
+  });
+
+  it('fills missing rounds inside the full sync and keeps forecasts running after a history failure', async () => {
+    const requestCounter = { count: 7 };
+    mocks.runSync.mockImplementationOnce(async (_mode, _codes, task) =>
+      task(requestCounter),
+    );
+    mocks.syncMissingCompetitionStandingsHistory.mockResolvedValueOnce({
+      savedMatchdays: [5, 8],
+      failedMatchdays: [7],
+    });
+
+    expect(
+      await runFullCommand([
+        '--competition',
+        'PL',
+        '--season-forecasts',
+        '--standings-history',
+      ]),
+    ).toBe(0);
+    expect(mocks.syncMissingCompetitionStandingsHistory).toHaveBeenNthCalledWith(
+      1,
+      'PL',
+      {
+        season: 2026,
+        requestCounter,
+        signal: expect.any(AbortSignal),
+      },
+    );
+    expect(console.log).toHaveBeenCalledWith(
+      'Captured reconstructed standings for PL 2026, rounds 5, 8.',
+    );
+    expect(console.warn).toHaveBeenCalledWith(
+      'Standings history failed for PL 2026, rounds 7. Those rounds will be retried.',
+    );
+    expect(mocks.calculateSyncedSeasonForecasts).toHaveBeenCalledOnce();
   });
 
   it('uses the completed full sync result for forecasts when requested', async () => {
@@ -181,6 +227,7 @@ describe('full sync command', () => {
       1,
     );
     expect(mocks.calculateSyncedSeasonForecasts).not.toHaveBeenCalled();
+    expect(mocks.syncMissingCompetitionStandingsHistory).not.toHaveBeenCalled();
 
     expect(console.error).toHaveBeenCalledExactlyOnceWith(
       'Full sync failed. Check DATABASE_URL, FOOTBALL_DATA_TOKEN and API access.',

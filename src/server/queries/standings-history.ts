@@ -18,7 +18,7 @@ import type { CompetitionCode } from '@/lib/config/competitions';
 import { footballCacheTags } from '../cache-tags';
 import { db } from '../db/client';
 import { competitions, matches, standingsSnapshots } from '../db/schema';
-
+import { completeStandingsSnapshot } from '../db/standings-snapshot-condition';
 /** One complete table per round, preferring a timely official snapshot. */
 export async function getCompetitionStandingsHistory(
   competitionCode: CompetitionCode,
@@ -82,15 +82,7 @@ export async function getCompetitionStandingsHistory(
           eq(competitions.code, competitionCode),
           eq(standingsSnapshots.season, season),
           between(rounds, 1, config.matchdays),
-          sql`jsonb_array_length(${snapshotRows}) = ${config.teamCount}`,
-          sql`(
-            select count(distinct entry->>'teamId')
-            from jsonb_array_elements(${snapshotRows}) as entry
-          ) = ${config.teamCount}`,
-          sql`not exists (
-            select 1 from jsonb_array_elements(${snapshotRows}) as entry
-            where entry->>'stage' is distinct from ${config.mainStage}
-          )`,
+          completeStandingsSnapshot(config.teamCount, config.mainStage),
           // A current table can already include another round or be mid-round.
           sql`(
             ${standingsSnapshots.source} = 'reconstructed' or (

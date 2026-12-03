@@ -1,0 +1,126 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+import { LeagueChartHistory } from './league-chart-history';
+
+const mocks = vi.hoisted(() => ({
+  seasons: vi.fn(),
+  teams: vi.fn(),
+  history: vi.fn(),
+  push: vi.fn(),
+}));
+
+vi.mock('@/server/queries/competitions', () => ({
+  getCompetitionSeasons: mocks.seasons,
+}));
+vi.mock('@/server/queries/teams', () => ({ getCompetitionTeams: mocks.teams }));
+vi.mock('@/server/queries/standings-history', () => ({
+  getCompetitionStandingsHistory: mocks.history,
+}));
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  useRouter: () => ({ push: mocks.push }),
+}));
+
+const clubs = ['Arsenal', 'Chelsea', 'Everton', 'Fulham', 'Liverpool'].map(
+  (name, index) => ({
+    id: index + 1,
+    name,
+    shortName: name,
+  }),
+);
+
+const snapshots = [
+  {
+    matchday: 1,
+    capturedAt: new Date('2026-08-16T18:00:00Z'),
+    rows: [{ teamId: 1, position: 2, points: 3, goalsFor: 4, goalsAgainst: 1 }],
+  },
+  {
+    matchday: 2,
+    capturedAt: new Date('2026-08-23T18:00:00Z'),
+    rows: [{ teamId: 1, position: 4, points: 99, goalsFor: 5, goalsAgainst: 1 }],
+  },
+  {
+    matchday: 3,
+    capturedAt: new Date('2026-08-30T18:00:00Z'),
+    rows: [{ teamId: 1, position: 1, points: 9, goalsFor: 9, goalsAgainst: 2 }],
+  },
+];
+
+beforeEach(() => {
+  vi.stubEnv('DATABASE_URL', 'fixture');
+  mocks.seasons.mockResolvedValue([2026, 2025, 2022]);
+  mocks.teams.mockResolvedValue(clubs);
+  mocks.history.mockResolvedValue({
+    snapshots,
+    coverage: { throughMatchday: 3, availableMatchdays: [1, 3] },
+  });
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.unstubAllEnvs();
+});
+
+it('preserves gaps and reports the capture time for an official snapshot', async () => {
+  render(await LeagueChartHistory({ code: 'PL', query: { teams: '1' } }));
+
+  expect(mocks.history).toHaveBeenCalledExactlyOnceWith('PL', 2026, 'official');
+  expect(screen.getByText(/Снимки доступны для 2 из 3 туров/)).toBeInTheDocument();
+  await userEvent.click(screen.getByText('Arsenal', { selector: 'summary' }));
+  const table = within(
+    screen.getByRole('table', { name: /Данные по турам.*Arsenal/ }),
+  );
+  const [, roundOne, roundTwo, roundThree] = table.getAllByRole('row');
+
+  expect(roundOne).toHaveTextContent('3');
+  expect(roundOne?.querySelector('time')).toHaveAttribute(
+    'datetime',
+    '2026-08-16T18:00:00.000Z',
+  );
+  expect(roundTwo).toHaveTextContent('Нет данных');
+  expect(roundTwo).not.toHaveTextContent('99');
+  expect(roundThree).toHaveTextContent('9');
+});
+
+it('loads the selected season and source and limits URL selection to four distinct clubs', async () => {
+  render(
+    await LeagueChartHistory({
+      code: 'PL',
+      query: { season: '2025', source: 'reconstructed', teams: '8,2,2,1,3,4,5' },
+    }),
+  );
+
+  expect(mocks.history).toHaveBeenCalledExactlyOnceWith('PL', 2025, 'reconstructed');
+  expect(screen.getByText(/очки показаны до вычета штрафов/)).toBeInTheDocument();
+  expect(screen.getAllByRole('button', { name: /^Убрать команду/ })).toHaveLength(4);
+  expect(
+    screen.queryByRole('button', { name: 'Убрать команду Liverpool' }),
+  ).toBeNull();
+  expect(screen.queryByRole('combobox', { name: 'Добавить команду' })).toBeNull();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Сбросить команды' }));
+  expect(mocks.push).toHaveBeenCalledWith(
+    '/leagues/pl?tab=charts&season=2025&source=reconstructed',
+    { scroll: false },
+  );
+});
+
+it('keeps the filters visible when the chosen source has no snapshots', async () => {
+  mocks.history.mockResolvedValue({
+    snapshots: [],
+    coverage: { throughMatchday: 0, availableMatchdays: [] },
+  });
+  render(
+    await LeagueChartHistory({ code: 'PL', query: { source: 'reconstructed' } }),
+  );
+
+  expect(
+    screen.getByRole('combobox', { name: 'Источник истории' }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText('Для этого источника пока нет снимков по турам'),
+  ).toBeInTheDocument();
+});

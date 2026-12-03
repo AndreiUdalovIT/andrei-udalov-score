@@ -28,6 +28,7 @@ import { isCalendarDay } from '@/lib/football/calendar-day';
 import { RememberLeague } from '../remember-league';
 import { CurrentScorers } from './current-scorers';
 import { CurrentStandings } from './current-standings';
+import { LeagueChartHistory } from './league-chart-history';
 import { LeagueMatches } from './league-matches';
 import { StandingsVenueControl } from './standings-venue-control';
 
@@ -72,7 +73,8 @@ async function LeagueContent({
   const code = findSiteCompetitionBySlug(slug);
   if (code === undefined) notFound();
 
-  const { tab, venue, round, view, week, team } = await searchParams;
+  const query = await searchParams;
+  const { tab, venue, round, view, week, team } = query;
   const matchView = view === 'dates' ? 'dates' : 'rounds';
   const matchesQuery =
     matchView === 'dates'
@@ -213,6 +215,16 @@ async function LeagueContent({
             }
           >
             <CurrentScorers code={code} />
+          </Suspense>
+        ) : activeTab === 'charts' ? (
+          <Suspense
+            fallback={
+              <p className="text-body-sm text-muted-foreground">
+                Загружаем историю таблицы…
+              </p>
+            }
+          >
+            <LeagueChartHistory code={code} query={query} />
           </Suspense>
         ) : activeTab === 'forecast' ? (
           <Suspense

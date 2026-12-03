@@ -8,6 +8,7 @@ import {
   desc,
   eq,
   getTableColumns,
+  inArray,
   sql,
 } from 'drizzle-orm';
 import { cacheLife, cacheTag } from 'next/cache';
@@ -19,6 +20,14 @@ import { footballCacheTags } from '../cache-tags';
 import { db } from '../db/client';
 import { competitions, matches, standingsSnapshots } from '../db/schema';
 import { completeStandingsSnapshot } from '../db/standings-snapshot-condition';
+
+export type StandingsHistoryGap = {
+  matchday: number;
+  expectedMatches: number;
+  knownMatches: number;
+  completedMatches: number;
+};
+
 /** One complete table per round, preferring a timely official snapshot. */
 export async function getCompetitionStandingsHistory(
   competitionCode: CompetitionCode,
@@ -42,6 +51,11 @@ export async function getCompetitionStandingsHistory(
         .select({
           matchday: matches.matchday,
           fixtures: count().as('fixtures'),
+          completed: sql<number>`
+            count(*) filter (where ${matches.status} in ('FINISHED', 'AWARDED'))
+          `
+            .mapWith(Number)
+            .as('completed'),
           finished: sql<number>`
             sum(count(*) filter (where ${matches.status} = 'FINISHED'))
             over (order by ${matches.matchday})
@@ -114,6 +128,33 @@ export async function getCompetitionStandingsHistory(
     );
     const available = new Set(availableMatchdays);
     const throughMatchday = availableMatchdays.at(-1) ?? 0;
+    const missingMatchdays = Array.from(
+      { length: throughMatchday },
+      (_, index) => index + 1,
+    ).filter((matchday) => !available.has(matchday));
+    const progress = missingMatchdays.length
+      ? await db
+          .with(roundWindows)
+          .select({
+            matchday: roundWindows.matchday,
+            knownMatches: roundWindows.fixtures,
+            completedMatches: roundWindows.completed,
+          })
+          .from(roundWindows)
+          .where(inArray(roundWindows.matchday, missingMatchdays))
+      : [];
+    const progressByMatchday = new Map(
+      progress.map((round) => [round.matchday, round]),
+    );
+    const gaps: StandingsHistoryGap[] = missingMatchdays.map((matchday) => {
+      const matchProgress = progressByMatchday.get(matchday);
+      return {
+        matchday,
+        expectedMatches: matchesPerRound,
+        knownMatches: matchProgress?.knownMatches ?? 0,
+        completedMatches: matchProgress?.completedMatches ?? 0,
+      };
+    });
 
     return {
       snapshots,
@@ -121,10 +162,7 @@ export async function getCompetitionStandingsHistory(
         seasonMatchdays: config.matchdays,
         throughMatchday,
         availableMatchdays,
-        missingMatchdays: Array.from(
-          { length: throughMatchday },
-          (_, index) => index + 1,
-        ).filter((matchday) => !available.has(matchday)),
+        gaps,
       },
     };
   } catch {

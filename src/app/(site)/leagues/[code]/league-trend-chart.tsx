@@ -8,6 +8,7 @@ import { SegmentedControl } from '@/components/common/segmented-control';
 import { Button } from '@/components/ui/button';
 
 import type { StandingsSnapshotSource } from '@/server/db/schema';
+import type { StandingsHistoryGap } from '@/server/queries/standings-history';
 
 import {
   standingsHistorySourceLabels,
@@ -81,12 +82,28 @@ function valueAxis(metric: Metric, values: number[], teamCount: number) {
   };
 }
 
+function gapDescription({
+  expectedMatches,
+  knownMatches,
+  completedMatches,
+}: StandingsHistoryGap) {
+  if (knownMatches !== expectedMatches) {
+    return `Не удалось подтвердить расписание тура. Ожидается ${expectedMatches} матчей, сохранено ${knownMatches}.`;
+  }
+  if (completedMatches < expectedMatches) {
+    return `Тур ещё не завершён. Завершено ${completedMatches} из ${expectedMatches} матчей.`;
+  }
+  return 'Тур завершён. Снимок таблицы пока недоступен.';
+}
+
 export function LeagueTrendChart({
   series,
   teamCount,
+  gaps = [],
 }: {
   series: readonly LeagueTrendSeries[];
   teamCount: number;
+  gaps?: readonly StandingsHistoryGap[];
 }) {
   const [metric, setMetric] = useState<Metric>('position');
   const [chosenRound, setChosenRound] = useState<number | null>(null);
@@ -99,6 +116,8 @@ export function LeagueTrendChart({
   }
 
   const activeRound = Math.min(chosenRound ?? roundCount - 1, roundCount - 1);
+  const activeGap = gaps.find(({ matchday }) => matchday === activeRound + 1);
+  const halfRoundWidth = roundCount === 1 ? 50 : 50 / (roundCount - 1);
   const activeSource = series
     .map(({ rounds }) => rounds[activeRound]?.source)
     .find((source) => source !== undefined);
@@ -170,6 +189,22 @@ export function LeagueTrendChart({
               onPointerDown={selectRound}
             >
               <rect width={100} height={100} fill="transparent" />
+              {gaps.map(({ matchday }) => {
+                const center = x(matchday - 1);
+                const left = Math.max(0, center - halfRoundWidth);
+                const right = Math.min(100, center + halfRoundWidth);
+                return (
+                  <rect
+                    key={matchday}
+                    data-gap-round={matchday}
+                    x={left}
+                    width={right - left}
+                    height={100}
+                    fill="var(--muted-foreground)"
+                    fillOpacity={0.17}
+                  />
+                );
+              })}
               {axis.ticks.map((value) => (
                 <line
                   key={value}
@@ -254,6 +289,11 @@ export function LeagueTrendChart({
           </div>
         </div>
       </div>
+      {gaps.length > 0 && (
+        <p className="text-caption text-muted-foreground">
+          Выбери выделенный тур, чтобы увидеть причину пропуска.
+        </p>
+      )}
       <div className="space-y-2 border-t border-border pt-3">
         <div className="flex items-center gap-2">
           <Button
@@ -280,6 +320,11 @@ export function LeagueTrendChart({
             <ChevronRight aria-hidden="true" />
           </Button>
         </div>
+        {activeGap && (
+          <p className="text-body-sm text-muted-foreground">
+            {gapDescription(activeGap)}
+          </p>
+        )}
         <dl
           aria-label={`Значения за тур ${activeRound + 1}`}
           className="grid gap-2 sm:grid-cols-2"

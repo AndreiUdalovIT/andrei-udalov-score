@@ -137,7 +137,11 @@ export async function LeagueChartHistory({
         <EmptyState title="Выбери до четырёх команд для сравнения" />
       ) : (
         <>
-          <LeagueTrendChart series={series} teamCount={teams.length} />
+          <LeagueTrendChart
+            series={series}
+            teamCount={teams.length}
+            gaps={coverage?.gaps}
+          />
           {series.map(({ team, rounds }) => (
             <details
               key={team.id}

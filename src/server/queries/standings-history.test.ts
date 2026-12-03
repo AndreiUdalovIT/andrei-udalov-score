@@ -73,7 +73,7 @@ beforeAll(async () => {
     name: 'Premier League',
   });
   await database.insert(schema.matches).values(
-    [1, 2, 3, 4, 5].flatMap((round) =>
+    [1, 2, 3, 4, 5, 6].flatMap((round) =>
       Array.from(
         { length: teamCount / 2 },
         (_, index): typeof schema.matches.$inferInsert => ({
@@ -118,6 +118,7 @@ it('uses a final official table or the newest complete reconstruction and leaves
       roundSnapshot(3, 'reconstructed', 6),
       roundSnapshot(4, 'official', 9),
       roundSnapshot(5, 'reconstructed', 11),
+      roundSnapshot(8, 'reconstructed', 17),
     ]);
 
   const history = await getCompetitionStandingsHistory('PL', season);
@@ -132,12 +133,17 @@ it('uses a final official table or the newest complete reconstruction and leaves
     [2, 'reconstructed', october(6)],
     [3, 'reconstructed', october(6)],
     [5, 'reconstructed', october(11)],
+    [8, 'reconstructed', october(17)],
   ]);
   expect(history.snapshots[0]?.rows[0]?.points).toBe(1);
   expect(history.coverage).toEqual({
     seasonMatchdays: 38,
-    throughMatchday: 5,
-    availableMatchdays: [1, 2, 3, 5],
-    missingMatchdays: [4],
+    throughMatchday: 8,
+    availableMatchdays: [1, 2, 3, 5, 8],
+    gaps: [
+      { matchday: 4, expectedMatches: 10, knownMatches: 10, completedMatches: 9 },
+      { matchday: 6, expectedMatches: 10, knownMatches: 10, completedMatches: 10 },
+      { matchday: 7, expectedMatches: 10, knownMatches: 0, completedMatches: 0 },
+    ],
   });
 });

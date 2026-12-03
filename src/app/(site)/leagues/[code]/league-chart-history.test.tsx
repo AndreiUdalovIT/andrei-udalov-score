@@ -94,7 +94,13 @@ beforeEach(() => {
   mocks.teams.mockResolvedValue(clubs);
   mocks.history.mockResolvedValue({
     snapshots,
-    coverage: { throughMatchday: 3, availableMatchdays: [1, 3] },
+    coverage: {
+      throughMatchday: 3,
+      availableMatchdays: [1, 3],
+      gaps: [
+        { matchday: 2, knownMatches: 10, expectedMatches: 10, completedMatches: 9 },
+      ],
+    },
   });
 });
 
@@ -129,7 +135,16 @@ it('preserves gaps and reports the capture time for an official snapshot', async
   const previous = screen.getByRole('button', { name: 'Предыдущий тур на графике' });
   await userEvent.click(previous);
   expect(screen.queryByText(/очки до вычета штрафов/)).toBeNull();
+  expect(
+    screen.getByText('Тур ещё не завершён. Завершено 9 из 10 матчей.'),
+  ).toBeVisible();
+  expect(
+    screen
+      .getByRole('region', { name: 'Динамика по турам' })
+      .querySelector('rect[data-gap-round="2"]'),
+  ).toBeInTheDocument();
   await userEvent.click(previous);
+  expect(screen.queryByText(/Тур ещё не завершён/)).toBeNull();
   expect(
     within(screen.getByRole('region', { name: 'Динамика по турам' })).getByText(
       'Официальный снимок',

@@ -67,6 +67,16 @@ export async function calculateSyncedSeasonForecasts(
       failure = { reason, stage };
       const stageLabel = stage ? ` (${stage})` : '';
       console.log(`Season forecast skipped for ${label}: ${reason}${stageLabel}.`);
+      if ('matchId' in diagnostic) {
+        console.log(
+          `Season forecast blocked by match ${diagnostic.matchId} for ${label}.`,
+        );
+      }
+      if ('groups' in diagnostic && diagnostic.groups.length > 0) {
+        console.log(
+          `Season forecast ranking details for ${label}: ${JSON.stringify(diagnostic.groups)}`,
+        );
+      }
     } catch {
       // Driver errors can include connection details or query parameters.
       failure = { reason: 'calculation-error' };

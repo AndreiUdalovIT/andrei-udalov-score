@@ -4,6 +4,13 @@ import { useEffect, useId, useRef, useState } from 'react';
 
 import { LocalTime } from '@/components/common/local-time';
 import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import type { ChampionsLeagueForecastResult } from '@/lib/model/champions-league/forecast';
 import type { StoredChampionsLeagueForecast } from '@/lib/model/champions-league/knockout-snapshot';
 import type { LeagueTeamForecast } from '@/lib/model/league-forecast-accumulator';
@@ -34,6 +41,17 @@ const rangeFormat = new Intl.NumberFormat('ru-RU', {
   style: 'percent',
   maximumFractionDigits: 2,
 });
+
+type ForecastZone = LeagueTeamForecast['zones'][number];
+
+function zoneKey({ from, to, zone }: ForecastZone) {
+  return `zone-${from}-${to}-${zone}`;
+}
+
+function zoneLabel({ label, from, to }: ForecastZone) {
+  const positions = from === to ? `${from}-е место` : `места ${from}–${to}`;
+  return `${label} · ${positions}`;
+}
 
 function ForecastProbabilityRanges({
   forecast,
@@ -68,7 +86,7 @@ function ForecastProbabilityRanges({
             })),
             ...zones.map((entry) => ({
               ...entry,
-              key: 'zone-' + entry.from + '-' + entry.to + '-' + entry.zone,
+              key: zoneKey(entry),
             })),
           ].flatMap(({ key, label, probability, upperBound }) =>
             upperBound === undefined
@@ -96,23 +114,33 @@ function ForecastProbabilityRanges({
 
 type TeamMetric = {
   teamId: number;
-  value: number;
+  value: number | undefined;
   pointsInterval?: LeagueTeamForecast['pointsInterval80'];
+  probabilityUpperBound?: number;
 };
 
-function teamMetrics(forecast: Forecast): TeamMetric[] {
-  return 'forecast' in forecast
-    ? forecast.forecast.teams.map(
-        ({ teamId, expectedPoints, pointsInterval80 }) => ({
-          teamId,
-          value: expectedPoints,
-          pointsInterval: pointsInterval80,
-        }),
-      )
-    : forecast.teams.map(({ teamId, events }) => ({
+function teamMetrics(forecast: Forecast, selectedZoneKey?: string): TeamMetric[] {
+  if (!('forecast' in forecast)) {
+    return forecast.teams.map(({ teamId, events }) => ({
+      teamId,
+      value: events.champion.probability,
+    }));
+  }
+
+  return forecast.forecast.teams.map(
+    ({ teamId, expectedPoints, pointsInterval80, zones }) => {
+      if (selectedZoneKey === undefined) {
+        return { teamId, value: expectedPoints, pointsInterval: pointsInterval80 };
+      }
+
+      const zone = zones.find((entry) => zoneKey(entry) === selectedZoneKey);
+      return {
         teamId,
-        value: events.champion.probability,
-      }));
+        value: zone?.probability,
+        probabilityUpperBound: zone?.upperBound?.probability,
+      };
+    },
+  );
 }
 
 function ForecastMetric({
@@ -122,7 +150,13 @@ function ForecastMetric({
   metric: TeamMetric | undefined;
   format: Intl.NumberFormat;
 }) {
-  if (!metric) return '—';
+  if (metric?.value === undefined) return '—';
+  if (
+    metric.probabilityUpperBound !== undefined &&
+    metric.probabilityUpperBound > metric.value
+  ) {
+    return rangeFormat.formatRange(metric.value, metric.probabilityUpperBound);
+  }
   const value = format.format(metric.value);
   if (!metric.pointsInterval) return value;
   const lower = format.format(metric.pointsInterval.lower);
@@ -149,7 +183,8 @@ export function SeasonForecastPanel({
   teamNames: TeamNames;
 }) {
   const { dataCutoffMs, runs } = published.inputSnapshot;
-  const pointsIntervalNoteId = useId();
+  const metricNoteId = useId();
+  const [selectedMetric, setSelectedMetric] = useState('points');
   const activeRun = useRef<AbortController | null>(null);
   const [calculation, setCalculation] = useState<Calculation>({ status: 'idle' });
 
@@ -225,15 +260,42 @@ export function SeasonForecastPanel({
   }
 
   const leagueTable = 'forecast' in published;
-  const metric = leagueTable ? 'Ожидаемые очки' : 'Шанс на титул';
-  const format = leagueTable ? pointsFormat : chanceFormat;
-  const publishedRows = teamMetrics(published).sort(
-    (first, second) => second.value - first.value || first.teamId - second.teamId,
+  const zones = new Map(
+    leagueTable
+      ? published.forecast.teams.flatMap(({ zones }) =>
+          zones.map((zone) => [zoneKey(zone), zone] as const),
+        )
+      : [],
+  );
+  const selectedZone = zones.get(selectedMetric);
+  const selectedZoneKey = selectedZone && zoneKey(selectedZone);
+  const showsPoints = leagueTable && selectedZone === undefined;
+  const metric = selectedZone
+    ? zoneLabel(selectedZone)
+    : showsPoints
+      ? 'Ожидаемые очки'
+      : 'Шанс на титул';
+  const qualificationZone =
+    selectedZone && ['ucl', 'uel', 'uecl'].includes(selectedZone.zone);
+  const metricNote = showsPoints
+    ? 'Диапазон очков рассчитан по центральным 80% результатов симуляции.'
+    : leagueTable && qualificationZone
+      ? published.forecast.qualificationNote
+      : null;
+  const format = showsPoints ? pointsFormat : chanceFormat;
+  const publishedRows = teamMetrics(published, selectedZoneKey).sort(
+    (first, second) => {
+      if (first.value === second.value) return first.teamId - second.teamId;
+      return (second.value ?? -Infinity) - (first.value ?? -Infinity);
+    },
   );
   const local =
     calculation.status === 'complete'
       ? new Map(
-          teamMetrics(calculation.forecast).map((metric) => [metric.teamId, metric]),
+          teamMetrics(calculation.forecast, selectedZoneKey).map((metric) => [
+            metric.teamId,
+            metric,
+          ]),
         )
       : null;
 
@@ -316,14 +378,40 @@ export function SeasonForecastPanel({
           teamNames={teamNames}
         />
       )}
-      {leagueTable && (
-        <p id={pointsIntervalNoteId} className="text-caption text-muted-foreground">
-          Диапазон очков рассчитан по центральным 80% результатов симуляции.
+      {zones.size > 0 && (
+        <Select
+          value={selectedZoneKey ?? 'points'}
+          onValueChange={setSelectedMetric}
+        >
+          <SelectTrigger
+            aria-label="Показатель прогноза"
+            className="min-h-11 max-w-full"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent
+            position="popper"
+            align="start"
+            showScrollButtons={false}
+            className="max-h-[min(15rem,var(--radix-select-content-available-height))]"
+          >
+            <SelectItem value="points">Ожидаемые очки</SelectItem>
+            {[...zones].map(([key, zone]) => (
+              <SelectItem key={key} value={key}>
+                {zoneLabel(zone)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+      {metricNote && (
+        <p id={metricNoteId} className="text-caption text-muted-foreground">
+          {metricNote}
         </p>
       )}
       <div className="overflow-x-auto">
         <table
-          aria-describedby={leagueTable ? pointsIntervalNoteId : undefined}
+          aria-describedby={metricNote ? metricNoteId : undefined}
           className="w-full border-collapse text-body-sm tabular-nums"
         >
           <caption className="pb-2 text-left font-semibold">{metric}</caption>

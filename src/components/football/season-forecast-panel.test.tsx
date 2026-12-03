@@ -208,6 +208,7 @@ it('displays old Champions League forecasts without offering replay', () => {
   );
   const table = screen.getByRole('table', { name: 'Шанс на титул' });
   expect(within(table).getByRole('cell', { name: /25\s*%/ })).toBeVisible();
+  expect(screen.queryByRole('combobox', { name: 'Показатель прогноза' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Пересчитать' })).toBeNull();
   expect(screen.getByText(/не сохранились данные плей-офф/)).toBeVisible();
 });
@@ -321,4 +322,93 @@ it('shows bounds only for affected events and keeps published and worker ranges 
   expect(screen.getByText(/20\s*%–20,1\s*%/)).toBeVisible();
   expect(screen.getByText(/21\s*%–21,1\s*%/)).toBeVisible();
   expect(screen.getByRole('table', { name: 'Ожидаемые очки' })).toBeVisible();
+});
+
+it('sorts by the selected published zone and compares its probabilities with the worker result', async () => {
+  const baseTeam = league.forecast.teams[0]!;
+  const zone = {
+    from: 1,
+    to: 4,
+    zone: 'ucl',
+    label: 'Лига чемпионов',
+    count: 100,
+    probability: 0.1,
+    upperBound: { count: 110, probability: 0.11 },
+  } as const;
+  const chelsea = {
+    ...baseTeam,
+    teamId: 2,
+    expectedPoints: 64,
+    zones: [{ ...zone, count: 400, probability: 0.4, upperBound: undefined }],
+  };
+  const published: LeagueSimulationResult = {
+    ...league,
+    forecast: {
+      ...league.forecast,
+      qualificationNote: 'Показана базовая квота по таблице.',
+      teams: [
+        { ...baseTeam, zones: [zone] },
+        chelsea,
+        {
+          ...baseTeam,
+          teamId: 3,
+          zones: [{ ...zone, probability: 0, count: 0, upperBound: undefined }],
+        },
+        { ...baseTeam, teamId: 4, zones: [] },
+      ],
+    },
+  };
+  run.mockResolvedValueOnce({
+    status: 'complete',
+    result: {
+      ...published,
+      forecast: {
+        ...published.forecast,
+        teams: [
+          {
+            ...chelsea,
+            zones: [
+              { ...zone, probability: 0.35, count: 350, upperBound: undefined },
+            ],
+          },
+        ],
+      },
+    },
+  });
+  render(
+    <SeasonForecastPanel
+      published={published}
+      teamNames={{ 1: 'Арсенал', 2: 'Челси', 3: 'Эвертон', 4: 'Фулхэм' }}
+    />,
+  );
+
+  const user = userEvent.setup();
+  const select = screen.getByRole('combobox', { name: 'Показатель прогноза' });
+  expect(select).toHaveTextContent('Ожидаемые очки');
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+    configurable: true,
+    value: vi.fn(),
+  });
+  try {
+    select.focus();
+    await user.keyboard('{Enter}{ArrowDown}{Enter}');
+  } finally {
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+  }
+
+  const table = within(
+    screen.getByRole('table', { name: 'Лига чемпионов · места 1–4' }),
+  );
+  expect(
+    table.getAllByRole('rowheader').map((header) => header.textContent),
+  ).toEqual(['Челси', 'Арсенал', 'Эвертон', 'Фулхэм']);
+  expect(table.getByRole('cell', { name: /10–11\s*%/ })).toBeVisible();
+  expect(table.getByRole('cell', { name: /^0\s*%$/ })).toBeVisible();
+  expect(table.getByRole('cell', { name: '—' })).toBeVisible();
+  expect(screen.getByText('Показана базовая квота по таблице.')).toBeVisible();
+
+  await user.click(screen.getByRole('button', { name: 'Пересчитать' }));
+  const row = table.getByRole('row', { name: /Челси/ });
+  expect(within(row).getByRole('cell', { name: /40\s*%/ })).toBeVisible();
+  expect(within(row).getByRole('cell', { name: /35\s*%/ })).toBeVisible();
 });

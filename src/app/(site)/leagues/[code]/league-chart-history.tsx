@@ -107,6 +107,10 @@ export async function LeagueChartHistory({
             ? {
                 position: row.position,
                 points: row.points,
+                playedGames: row.playedGames,
+                won: row.won,
+                draw: row.draw,
+                lost: row.lost,
                 goalsFor: row.goalsFor,
                 goalsAgainst: row.goalsAgainst,
                 capturedAt: snapshot.capturedAt.toISOString(),

@@ -8,10 +8,15 @@ import { SegmentedControl } from '@/components/common/segmented-control';
 import { Button } from '@/components/ui/button';
 
 import type { ChartTeam } from './league-chart-selection';
+import { LeagueRoundComparison } from './league-round-comparison';
 
 export type LeagueTrendPoint = {
   position: number;
   points: number;
+  playedGames: number;
+  won: number;
+  draw: number;
+  lost: number;
   goalsFor: number;
   goalsAgainst: number;
   capturedAt: string;
@@ -298,6 +303,9 @@ export function LeagueTrendChart({
           ))}
         </dl>
       </div>
+      {series.length === 2 && (
+        <LeagueRoundComparison series={series} roundIndex={activeRound} />
+      )}
     </section>
   );
 }

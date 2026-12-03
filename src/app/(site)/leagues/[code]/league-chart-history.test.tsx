@@ -35,17 +35,53 @@ const snapshots = [
   {
     matchday: 1,
     capturedAt: new Date('2026-08-16T18:00:00Z'),
-    rows: [{ teamId: 1, position: 2, points: 3, goalsFor: 4, goalsAgainst: 1 }],
+    rows: [
+      {
+        playedGames: 3,
+        won: 3,
+        draw: 0,
+        lost: 0,
+        teamId: 1,
+        position: 2,
+        points: 3,
+        goalsFor: 4,
+        goalsAgainst: 1,
+      },
+    ],
   },
   {
     matchday: 2,
     capturedAt: new Date('2026-08-23T18:00:00Z'),
-    rows: [{ teamId: 1, position: 4, points: 99, goalsFor: 5, goalsAgainst: 1 }],
+    rows: [
+      {
+        playedGames: 3,
+        won: 3,
+        draw: 0,
+        lost: 0,
+        teamId: 1,
+        position: 4,
+        points: 99,
+        goalsFor: 5,
+        goalsAgainst: 1,
+      },
+    ],
   },
   {
     matchday: 3,
     capturedAt: new Date('2026-08-30T18:00:00Z'),
-    rows: [{ teamId: 1, position: 1, points: 9, goalsFor: 9, goalsAgainst: 2 }],
+    rows: [
+      {
+        playedGames: 3,
+        won: 3,
+        draw: 0,
+        lost: 0,
+        teamId: 1,
+        position: 1,
+        points: 9,
+        goalsFor: 9,
+        goalsAgainst: 2,
+      },
+    ],
   },
 ];
 
@@ -123,4 +159,26 @@ it('keeps the filters visible when the chosen source has no snapshots', async ()
   expect(
     screen.getByText('Для этого источника пока нет снимков по турам'),
   ).toBeInTheDocument();
+});
+
+it('compares recorded match results and reports a tour without snapshots', async () => {
+  render(await LeagueChartHistory({ code: 'PL', query: { teams: '1,2' } }));
+
+  const user = userEvent.setup();
+  await user.click(
+    screen.getByText('Сравнение команд за тур 3', { selector: 'summary' }),
+  );
+  const table = within(
+    screen.getByRole('table', { name: 'Сравнение команд за тур 3' }),
+  );
+  const wins = table.getByRole('row', { name: /Победы/ });
+  expect(within(wins).getByRole('cell', { name: '3' })).toBeVisible();
+
+  await user.click(
+    screen.getByRole('button', { name: 'Предыдущий тур на графике' }),
+  );
+  expect(
+    screen.queryByRole('table', { name: 'Сравнение команд за тур 2' }),
+  ).toBeNull();
+  expect(screen.getByText('За этот тур нет данных для обеих команд.')).toBeVisible();
 });

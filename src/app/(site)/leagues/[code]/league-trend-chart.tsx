@@ -1,0 +1,303 @@
+'use client';
+
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useState, type PointerEvent } from 'react';
+
+import { EmptyState } from '@/components/common/empty-state';
+import { SegmentedControl } from '@/components/common/segmented-control';
+import { Button } from '@/components/ui/button';
+
+import type { ChartTeam } from './league-chart-selection';
+
+export type LeagueTrendPoint = {
+  position: number;
+  points: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  capturedAt: string;
+};
+
+export type LeagueTrendSeries = {
+  team: ChartTeam;
+  rounds: readonly (LeagueTrendPoint | null)[];
+};
+
+const metrics = [
+  { value: 'position', label: 'Место' },
+  { value: 'points', label: 'Очки' },
+  { value: 'goalsFor', label: 'Забито' },
+  { value: 'goalsAgainst', label: 'Пропущено' },
+] as const;
+
+type Metric = (typeof metrics)[number]['value'];
+
+const palette = [
+  { color: 'var(--chart-1)', dash: undefined },
+  { color: 'var(--chart-2)', dash: '6 3' },
+  { color: 'var(--chart-3)', dash: '2 3' },
+  { color: 'var(--chart-5)', dash: '8 3 2 3' },
+] as const;
+
+function valueAxis(metric: Metric, values: number[], teamCount: number) {
+  if (metric === 'position') {
+    const max = Math.max(2, teamCount, ...values);
+    const step = Math.ceil(max / 4);
+    const ticks = new Set([
+      1,
+      ...Array.from(
+        { length: Math.floor(max / step) },
+        (_, index) => (index + 1) * step,
+      ),
+      max,
+    ]);
+    return {
+      ticks: [...ticks],
+      y: (value: number) => (100 * (value - 1)) / (max - 1),
+    };
+  }
+
+  const low = Math.min(0, ...values);
+  const high = Math.max(1, ...values);
+  const step = Math.ceil((high - low) / 4);
+  const min = Math.floor(low / step) * step;
+  const max = Math.ceil(high / step) * step;
+  return {
+    ticks: Array.from(
+      { length: (max - min) / step + 1 },
+      (_, index) => min + index * step,
+    ),
+    y: (value: number) => (100 * (max - value)) / (max - min),
+  };
+}
+
+export function LeagueTrendChart({
+  series,
+  teamCount,
+}: {
+  series: readonly LeagueTrendSeries[];
+  teamCount: number;
+}) {
+  const [metric, setMetric] = useState<Metric>('position');
+  const [chosenRound, setChosenRound] = useState<number | null>(null);
+  const roundCount = series[0]?.rounds.length ?? 0;
+  const values = series.flatMap(({ rounds }) =>
+    rounds.flatMap((point) => (point ? [point[metric]] : [])),
+  );
+  if (values.length === 0) {
+    return <EmptyState title="Для выбранных команд пока нет данных на графике" />;
+  }
+
+  const activeRound = Math.min(chosenRound ?? roundCount - 1, roundCount - 1);
+  const axis = valueAxis(metric, values, teamCount);
+  const x = (index: number) =>
+    roundCount === 1 ? 50 : (100 * index) / (roundCount - 1);
+  const xStep = Math.max(1, Math.ceil(roundCount / 5));
+  const xLabels = Array.from({ length: roundCount }, (_, index) => index).filter(
+    (index) => index % xStep === 0 || index === roundCount - 1,
+  );
+  const lines = series.map(({ team, rounds }, index) => ({
+    team,
+    rounds,
+    paint: palette[index] ?? palette[0],
+    path: rounds
+      .map((point, index) =>
+        point
+          ? `${rounds[index - 1] ? 'L' : 'M'} ${x(index)} ${axis.y(point[metric])}`
+          : '',
+      )
+      .join(' '),
+  }));
+
+  function selectRound(event: PointerEvent<SVGSVGElement>) {
+    const { left, width } = event.currentTarget.getBoundingClientRect();
+    const relative = Math.min(1, Math.max(0, (event.clientX - left) / width));
+    setChosenRound(Math.round(relative * (roundCount - 1)));
+  }
+
+  return (
+    <section
+      aria-label="Динамика по турам"
+      className="min-w-0 space-y-4 rounded-lg border border-border bg-card p-3
+        sm:p-4"
+    >
+      <SegmentedControl
+        label="Показатель графика"
+        options={metrics}
+        value={metric}
+        onChange={setMetric}
+        className="max-w-full flex-wrap"
+      />
+      <div className="grid grid-cols-[2rem_minmax(0,1fr)] gap-x-2 pt-2">
+        <div
+          aria-hidden="true"
+          className="relative h-52 text-caption text-muted-foreground tabular-nums
+            sm:h-64"
+        >
+          {axis.ticks.map((value) => (
+            <span
+              key={value}
+              className="absolute right-0 -translate-y-1/2"
+              style={{ top: `${axis.y(value)}%` }}
+            >
+              {value}
+            </span>
+          ))}
+        </div>
+        <div className="min-w-0 pr-2">
+          <div className="relative h-52 sm:h-64">
+            <svg
+              aria-hidden="true"
+              className="block h-full w-full touch-pan-y overflow-visible"
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              onPointerMove={(event) => {
+                if (event.pointerType === 'mouse') selectRound(event);
+              }}
+              onPointerDown={selectRound}
+            >
+              <rect width={100} height={100} fill="transparent" />
+              {axis.ticks.map((value) => (
+                <line
+                  key={value}
+                  x1={0}
+                  x2={100}
+                  y1={axis.y(value)}
+                  y2={axis.y(value)}
+                  stroke="var(--border)"
+                  vectorEffect="non-scaling-stroke"
+                />
+              ))}
+              <line
+                x1={x(activeRound)}
+                x2={x(activeRound)}
+                y1={0}
+                y2={100}
+                stroke="var(--muted-foreground)"
+                strokeDasharray="3 3"
+                vectorEffect="non-scaling-stroke"
+              />
+              {lines.map(({ team, path, paint }) => (
+                <path
+                  key={team.id}
+                  data-team-id={team.id}
+                  d={path}
+                  fill="none"
+                  stroke={paint.color}
+                  strokeWidth={2}
+                  strokeDasharray={paint.dash}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  vectorEffect="non-scaling-stroke"
+                />
+              ))}
+            </svg>
+            {lines.flatMap(({ team, rounds, paint }) =>
+              rounds.map(
+                (point, index) =>
+                  point && (
+                    <span
+                      key={`${team.id}-${index}`}
+                      aria-hidden="true"
+                      className={
+                        index === activeRound
+                          ? `pointer-events-none absolute size-2.5 -translate-x-1/2
+                            -translate-y-1/2 rounded-full border border-card`
+                          : `pointer-events-none absolute size-1 -translate-x-1/2
+                            -translate-y-1/2 rounded-full`
+                      }
+                      style={{
+                        left: `${x(index)}%`,
+                        top: `${axis.y(point[metric])}%`,
+                        backgroundColor: paint.color,
+                      }}
+                    />
+                  ),
+              ),
+            )}
+          </div>
+          <div
+            aria-hidden="true"
+            className="relative mt-2 h-4 text-caption text-muted-foreground
+              tabular-nums"
+          >
+            {xLabels.map((index) => (
+              <span
+                key={index}
+                className="absolute"
+                style={{
+                  left: `${x(index)}%`,
+                  transform:
+                    x(index) === 0
+                      ? undefined
+                      : x(index) === 100
+                        ? 'translateX(-100%)'
+                        : 'translateX(-50%)',
+                }}
+              >
+                {index + 1}
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="space-y-2 border-t border-border pt-3">
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            aria-label="Предыдущий тур на графике"
+            disabled={activeRound === 0}
+            onClick={() => setChosenRound(activeRound - 1)}
+          >
+            <ChevronLeft aria-hidden="true" />
+          </Button>
+          <span className="min-w-16 text-center text-body-sm font-semibold">
+            Тур {activeRound + 1}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            aria-label="Следующий тур на графике"
+            disabled={activeRound === roundCount - 1}
+            onClick={() => setChosenRound(activeRound + 1)}
+          >
+            <ChevronRight aria-hidden="true" />
+          </Button>
+        </div>
+        <dl
+          aria-label={`Значения за тур ${activeRound + 1}`}
+          className="grid gap-2 sm:grid-cols-2"
+        >
+          {lines.map(({ team, rounds, paint }) => (
+            <div
+              key={team.id}
+              className="flex min-w-0 items-center justify-between gap-2 rounded-md
+                bg-muted px-2.5 py-1.5 text-body-sm"
+            >
+              <dt className="flex min-w-0 items-center gap-2">
+                <svg aria-hidden="true" width="18" height="8" className="shrink-0">
+                  <line
+                    x1={1}
+                    x2={17}
+                    y1={4}
+                    y2={4}
+                    stroke={paint.color}
+                    strokeWidth={2}
+                    strokeDasharray={paint.dash}
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <span className="min-w-0 wrap-break-word">{team.name}</span>
+              </dt>
+              <dd className="shrink-0 font-semibold tabular-nums">
+                {rounds[activeRound]?.[metric] ?? 'Нет данных'}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </section>
+  );
+}

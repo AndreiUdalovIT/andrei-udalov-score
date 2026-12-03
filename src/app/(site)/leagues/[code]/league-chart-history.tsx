@@ -13,6 +13,7 @@ import {
   type ChartQuery,
   type ChartSelection,
 } from './league-chart-selection';
+import { LeagueTrendChart, type LeagueTrendSeries } from './league-trend-chart';
 
 const snapshotTime = new Intl.DateTimeFormat('ru-RU', {
   dateStyle: 'short',
@@ -93,9 +94,27 @@ export async function LeagueChartHistory({
     { length: coverage?.throughMatchday ?? 0 },
     (_, index) => index + 1,
   );
-  const selectedTeams = selection.teamIds.flatMap((id) => {
+  const series: LeagueTrendSeries[] = selection.teamIds.flatMap((id) => {
     const team = teams.find((team) => team.id === id);
-    return team ? [team] : [];
+    if (!team) return [];
+    return [
+      {
+        team,
+        rounds: rounds.map((round) => {
+          const snapshot = snapshotsByRound.get(round);
+          const row = snapshot?.rows.find(({ teamId }) => teamId === id);
+          return snapshot && row
+            ? {
+                position: row.position,
+                points: row.points,
+                goalsFor: row.goalsFor,
+                goalsAgainst: row.goalsAgainst,
+                capturedAt: snapshot.capturedAt.toISOString(),
+              }
+            : null;
+        }),
+      },
+    ];
   });
 
   return (
@@ -119,86 +138,92 @@ export async function LeagueChartHistory({
       )}
       {availableRounds.size === 0 ? (
         <EmptyState title="Для этого источника пока нет снимков по турам" />
-      ) : selectedTeams.length === 0 ? (
+      ) : series.length === 0 ? (
         <EmptyState title="Выбери до четырёх команд для сравнения" />
       ) : (
-        selectedTeams.map((team) => (
-          <details
-            key={team.id}
-            className="min-w-0 rounded-lg border border-border bg-card"
-          >
-            <summary className="cursor-pointer px-3 py-2 text-body-sm font-semibold">
-              {team.name}
-            </summary>
-            <div
-              role="region"
-              aria-label={`История таблицы: ${team.name}`}
-              tabIndex={0}
-              className="max-w-full overflow-x-auto overscroll-x-contain border-t
-                border-border focus-visible:outline-2 focus-visible:outline-ring"
+        <>
+          <LeagueTrendChart series={series} teamCount={teams.length} />
+          {series.map(({ team, rounds }) => (
+            <details
+              key={team.id}
+              className="min-w-0 rounded-lg border border-border bg-card"
             >
-              <table className="w-full min-w-max text-body-sm tabular-nums">
-                <caption className="sr-only">Данные по турам — {team.name}</caption>
-                <thead className="text-muted-foreground">
-                  <tr>
-                    {['Тур', 'Место', 'Очки', 'ЗМ', 'ПМ', 'Снимок, UTC'].map(
-                      (title) => (
-                        <th
-                          key={title}
-                          scope="col"
-                          className="px-2 py-2 text-center font-medium"
-                        >
-                          {title}
-                        </th>
-                      ),
-                    )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rounds.map((round) => {
-                    const snapshot = snapshotsByRound.get(round);
-                    const row = snapshot?.rows.find(
-                      ({ teamId }) => teamId === team.id,
-                    );
-                    return (
-                      <tr key={round} className="border-t border-border">
-                        <th
-                          scope="row"
-                          className="px-2 py-2 text-center font-medium"
-                        >
-                          {round}
-                        </th>
-                        {snapshot && row ? (
-                          <>
-                            <td className="px-2 text-center">{row.position}</td>
-                            <td className="px-2 text-center">{row.points}</td>
-                            <td className="px-2 text-center">{row.goalsFor}</td>
-                            <td className="px-2 text-center">{row.goalsAgainst}</td>
-                            <td
-                              className="px-2 text-center whitespace-nowrap
-                                text-muted-foreground"
-                            >
-                              <time dateTime={snapshot.capturedAt.toISOString()}>
-                                {snapshotTime.format(snapshot.capturedAt)}
-                              </time>
-                            </td>
-                          </>
-                        ) : (
-                          <td
-                            colSpan={5}
-                            className="px-2 text-center text-muted-foreground"
+              <summary
+                className="cursor-pointer px-3 py-2 text-body-sm font-semibold"
+              >
+                {team.name}
+              </summary>
+              <div
+                role="region"
+                aria-label={`История таблицы: ${team.name}`}
+                tabIndex={0}
+                className="max-w-full overflow-x-auto overscroll-x-contain border-t
+                  border-border focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <table className="w-full min-w-max text-body-sm tabular-nums">
+                  <caption className="sr-only">
+                    Данные по турам — {team.name}
+                  </caption>
+                  <thead className="text-muted-foreground">
+                    <tr>
+                      {['Тур', 'Место', 'Очки', 'ЗМ', 'ПМ', 'Снимок, UTC'].map(
+                        (title) => (
+                          <th
+                            key={title}
+                            scope="col"
+                            className="px-2 py-2 text-center font-medium"
                           >
-                            Нет данных
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </details>
-        ))
+                            {title}
+                          </th>
+                        ),
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rounds.map((row, index) => {
+                      const round = index + 1;
+                      return (
+                        <tr key={round} className="border-t border-border">
+                          <th
+                            scope="row"
+                            className="px-2 py-2 text-center font-medium"
+                          >
+                            {round}
+                          </th>
+                          {row ? (
+                            <>
+                              <td className="px-2 text-center">{row.position}</td>
+                              <td className="px-2 text-center">{row.points}</td>
+                              <td className="px-2 text-center">{row.goalsFor}</td>
+                              <td className="px-2 text-center">
+                                {row.goalsAgainst}
+                              </td>
+                              <td
+                                className="px-2 text-center whitespace-nowrap
+                                  text-muted-foreground"
+                              >
+                                <time dateTime={row.capturedAt}>
+                                  {snapshotTime.format(new Date(row.capturedAt))}
+                                </time>
+                              </td>
+                            </>
+                          ) : (
+                            <td
+                              colSpan={5}
+                              className="px-2 text-center text-muted-foreground"
+                            >
+                              Нет данных
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          ))}
+        </>
       )}
     </div>
   );

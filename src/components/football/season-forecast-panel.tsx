@@ -75,7 +75,8 @@ function ForecastProbabilityRanges({
         Диапазоны вероятностей · {source}
       </summary>
       <p className="mt-2 text-muted-foreground">
-        Решающее равенство в {unresolvedRankingRuns.toLocaleString('ru-RU')} из{' '}
+        Порядок команд остался неопределённым в{' '}
+        {unresolvedRankingRuns.toLocaleString('ru-RU')} из{' '}
         {forecast.forecast.runs.toLocaleString('ru-RU')} прогонов. Нижняя граница
         учитывает определившиеся исходы, верхняя включает возможные.
       </p>

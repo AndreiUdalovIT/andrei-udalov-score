@@ -164,7 +164,7 @@ describe('cooperative seeded league simulation', () => {
     expect(job.completedRuns).toBe(4);
     const result = job.result()!;
     expect(LEAGUE_SIMULATION_ALGORITHM).toBe(
-      'seeded-fixed-rate-league-simulation-v5',
+      'seeded-fixed-rate-league-simulation-v6',
     );
     expect(result.algorithm).toBe(LEAGUE_SIMULATION_ALGORITHM);
     expect(result.versions.random).toBe(SEEDED_RANDOM_ALGORITHM);
@@ -310,15 +310,55 @@ describe('cooperative seeded league simulation', () => {
   });
 
   it.each([
-    { code: 'PD' as const, expected: 'fair-play-data-required' },
+    { from: 18, to: 19, lower: 1, upper: undefined },
+    { from: 17, to: 18, lower: 0, upper: 1 },
+  ])(
+    'keeps La Liga Fair Play ties at positions $from–$to',
+    ({ from, to, lower, upper }) => {
+      const source = withPoints(input('PD', 2, false), { [to]: -100 * from });
+      const job = createLeagueSimulation(source)!;
+      job.advance(2);
+
+      expect(job.status).toBe('complete');
+      expect(job.completedRuns).toBe(2);
+      const forecast = job.result()!.forecast;
+      expect(forecast.unresolvedRankingRuns).toBe(2);
+      for (const team of forecast.teams.slice(from - 1, to)) {
+        expect(team.positionDistribution.slice(from - 1, to)).toEqual(
+          [from, to].map((position) => ({
+            position,
+            count: 0,
+            probability: 0,
+            upperBound: { count: 2, probability: 1 },
+          })),
+        );
+        const relegation = team.zones.find(({ zone }) => zone === 'releg')!;
+        expect(relegation.probability).toBe(lower);
+        expect(relegation.upperBound?.probability).toBe(upper);
+      }
+    },
+  );
+
+  it.each([
+    {
+      code: 'PD' as const,
+      expected: 'play-off-required',
+      fixedContext: {
+        laLigaFairPlay: [
+          { teamId: 1, rank: 1 },
+          { teamId: 2, rank: 1 },
+        ],
+      },
+    },
     { code: 'FL1' as const, expected: 'disciplinary-data-required' },
     { code: 'BL1' as const, expected: 'play-off-required' },
   ])(
     'withholds a forecast for unresolved $code ranking criteria',
-    ({ code, expected }) => {
-      const job = createLeagueSimulation(
-        withPoints(input(code, 2, false), { 1: 0, 2: 0 }),
-      )!;
+    ({ code, expected, fixedContext }) => {
+      const job = createLeagueSimulation({
+        ...withPoints(input(code, 2, false), { 1: 0, 2: 0 }),
+        fixedContext,
+      })!;
       job.advance(2);
       expect(job.status).toBe('unavailable');
       expect(job.completedRuns).toBe(0);

@@ -446,6 +446,13 @@ export function SeasonForecastPanel({
           <caption className="pb-2 text-left font-semibold">{metric}</caption>
           <thead className="text-muted-foreground">
             <tr>
+              <th
+                scope="col"
+                aria-label="Номер строки"
+                className="w-7 text-center text-caption font-medium sm:w-9"
+              >
+                №
+              </th>
               <th scope="col" className="py-2 pr-4 text-left font-medium">
                 Клуб
               </th>
@@ -460,8 +467,14 @@ export function SeasonForecastPanel({
             </tr>
           </thead>
           <tbody>
-            {publishedRows.map((row) => (
+            {publishedRows.map((row, index) => (
               <tr key={row.teamId} className="border-t border-border">
+                <td
+                  className="pt-2.5 text-center align-top text-caption
+                    text-muted-foreground lg:pt-2 lg:text-body-sm"
+                >
+                  {index + 1}
+                </td>
                 <th scope="row" className="py-2 pr-4 text-left font-medium">
                   {teamNames[row.teamId] ?? `Клуб ${row.teamId}`}
                   <VenueHistoryNote

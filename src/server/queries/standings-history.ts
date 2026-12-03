@@ -1,6 +1,15 @@
 import 'server-only';
 
-import { and, asc, desc, eq, getTableColumns } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  between,
+  count,
+  desc,
+  eq,
+  getTableColumns,
+  sql,
+} from 'drizzle-orm';
 import { cacheLife, cacheTag } from 'next/cache';
 
 import { getCompetitionSeasonConfig } from '@/lib/config/competition-seasons';
@@ -8,17 +17,12 @@ import type { CompetitionCode } from '@/lib/config/competitions';
 
 import { footballCacheTags } from '../cache-tags';
 import { db } from '../db/client';
-import {
-  competitions,
-  standingsSnapshots,
-  type StandingsSnapshotSource,
-} from '../db/schema';
+import { competitions, matches, standingsSnapshots } from '../db/schema';
 
-/** Latest observations for one source, with coverage inside the captured range. */
+/** One complete table per round, preferring a timely official snapshot. */
 export async function getCompetitionStandingsHistory(
   competitionCode: CompetitionCode,
   season: number,
-  source: StandingsSnapshotSource,
 ) {
   'use cache';
 
@@ -28,52 +32,98 @@ export async function getCompetitionStandingsHistory(
     footballCacheTags.season(competitionCode, season),
   );
 
+  const config = getCompetitionSeasonConfig(competitionCode, season);
+  if (!config) return { snapshots: [], coverage: null };
+
   try {
-    const rows = await db
-      .selectDistinctOn(
-        [standingsSnapshots.matchday],
-        getTableColumns(standingsSnapshots),
-      )
+    const matchesPerRound = config.teamCount / 2;
+    const roundWindows = db.$with('round_windows').as(
+      db
+        .select({
+          matchday: matches.matchday,
+          fixtures: count().as('fixtures'),
+          finished: sql<number>`
+            sum(count(*) filter (where ${matches.status} = 'FINISHED'))
+            over (order by ${matches.matchday})
+          `.as('finished'),
+          lastKickoff: sql<Date>`
+            max(max(${matches.utcDate})) over (order by ${matches.matchday})
+          `.as('last_kickoff'),
+          nextKickoff: sql<Date | null>`
+            min(min(${matches.utcDate})) over (
+              order by ${matches.matchday}
+              rows between 1 following and unbounded following
+            )
+          `.as('next_kickoff'),
+        })
+        .from(matches)
+        .innerJoin(competitions, eq(matches.competitionId, competitions.id))
+        .where(
+          and(
+            eq(competitions.code, competitionCode),
+            eq(matches.season, season),
+            eq(matches.stage, config.mainStage),
+            between(matches.matchday, 1, config.matchdays),
+          ),
+        )
+        .groupBy(matches.matchday),
+    );
+    const rounds = standingsSnapshots.matchday;
+    const snapshotRows = standingsSnapshots.rows;
+    const capturedAt = standingsSnapshots.capturedAt;
+    const snapshots = await db
+      .with(roundWindows)
+      .selectDistinctOn([rounds], getTableColumns(standingsSnapshots))
       .from(standingsSnapshots)
       .innerJoin(competitions, eq(standingsSnapshots.competitionId, competitions.id))
+      .leftJoin(roundWindows, eq(roundWindows.matchday, rounds))
       .where(
         and(
           eq(competitions.code, competitionCode),
           eq(standingsSnapshots.season, season),
-          eq(standingsSnapshots.source, source),
+          between(rounds, 1, config.matchdays),
+          sql`jsonb_array_length(${snapshotRows}) = ${config.teamCount}`,
+          sql`(
+            select count(distinct entry->>'teamId')
+            from jsonb_array_elements(${snapshotRows}) as entry
+          ) = ${config.teamCount}`,
+          sql`not exists (
+            select 1 from jsonb_array_elements(${snapshotRows}) as entry
+            where entry->>'stage' is distinct from ${config.mainStage}
+          )`,
+          // A current table can already include another round or be mid-round.
+          sql`(
+            ${standingsSnapshots.source} = 'reconstructed' or (
+              ${standingsSnapshots.source} = 'official'
+              and ${roundWindows.fixtures} = ${matchesPerRound}
+              and ${roundWindows.finished} = ${rounds} * ${matchesPerRound}
+              and ${capturedAt} >= ${roundWindows.lastKickoff}
+              and (
+                ${roundWindows.nextKickoff} > ${capturedAt}
+                or ${rounds} = ${config.matchdays}
+              )
+              and not exists (
+                select 1 from jsonb_array_elements(${snapshotRows}) as entry
+                where entry->>'playedGames' is distinct from ${rounds}::text
+              )
+            )
+          )`,
         ),
       )
       .orderBy(
-        asc(standingsSnapshots.matchday),
-        desc(standingsSnapshots.capturedAt),
+        asc(rounds),
+        sql`case when ${standingsSnapshots.source} = 'official' then 0 else 1 end`,
+        desc(capturedAt),
         desc(standingsSnapshots.id),
       );
 
-    const config = getCompetitionSeasonConfig(competitionCode, season);
-    const snapshots = rows.map((snapshot) => ({
-      ...snapshot,
-      tableComplete: config
-        ? snapshot.rows.length === config.teamCount &&
-          new Set(snapshot.rows.map((row) => row.teamId)).size ===
-            config.teamCount &&
-          snapshot.rows.every((row) => row.stage === config.mainStage)
-        : null,
-    }));
-    if (config === undefined) return { source, snapshots, coverage: null };
-
-    const rounds = snapshots.flatMap(({ matchday, tableComplete }) =>
-      matchday !== null && matchday >= 1 && matchday <= config.matchdays
-        ? [{ matchday, tableComplete }]
-        : [],
+    const availableMatchdays = snapshots.flatMap(({ matchday }) =>
+      matchday === null ? [] : [matchday],
     );
-    const availableMatchdays = rounds
-      .filter((round) => round.tableComplete)
-      .map((round) => round.matchday);
     const available = new Set(availableMatchdays);
-    const throughMatchday = Math.max(0, ...rounds.map((round) => round.matchday));
+    const throughMatchday = availableMatchdays.at(-1) ?? 0;
 
     return {
-      source,
       snapshots,
       coverage: {
         seasonMatchdays: config.matchdays,

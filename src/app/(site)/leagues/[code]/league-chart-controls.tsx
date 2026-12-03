@@ -16,7 +16,6 @@ import {
   chartTeamLimit,
   formatChartSeason,
   leagueChartsHref,
-  standingsHistorySources,
   type ChartSelection,
   type ChartTeam,
 } from './league-chart-selection';
@@ -91,17 +90,7 @@ export function LeagueChartControls({
           }))}
           onChange={(season) => update({ season: Number(season) })}
         />
-        <ChartSelect
-          label="Источник истории"
-          value={selection.source}
-          options={standingsHistorySources}
-          onChange={(value) => {
-            const source = standingsHistorySources.find(
-              (option) => option.value === value,
-            );
-            if (source) update({ source: source.value });
-          }}
-        />
+
         {selectedTeams.length < chartTeamLimit && unselectedTeams.length > 0 && (
           <ChartSelect
             label="Добавить команду"

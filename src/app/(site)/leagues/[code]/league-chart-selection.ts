@@ -1,15 +1,14 @@
 import type { StandingsSnapshotSource } from '@/server/db/schema';
 
 export const chartTeamLimit = 4;
-export const standingsHistorySources = [
-  { value: 'official', label: 'Официальные снимки' },
-  { value: 'reconstructed', label: 'Расчётная история API' },
-] as const satisfies readonly { value: StandingsSnapshotSource; label: string }[];
+export const standingsHistorySourceLabels = {
+  official: 'Официальный снимок',
+  reconstructed: 'Расчётная история API',
+} satisfies Record<StandingsSnapshotSource, string>;
 
 export type ChartTeam = { id: number; name: string };
 export type ChartSelection = {
   season: number;
-  source: StandingsSnapshotSource;
   teamIds: number[];
 };
 
@@ -38,7 +37,6 @@ export function leagueChartsHref(slug: string, selection: ChartSelection) {
   const params = new URLSearchParams({
     tab: 'charts',
     season: String(selection.season),
-    source: selection.source,
   });
   if (selection.teamIds.length > 0) params.set('teams', selection.teamIds.join(','));
   return `/leagues/${slug}?${params}`;

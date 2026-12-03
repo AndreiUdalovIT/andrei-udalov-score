@@ -7,7 +7,12 @@ import { EmptyState } from '@/components/common/empty-state';
 import { SegmentedControl } from '@/components/common/segmented-control';
 import { Button } from '@/components/ui/button';
 
-import type { ChartTeam } from './league-chart-selection';
+import type { StandingsSnapshotSource } from '@/server/db/schema';
+
+import {
+  standingsHistorySourceLabels,
+  type ChartTeam,
+} from './league-chart-selection';
 import { LeagueRoundComparison } from './league-round-comparison';
 
 export type LeagueTrendPoint = {
@@ -20,6 +25,7 @@ export type LeagueTrendPoint = {
   goalsFor: number;
   goalsAgainst: number;
   capturedAt: string;
+  source: StandingsSnapshotSource;
 };
 
 export type LeagueTrendSeries = {
@@ -93,6 +99,9 @@ export function LeagueTrendChart({
   }
 
   const activeRound = Math.min(chosenRound ?? roundCount - 1, roundCount - 1);
+  const activeSource = series
+    .map(({ rounds }) => rounds[activeRound]?.source)
+    .find((source) => source !== undefined);
   const axis = valueAxis(metric, values, teamCount);
   const x = (index: number) =>
     roundCount === 1 ? 50 : (100 * index) / (roundCount - 1);
@@ -302,6 +311,12 @@ export function LeagueTrendChart({
             </div>
           ))}
         </dl>
+        {activeSource && (
+          <p className="text-caption text-muted-foreground">
+            {standingsHistorySourceLabels[activeSource]}
+            {activeSource === 'reconstructed' && ' · очки до вычета штрафов'}
+          </p>
+        )}
       </div>
       {series.length === 2 && (
         <LeagueRoundComparison series={series} roundIndex={activeRound} />

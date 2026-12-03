@@ -15,6 +15,7 @@ function point(position: number, points: number): LeagueTrendPoint {
     goalsFor: points,
     goalsAgainst: 0,
     capturedAt: '2026-09-01T12:00:00Z',
+    source: 'official',
   };
 }
 

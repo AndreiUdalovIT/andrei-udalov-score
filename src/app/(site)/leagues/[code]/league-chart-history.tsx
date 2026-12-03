@@ -10,8 +10,8 @@ import {
 import { LeagueChartControls } from './league-chart-controls';
 import {
   selectChartTeams,
+  standingsHistorySourceLabels,
   type ChartQuery,
-  type ChartSelection,
 } from './league-chart-selection';
 import { LeagueTrendChart, type LeagueTrendSeries } from './league-trend-chart';
 
@@ -31,12 +31,6 @@ async function loadChartHistory(code: SiteCompetitionCode, query: ChartQuery) {
 
   const season =
     seasons.find((year) => String(year) === query.season) ?? currentSeason;
-  const source: ChartSelection['source'] =
-    query.source === 'reconstructed' || query.source === 'official'
-      ? query.source
-      : season === currentSeason
-        ? 'official'
-        : 'reconstructed';
 
   const [{ getCompetitionStandingsHistory }, { getCompetitionTeams }] =
     await Promise.all([
@@ -44,7 +38,7 @@ async function loadChartHistory(code: SiteCompetitionCode, query: ChartQuery) {
       import('@/server/queries/teams'),
     ]);
   const [history, participants] = await Promise.all([
-    getCompetitionStandingsHistory(code, season, source),
+    getCompetitionStandingsHistory(code, season),
     getCompetitionTeams(code, season),
   ]);
   const teams = participants.map(({ id, name, shortName }) => ({
@@ -52,7 +46,7 @@ async function loadChartHistory(code: SiteCompetitionCode, query: ChartQuery) {
     name: shortName || name,
   }));
   const teamIds = selectChartTeams(query.teams, teams);
-  return { seasons, teams, history, selection: { season, source, teamIds } };
+  return { seasons, teams, history, selection: { season, teamIds } };
 }
 
 export async function LeagueChartHistory({
@@ -114,6 +108,7 @@ export async function LeagueChartHistory({
                 goalsFor: row.goalsFor,
                 goalsAgainst: row.goalsAgainst,
                 capturedAt: snapshot.capturedAt.toISOString(),
+                source: snapshot.source,
               }
             : null;
         }),
@@ -129,11 +124,7 @@ export async function LeagueChartHistory({
         teams={teams}
         selection={selection}
       />
-      {selection.source === 'reconstructed' && (
-        <p className="text-body-sm text-muted-foreground">
-          В расчётной истории API очки показаны до вычета штрафов.
-        </p>
-      )}
+
       {rounds.length > 0 && (
         <p className="text-body-sm text-muted-foreground">
           Снимки доступны для {availableRounds.size} из {rounds.length} туров в
@@ -141,7 +132,7 @@ export async function LeagueChartHistory({
         </p>
       )}
       {availableRounds.size === 0 ? (
-        <EmptyState title="Для этого источника пока нет снимков по турам" />
+        <EmptyState title="Для этого сезона пока нет снимков по турам" />
       ) : series.length === 0 ? (
         <EmptyState title="Выбери до четырёх команд для сравнения" />
       ) : (
@@ -209,6 +200,9 @@ export async function LeagueChartHistory({
                                 <time dateTime={row.capturedAt}>
                                   {snapshotTime.format(new Date(row.capturedAt))}
                                 </time>
+                                <span className="block text-caption">
+                                  {standingsHistorySourceLabels[row.source]}
+                                </span>
                               </td>
                             </>
                           ) : (

@@ -34,6 +34,7 @@ const clubs = ['Arsenal', 'Chelsea', 'Everton', 'Fulham', 'Liverpool'].map(
 const snapshots = [
   {
     matchday: 1,
+    source: 'official',
     capturedAt: new Date('2026-08-16T18:00:00Z'),
     rows: [
       {
@@ -51,6 +52,7 @@ const snapshots = [
   },
   {
     matchday: 2,
+    source: 'reconstructed',
     capturedAt: new Date('2026-08-23T18:00:00Z'),
     rows: [
       {
@@ -68,6 +70,7 @@ const snapshots = [
   },
   {
     matchday: 3,
+    source: 'reconstructed',
     capturedAt: new Date('2026-08-30T18:00:00Z'),
     rows: [
       {
@@ -103,7 +106,7 @@ afterEach(() => {
 it('preserves gaps and reports the capture time for an official snapshot', async () => {
   render(await LeagueChartHistory({ code: 'PL', query: { teams: '1' } }));
 
-  expect(mocks.history).toHaveBeenCalledExactlyOnceWith('PL', 2026, 'official');
+  expect(mocks.history).toHaveBeenCalledExactlyOnceWith('PL', 2026);
   expect(screen.getByText(/Снимки доступны для 2 из 3 туров/)).toBeInTheDocument();
   await userEvent.click(screen.getByText('Arsenal', { selector: 'summary' }));
   const table = within(
@@ -118,10 +121,23 @@ it('preserves gaps and reports the capture time for an official snapshot', async
   );
   expect(roundTwo).toHaveTextContent('Нет данных');
   expect(roundTwo).not.toHaveTextContent('99');
+  expect(roundOne).toHaveTextContent('Официальный снимок');
   expect(roundThree).toHaveTextContent('9');
+  expect(roundThree).toHaveTextContent('Расчётная история API');
+  expect(screen.getByText(/очки до вычета штрафов/)).toBeVisible();
+
+  const previous = screen.getByRole('button', { name: 'Предыдущий тур на графике' });
+  await userEvent.click(previous);
+  expect(screen.queryByText(/очки до вычета штрафов/)).toBeNull();
+  await userEvent.click(previous);
+  expect(
+    within(screen.getByRole('region', { name: 'Динамика по турам' })).getByText(
+      'Официальный снимок',
+    ),
+  ).toBeVisible();
 });
 
-it('loads the selected season and source and limits URL selection to four distinct clubs', async () => {
+it('keeps the season and club selection of an old link without filtering by source', async () => {
   render(
     await LeagueChartHistory({
       code: 'PL',
@@ -129,8 +145,7 @@ it('loads the selected season and source and limits URL selection to four distin
     }),
   );
 
-  expect(mocks.history).toHaveBeenCalledExactlyOnceWith('PL', 2025, 'reconstructed');
-  expect(screen.getByText(/очки показаны до вычета штрафов/)).toBeInTheDocument();
+  expect(mocks.history).toHaveBeenCalledExactlyOnceWith('PL', 2025);
   expect(screen.getAllByRole('button', { name: /^Убрать команду/ })).toHaveLength(4);
   expect(
     screen.queryByRole('button', { name: 'Убрать команду Liverpool' }),
@@ -138,13 +153,12 @@ it('loads the selected season and source and limits URL selection to four distin
   expect(screen.queryByRole('combobox', { name: 'Добавить команду' })).toBeNull();
 
   await userEvent.click(screen.getByRole('button', { name: 'Сбросить команды' }));
-  expect(mocks.push).toHaveBeenCalledWith(
-    '/leagues/pl?tab=charts&season=2025&source=reconstructed',
-    { scroll: false },
-  );
+  expect(mocks.push).toHaveBeenCalledWith('/leagues/pl?tab=charts&season=2025', {
+    scroll: false,
+  });
 });
 
-it('keeps the filters visible when the chosen source has no snapshots', async () => {
+it('keeps the season and club controls visible when history is empty', async () => {
   mocks.history.mockResolvedValue({
     snapshots: [],
     coverage: { throughMatchday: 0, availableMatchdays: [] },
@@ -153,11 +167,9 @@ it('keeps the filters visible when the chosen source has no snapshots', async ()
     await LeagueChartHistory({ code: 'PL', query: { source: 'reconstructed' } }),
   );
 
+  expect(screen.getByRole('combobox', { name: 'Сезон' })).toBeInTheDocument();
   expect(
-    screen.getByRole('combobox', { name: 'Источник истории' }),
-  ).toBeInTheDocument();
-  expect(
-    screen.getByText('Для этого источника пока нет снимков по турам'),
+    screen.getByText('Для этого сезона пока нет снимков по турам'),
   ).toBeInTheDocument();
 });
 

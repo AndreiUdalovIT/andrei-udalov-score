@@ -1,5 +1,5 @@
 import { PGlite } from '@electric-sql/pglite';
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, inArray, ne } from 'drizzle-orm';
 import { drizzle, type PgliteDatabase } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { fileURLToPath } from 'node:url';
@@ -409,17 +409,20 @@ describe('loadChampionsLeaguePhaseInput', () => {
       awayGoals90: scheduled ? null : fixture.awayGoals90,
     };
   });
-  const phaseTable = projectSeasonStats(
-    clubs.map((teamId) => ({ ...withoutResults[0]!, teamId })),
-    phaseFixtures
-      .filter((fixture) => !future.has(fixture.id))
-      .map((fixture) => ({ ...fixture, source: 'simulated' })),
-  )!.map((row, index) => ({
-    ...row,
-    stage: phase,
-    group: null,
-    position: index + 1,
-  }));
+  function phaseTableFor(scheduled: ReadonlySet<number>) {
+    return projectSeasonStats(
+      clubs.map((teamId) => ({ ...withoutResults[0]!, teamId })),
+      phaseFixtures
+        .filter((fixture) => !scheduled.has(fixture.id))
+        .map((fixture) => ({ ...fixture, source: 'simulated' })),
+    )!.map((row, index) => ({
+      ...row,
+      stage: phase,
+      group: null,
+      position: index + 1,
+    }));
+  }
+  const phaseTable = phaseTableFor(future);
 
   beforeAll(async () => {
     await database.insert(schema.competitions).values({
@@ -514,6 +517,50 @@ describe('loadChampionsLeaguePhaseInput', () => {
     });
     expect(createLeagueSimulation({ ...result.input, runs: 1 })).not.toBeNull();
   });
+
+  it.each([
+    { homeMatches: 1, extraFuture: [5002, 5003] },
+    { homeMatches: 0, extraFuture: [5002, 5003, 5004] },
+  ])(
+    'handles a Champions League team with $homeMatches observed home result(s)',
+    async ({ homeMatches, extraFuture }) => {
+      await database
+        .update(schema.matchObservations)
+        .set({
+          status: 'TIMED',
+          utcDate: upcomingDate,
+          homeGoals90: null,
+          awayGoals90: null,
+        })
+        .where(inArray(schema.matchObservations.matchId, extraFuture));
+      await savePhaseTable(phaseTableFor(new Set([...future, ...extraFuture])));
+
+      const result = await loadPhase();
+      if (homeMatches === 0) {
+        expect(result).toEqual({
+          status: 'unavailable',
+          reason: 'fixture-rates',
+          matchId: 5001,
+        });
+        return;
+      }
+
+      expect(result.status).toBe('ready');
+      if (result.status !== 'ready') throw new Error('phase input unavailable');
+      expect(result.input.fixtures.find(({ id }) => id === 5001)).toMatchObject({
+        kind: 'forecast',
+        homeLowData: true,
+        homeRate90: expect.any(Number),
+        awayRate90: expect.any(Number),
+      });
+      expect(
+        result.knockoutStrengths.teams.find(({ teamId }) => teamId === 1)?.home,
+      ).toMatchObject({
+        matchCount: 1,
+        lowData: true,
+      });
+    },
+  );
 
   it('withholds a calendar with repeated opponents even with balanced venues', async () => {
     await savePhaseTable();

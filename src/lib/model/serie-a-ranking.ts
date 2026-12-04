@@ -44,6 +44,59 @@ export type SerieASeasonRanking = {
   playOffResults: SerieAPlayOffResult[];
 };
 
+type SerieAPendingPositionGroup = {
+  from: number;
+  to: number;
+  teamIds: number[];
+  reason: 'uefa-finalists-required';
+};
+
+function getSerieAPositionGroups(
+  plan: SerieAPlayOffPlan,
+): SerieAPositionGroup[] | null {
+  const orders = new Map(
+    plan.lots?.orders.map((order) => [order.from, order]) ?? [],
+  );
+  const groups: SerieAPositionGroup[] = [];
+  for (const group of plan.preliminary.groups) {
+    const ids =
+      group.reason === 'drawing-of-lots-required'
+        ? orders.get(group.from)?.teamIds
+        : group.teamIds;
+    if (ids === undefined) return null;
+    const reason =
+      group.reason === 'drawing-of-lots-required' ? 'simulated-lots' : group.reason;
+    ids.forEach((teamId, index) => {
+      const position = group.from + index;
+      groups.push({ from: position, to: position, teamIds: [teamId], reason });
+    });
+  }
+  return groups;
+}
+
+/** Retain the two possible positions of each pair while UEFA finalists are unknown. */
+export function rankSerieAWithPendingFinalists(plan: SerieAPlayOffPlan) {
+  const positions = getSerieAPositionGroups(plan);
+  if (positions === null) return null;
+  const groups: (SerieAPositionGroup | SerieAPendingPositionGroup)[] = positions;
+  // Replace lower positions first so the indexes of earlier events stay valid.
+  for (const event of [...plan.events].reverse()) {
+    if (
+      event.decision !== 'uefa-finalists-required' ||
+      event.selection !== 'ordered-pair-known'
+    )
+      return null;
+    const { higherSlot, lowerSlot } = event;
+    groups.splice(higherSlot.position - 1, 2, {
+      from: higherSlot.position,
+      to: lowerSlot.position,
+      teamIds: [...higherSlot.candidateTeamIds, ...lowerSlot.candidateTeamIds],
+      reason: event.decision,
+    });
+  }
+  return { algorithm: SERIE_A_RANKING_ALGORITHM, groups };
+}
+
 /**
  * Compose a complete Serie A classification from the existing planner/resolver.
  * Reconcile the full round-robin season, apply the supplied simulated lot orders
@@ -101,27 +154,9 @@ export function rankSerieASeason(
     else playOffResults.push(result);
   }
 
-  const orders = new Map(
-    plan.lots?.orders.map((order) => [order.from, order]) ?? [],
-  );
-  const groups: SerieAPositionGroup[] = [];
-  for (const group of plan.preliminary.groups) {
-    const ids =
-      group.reason === 'drawing-of-lots-required'
-        ? orders.get(group.from)?.teamIds
-        : group.teamIds;
-    if (ids === undefined) {
-      unavailable = true;
-      continue;
-    }
-    const reason =
-      group.reason === 'drawing-of-lots-required' ? 'simulated-lots' : group.reason;
-    ids.forEach((teamId, index) => {
-      const position = group.from + index;
-      groups.push({ from: position, to: position, teamIds: [teamId], reason });
-    });
-  }
   if (unavailable) return null;
+  const groups = getSerieAPositionGroups(plan);
+  if (groups === null) return null;
 
   for (const result of playOffResults) {
     if (result.method === 'classifica-avulsa') continue;

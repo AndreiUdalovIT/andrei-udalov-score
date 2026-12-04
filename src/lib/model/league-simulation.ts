@@ -59,7 +59,11 @@ import {
   prepareSerieAPlayOffs,
   type SerieAPlayOffScenario,
 } from './serie-a-play-off-sampling';
-import { rankSerieASeason, SERIE_A_RANKING_ALGORITHM } from './serie-a-ranking';
+import {
+  rankSerieASeason,
+  rankSerieAWithPendingFinalists,
+  SERIE_A_RANKING_ALGORITHM,
+} from './serie-a-ranking';
 import {
   projectSeasonStats,
   type SeasonStatsBaseline,
@@ -68,7 +72,7 @@ import {
 
 export type { SerieAPlayOffScenario } from './serie-a-play-off-sampling';
 
-export const LEAGUE_SIMULATION_ALGORITHM = 'seeded-fixed-rate-league-simulation-v6';
+export const LEAGUE_SIMULATION_ALGORITHM = 'seeded-fixed-rate-league-simulation-v7';
 
 type FixedContext = {
   /** Applicable club coefficients and explicit final disciplinary totals for CL. */
@@ -138,6 +142,7 @@ export type LeagueSimulationResult = {
   algorithm:
     | 'seeded-fixed-rate-league-simulation-v4'
     | 'seeded-fixed-rate-league-simulation-v5'
+    | 'seeded-fixed-rate-league-simulation-v6'
     | typeof LEAGUE_SIMULATION_ALGORITHM;
   inputSnapshot: LeagueSimulationSnapshot;
   versions: {
@@ -285,9 +290,10 @@ function copyInput(input: LeagueSimulationInput): LeagueSimulationSnapshot {
  * These games resolve positions without adding to league stats. The truncation
  * bound includes at most one title game and one survival series per run, using
  * the largest sampler bound of each kind across supplied pairs.
- * Retain position ranges for Premier League ties and La Liga ties missing Fair
- * Play. A resolved Premier League shared position counts as a tied finish.
- * Other unresolved scenarios withhold the forecast. No runs are skipped or resampled.
+ * Retain position ranges for Premier League ties, La Liga ties missing Fair
+ * Play, and Serie A play-offs that depend on unknown UEFA finalists.
+ * A resolved Premier League shared position counts as a tied finish. Other
+ * unresolved scenarios withhold the forecast. No runs are skipped or resampled.
  * advance boundaries do not affect the RNG sequence. Cancellation is observed
  * between calls, allowing a server/Worker wrapper to schedule cooperative batches.
  * Invalid run control throws without changing the job. Unexpected run errors mark
@@ -470,6 +476,14 @@ export function createLeagueSimulation(
               lots,
             );
       if (selected === null) return pause('ranking-unavailable');
+      if (
+        selected.events.some(
+          ({ decision }) => decision === 'uefa-finalists-required',
+        )
+      )
+        return (
+          rankSerieAWithPendingFinalists(selected) ?? pause('ranking-unavailable')
+        );
 
       const playable: {
         kind: SerieAPlayOffEvent['kind'];

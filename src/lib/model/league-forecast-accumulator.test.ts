@@ -478,6 +478,9 @@ describe('complete league forecast accumulation', () => {
       ['PL', 8, 9, 'play-off-required'],
       ['PL', 1, 3, 'play-off-required'],
       ['PL', 1, 2, 'league-decision-required'],
+      ['SA', 8, 9, 'uefa-finalists-required'],
+      ['SA', 1, 3, 'uefa-finalists-required'],
+      ['PD', 1, 2, 'uefa-finalists-required'],
     ] as const) {
       const groups = rankingWithSharedRange(from, to).map((group) =>
         group.from === from ? { ...group, reason } : group,

@@ -129,8 +129,9 @@ function placementFrequency(
  * and disjoint ranges that cover the entire table. For equal-point Premier League
  * groups, accept shared finishes outside decisive boundaries and unresolved
  * play-off or league-decision ranges crossing a boundary. For La Liga, keep
- * ranges that lack Fair Play data. The caller reconciles season stats and
- * confirms the ranking reason with the competition ranker.
+ * ranges that lack Fair Play data. For Serie A 2026/27, keep the 1–2 and 17–18
+ * ranges while UEFA finalists are unknown. The caller reconciles season stats
+ * and confirms the ranking reason with the competition ranker.
  * Count a shared finish at the first position for every member. For an unresolved
  * range, count certain and possible membership in each event separately. Each run
  * contributes once per event, including zones that overlap multiple possible places.
@@ -255,7 +256,14 @@ export function createLeagueForecastAccumulator(
       const needsDecision = group.reason === 'league-decision-required';
       const needsFairPlay =
         competitionCode === 'PD' && group.reason === 'fair-play-data-required';
-      const unresolved = needsPlayOff || needsDecision || needsFairPlay;
+      const pendingSerieAPlayOff =
+        competitionCode === 'SA' &&
+        season === 2026 &&
+        group.reason === 'uefa-finalists-required' &&
+        (group.from === 1 || group.from === 17) &&
+        group.to === group.from + 1;
+      const unresolved =
+        needsPlayOff || needsDecision || needsFairPlay || pendingSerieAPlayOff;
       if (group.from < group.to || shared || unresolved) {
         const decisive =
           group.from === 1 ||
@@ -269,9 +277,13 @@ export function createLeagueForecastAccumulator(
             ? needsPlayOff
             : needsDecision
           : shared;
+        const validRange =
+          needsFairPlay ||
+          pendingSerieAPlayOff ||
+          (competitionCode === 'PL' && matchesReason);
         if (
           group.from === group.to ||
-          (!needsFairPlay && (competitionCode !== 'PL' || !matchesReason)) ||
+          !validRange ||
           group.teamIds.some(
             (id) => pointMap.get(id) !== pointMap.get(group.teamIds[0]!),
           )

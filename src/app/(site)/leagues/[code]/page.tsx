@@ -6,6 +6,10 @@ import { Suspense } from 'react';
 
 import { EmptyState } from '@/components/common/empty-state';
 import { SeasonForecastPanel } from '@/components/football/season-forecast-panel';
+import {
+  SeasonForecastUnavailable,
+  SeasonForecastUpdateNotice,
+} from '@/components/football/season-forecast-unavailable';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -50,16 +54,26 @@ async function PublishedSeasonForecast({ code }: { code: SiteCompetitionCode }) 
     return <EmptyState title="Не удалось загрузить прогноз сезона" />;
   }
 
-  if (published === null) {
-    return <EmptyState title="Опубликованного прогноза на этот сезон пока нет" />;
+  if (published.status === 'unpublished') {
+    return (
+      <SeasonForecastUnavailable
+        competitionCode={code}
+        failure={published.failure}
+      />
+    );
   }
 
   return (
-    <SeasonForecastPanel
-      key={published.id}
-      published={published.forecast}
-      teamNames={published.teamNames}
-    />
+    <div className="space-y-3">
+      {published.failure && (
+        <SeasonForecastUpdateNotice failure={published.failure} />
+      )}
+      <SeasonForecastPanel
+        key={published.id}
+        published={published.forecast}
+        teamNames={published.teamNames}
+      />
+    </div>
   );
 }
 

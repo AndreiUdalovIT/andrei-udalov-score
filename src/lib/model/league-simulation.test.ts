@@ -164,7 +164,7 @@ describe('cooperative seeded league simulation', () => {
     expect(job.completedRuns).toBe(4);
     const result = job.result()!;
     expect(LEAGUE_SIMULATION_ALGORITHM).toBe(
-      'seeded-fixed-rate-league-simulation-v5',
+      'seeded-fixed-rate-league-simulation-v7',
     );
     expect(result.algorithm).toBe(LEAGUE_SIMULATION_ALGORITHM);
     expect(result.versions.random).toBe(SEEDED_RANDOM_ALGORITHM);
@@ -310,15 +310,55 @@ describe('cooperative seeded league simulation', () => {
   });
 
   it.each([
-    { code: 'PD' as const, expected: 'fair-play-data-required' },
+    { from: 18, to: 19, lower: 1, upper: undefined },
+    { from: 17, to: 18, lower: 0, upper: 1 },
+  ])(
+    'keeps La Liga Fair Play ties at positions $from–$to',
+    ({ from, to, lower, upper }) => {
+      const source = withPoints(input('PD', 2, false), { [to]: -100 * from });
+      const job = createLeagueSimulation(source)!;
+      job.advance(2);
+
+      expect(job.status).toBe('complete');
+      expect(job.completedRuns).toBe(2);
+      const forecast = job.result()!.forecast;
+      expect(forecast.unresolvedRankingRuns).toBe(2);
+      for (const team of forecast.teams.slice(from - 1, to)) {
+        expect(team.positionDistribution.slice(from - 1, to)).toEqual(
+          [from, to].map((position) => ({
+            position,
+            count: 0,
+            probability: 0,
+            upperBound: { count: 2, probability: 1 },
+          })),
+        );
+        const relegation = team.zones.find(({ zone }) => zone === 'releg')!;
+        expect(relegation.probability).toBe(lower);
+        expect(relegation.upperBound?.probability).toBe(upper);
+      }
+    },
+  );
+
+  it.each([
+    {
+      code: 'PD' as const,
+      expected: 'play-off-required',
+      fixedContext: {
+        laLigaFairPlay: [
+          { teamId: 1, rank: 1 },
+          { teamId: 2, rank: 1 },
+        ],
+      },
+    },
     { code: 'FL1' as const, expected: 'disciplinary-data-required' },
     { code: 'BL1' as const, expected: 'play-off-required' },
   ])(
     'withholds a forecast for unresolved $code ranking criteria',
-    ({ code, expected }) => {
-      const job = createLeagueSimulation(
-        withPoints(input(code, 2, false), { 1: 0, 2: 0 }),
-      )!;
+    ({ code, expected, fixedContext }) => {
+      const job = createLeagueSimulation({
+        ...withPoints(input(code, 2, false), { 1: 0, 2: 0 }),
+        fixedContext,
+      })!;
       job.advance(2);
       expect(job.status).toBe('unavailable');
       expect(job.completedRuns).toBe(0);
@@ -404,27 +444,63 @@ describe('cooperative seeded league simulation', () => {
     expect(replay.result()).toEqual(job.result());
   });
 
-  it.each([
-    { finalists: null, decision: 'uefa-finalists-required' },
-    { finalists: [] as number[], decision: 'play-off-required' },
-  ])(
-    'reports the selected Serie A pair and required context: %j',
-    ({ finalists, decision }) => {
-      const base = withPoints(input('SA', 1, false), { 1: 0, 2: 0 });
-      const job = createLeagueSimulation({
-        ...base,
-        fixedContext: { serieAUefaFinalistTeamIds: finalists },
-      })!;
-      job.advance();
-      expect(job.status).toBe('unavailable');
-      expect(job.unavailability!.reason).toBe('serie-a-play-off-context-required');
-      const event = job.unavailability!.playOffEvents[0]!;
-      expect(event.higherSlot.candidateTeamIds).toEqual([2]);
-      expect(event.lowerSlot.candidateTeamIds).toEqual([1]);
-      expect(event.decision).toBe(decision);
-      expect(job.result()).toBeNull();
-    },
-  );
+  it('retains the Serie A title and survival ranges while UEFA finalists are unknown', () => {
+    const source = withPoints(input('SA', 2, false), {
+      1: 0,
+      2: 0,
+      17: -1700,
+      18: -1700,
+    });
+    const job = createLeagueSimulation(source)!;
+    job.advance(2);
+    expect(job.status).toBe('complete');
+    const result = job.result()!;
+    const { forecast } = result;
+    expect(forecast.unresolvedRankingRuns).toBe(2);
+    expect(forecast.teams[2]!.positionDistribution[2]!.probability).toBe(1);
+    for (const [from, to] of [
+      [1, 2],
+      [17, 18],
+    ] as const) {
+      for (const team of forecast.teams.slice(from - 1, to)) {
+        expect(team.positionDistribution.slice(from - 1, to)).toEqual(
+          [from, to].map((position) => ({
+            position,
+            count: 0,
+            probability: 0,
+            upperBound: { count: 2, probability: 1 },
+          })),
+        );
+      }
+    }
+    for (const team of forecast.teams.slice(16, 18)) {
+      expect(team.zones.find(({ zone }) => zone === 'releg')).toMatchObject({
+        probability: 0,
+        upperBound: { probability: 1 },
+      });
+    }
+
+    const replay = createLeagueSimulation(result.inputSnapshot)!;
+    replay.advance();
+    replay.advance();
+    expect(replay.result()).toEqual(result);
+  });
+
+  it('reports the selected Serie A pair when the required play-off has no rates', () => {
+    const base = withPoints(input('SA', 1, false), { 1: 0, 2: 0 });
+    const job = createLeagueSimulation({
+      ...base,
+      fixedContext: { serieAUefaFinalistTeamIds: [] },
+    })!;
+    job.advance();
+    expect(job.status).toBe('unavailable');
+    expect(job.unavailability!.reason).toBe('serie-a-play-off-context-required');
+    const event = job.unavailability!.playOffEvents[0]!;
+    expect(event.higherSlot.candidateTeamIds).toEqual([2]);
+    expect(event.lowerSlot.candidateTeamIds).toEqual([1]);
+    expect(event.decision).toBe('play-off-required');
+    expect(job.result()).toBeNull();
+  });
 
   it('applies Serie A model lots and a known fixed UEFA waiver through the final ranker', () => {
     const base = withPoints(input('SA', 1, false), { 1: 0, 2: 0 });
@@ -964,6 +1040,27 @@ describe('cooperative seeded league simulation', () => {
     expect(expected.inputSnapshot.seed).toEqual([1, 2, 3, 4]);
     expect(expected.inputSnapshot.baseline[0]!.points).toBe(-100);
     expect(expected.inputSnapshot.fixtures).toHaveLength(380);
+  });
+
+  it('preserves venue history flags in a snapshot with the same simulated results', () => {
+    const source = input();
+    const [first, ...otherFixtures] = source.fixtures;
+    if (first?.kind !== 'forecast') throw new Error('Missing forecast fixture');
+    const baseline = createLeagueSimulation(source)!;
+    const annotated = createLeagueSimulation({
+      ...source,
+      fixtures: [{ ...first, homeLowData: true }, ...otherFixtures],
+    })!;
+
+    baseline.advance(source.runs);
+    annotated.advance(source.runs);
+    expect(annotated.result()?.forecast).toEqual(baseline.result()?.forecast);
+    expect(annotated.result()?.inputSnapshot.fixtures[0]).toMatchObject({
+      homeLowData: true,
+    });
+    expect(baseline.result()?.inputSnapshot.fixtures[0]).not.toHaveProperty(
+      'homeLowData',
+    );
   });
 
   it('accepts frozen input snapshots and returns independent unavailability diagnostics', () => {

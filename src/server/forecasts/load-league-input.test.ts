@@ -1,5 +1,5 @@
 import { PGlite } from '@electric-sql/pglite';
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray, ne } from 'drizzle-orm';
 import { drizzle, type PgliteDatabase } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { fileURLToPath } from 'node:url';
@@ -79,24 +79,28 @@ const matches: MatchInsert[] = seasonFixtures.map((fixture) => {
   };
 });
 
-const standingsRows = projectSeasonStats(
-  withoutResults,
-  seasonFixtures
-    .filter(({ id }) => id !== upcomingId)
-    .map((fixture) => ({ ...fixture, source: 'simulated' })),
-)!.map((row, index) => ({
-  teamId: row.teamId,
-  playedGames: row.playedGames,
-  won: row.won,
-  draw: row.draw,
-  lost: row.lost,
-  points: row.teamId === 1 ? row.points - 4 : row.points,
-  goalsFor: row.goalsFor,
-  goalsAgainst: row.goalsAgainst,
-  stage,
-  group: null,
-  position: index + 1,
-}));
+function standingsForResults(fixtures: typeof seasonFixtures) {
+  return projectSeasonStats(
+    withoutResults,
+    fixtures.map((fixture) => ({ ...fixture, source: 'simulated' })),
+  )!.map((row, index) => ({
+    teamId: row.teamId,
+    playedGames: row.playedGames,
+    won: row.won,
+    draw: row.draw,
+    lost: row.lost,
+    points: row.teamId === 1 ? row.points - 4 : row.points,
+    goalsFor: row.goalsFor,
+    goalsAgainst: row.goalsAgainst,
+    stage,
+    group: null,
+    position: index + 1,
+  }));
+}
+
+const standingsRows = standingsForResults(
+  seasonFixtures.filter(({ id }) => id !== upcomingId),
+);
 
 const observations = matches.map(({ id, ...match }) => ({
   ...match,
@@ -222,6 +226,67 @@ describe('loadLeagueForecastInput', () => {
     });
   });
 
+  it('marks a forecast rate based on limited home history for an established club', async () => {
+    const previousMatchId = 3999;
+    const previousMatch: Omit<MatchInsert, 'id'> = {
+      competitionId,
+      season: season - 1,
+      stage,
+      status: 'FINISHED',
+      homeTeamId: 1,
+      awayTeamId: 2,
+      homeGoals90: 2,
+      awayGoals90: 1,
+      utcDate: new Date('2026-04-04T14:00:00Z'),
+      lastUpdated: new Date('2026-04-04T17:00:00Z'),
+      duration: 'REGULAR',
+    };
+    await database
+      .insert(schema.matches)
+      .values({ ...previousMatch, id: previousMatchId });
+    await database.insert(schema.matchObservations).values({
+      ...previousMatch,
+      matchId: previousMatchId,
+      observedAt: capturedAt,
+      source: 'change',
+    });
+
+    const completedHomeId = 4002;
+    await database
+      .update(schema.matchObservations)
+      .set({
+        status: 'TIMED',
+        utcDate: upcomingDate,
+        homeGoals90: null,
+        awayGoals90: null,
+      })
+      .where(
+        and(
+          eq(schema.matchObservations.season, season),
+          eq(schema.matchObservations.homeTeamId, 1),
+          ne(schema.matchObservations.matchId, completedHomeId),
+        ),
+      );
+    await saveTable({
+      rows: standingsForResults(
+        seasonFixtures.filter(
+          ({ id, homeTeamId }) => homeTeamId !== 1 || id === completedHomeId,
+        ),
+      ),
+    });
+
+    const result = await load();
+    if (result.status !== 'ready') throw new Error('snapshot unavailable');
+    const fixture = result.input.fixtures.find(({ id }) => id === upcomingId);
+    expect(fixture).toMatchObject({
+      kind: 'forecast',
+      homeTeamId: 1,
+      awayTeamId: 20,
+      homeLowData: true,
+    });
+    expect(fixture).not.toHaveProperty('awayLowData');
+  });
+
   it('requires an official table before the cutoff', async () => {
     await saveTable({ source: 'reconstructed' });
     expect(await load()).toEqual({
@@ -344,17 +409,20 @@ describe('loadChampionsLeaguePhaseInput', () => {
       awayGoals90: scheduled ? null : fixture.awayGoals90,
     };
   });
-  const phaseTable = projectSeasonStats(
-    clubs.map((teamId) => ({ ...withoutResults[0]!, teamId })),
-    phaseFixtures
-      .filter((fixture) => !future.has(fixture.id))
-      .map((fixture) => ({ ...fixture, source: 'simulated' })),
-  )!.map((row, index) => ({
-    ...row,
-    stage: phase,
-    group: null,
-    position: index + 1,
-  }));
+  function phaseTableFor(scheduled: ReadonlySet<number>) {
+    return projectSeasonStats(
+      clubs.map((teamId) => ({ ...withoutResults[0]!, teamId })),
+      phaseFixtures
+        .filter((fixture) => !scheduled.has(fixture.id))
+        .map((fixture) => ({ ...fixture, source: 'simulated' })),
+    )!.map((row, index) => ({
+      ...row,
+      stage: phase,
+      group: null,
+      position: index + 1,
+    }));
+  }
+  const phaseTable = phaseTableFor(future);
 
   beforeAll(async () => {
     await database.insert(schema.competitions).values({
@@ -449,6 +517,50 @@ describe('loadChampionsLeaguePhaseInput', () => {
     });
     expect(createLeagueSimulation({ ...result.input, runs: 1 })).not.toBeNull();
   });
+
+  it.each([
+    { homeMatches: 1, extraFuture: [5002, 5003] },
+    { homeMatches: 0, extraFuture: [5002, 5003, 5004] },
+  ])(
+    'handles a Champions League team with $homeMatches observed home result(s)',
+    async ({ homeMatches, extraFuture }) => {
+      await database
+        .update(schema.matchObservations)
+        .set({
+          status: 'TIMED',
+          utcDate: upcomingDate,
+          homeGoals90: null,
+          awayGoals90: null,
+        })
+        .where(inArray(schema.matchObservations.matchId, extraFuture));
+      await savePhaseTable(phaseTableFor(new Set([...future, ...extraFuture])));
+
+      const result = await loadPhase();
+      if (homeMatches === 0) {
+        expect(result).toEqual({
+          status: 'unavailable',
+          reason: 'fixture-rates',
+          matchId: 5001,
+        });
+        return;
+      }
+
+      expect(result.status).toBe('ready');
+      if (result.status !== 'ready') throw new Error('phase input unavailable');
+      expect(result.input.fixtures.find(({ id }) => id === 5001)).toMatchObject({
+        kind: 'forecast',
+        homeLowData: true,
+        homeRate90: expect.any(Number),
+        awayRate90: expect.any(Number),
+      });
+      expect(
+        result.knockoutStrengths.teams.find(({ teamId }) => teamId === 1)?.home,
+      ).toMatchObject({
+        matchCount: 1,
+        lowData: true,
+      });
+    },
+  );
 
   it('withholds a calendar with repeated opponents even with balanced venues', async () => {
     await savePhaseTable();

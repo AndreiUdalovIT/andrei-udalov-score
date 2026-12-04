@@ -301,6 +301,27 @@ export const seasonForecasts = pgTable(
   ],
 );
 
+/** Latest failed or unavailable automatic calculation in each competition season. */
+export const seasonForecastFailures = pgTable(
+  'season_forecast_failures',
+  {
+    competitionId: integer()
+      .notNull()
+      .references(() => competitions.id),
+    season: integer().notNull(),
+    dataCutoff: timestamp({ withTimezone: true }).notNull(),
+    reason: text().notNull(),
+    stage: text(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.competitionId, t.season] }),
+    check(
+      'season_forecast_failures_cutoff_check',
+      sql`${t.season} > 0 and isfinite(${t.dataCutoff})`,
+    ),
+  ],
+);
+
 /**
  * TOTAL standings retain the stage and group of each table.
  * Home and away stats are computed from matches.

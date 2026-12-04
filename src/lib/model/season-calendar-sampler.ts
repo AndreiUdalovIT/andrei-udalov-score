@@ -26,6 +26,9 @@ export type SeasonCalendarFixture = Readonly<
           kind: 'forecast';
           homeRate90: number;
           awayRate90: number;
+          /** Venue history was limited at the forecast cutoff, for display only. */
+          homeLowData?: boolean;
+          awayLowData?: boolean;
         }
     )
 >;

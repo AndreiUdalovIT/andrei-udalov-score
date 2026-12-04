@@ -11,6 +11,8 @@ import type { RandomSeed } from '@/lib/model/seeded-random';
 import { calculateAndStoreSeasonForecast } from './calculate-and-store';
 import { calculateChampionsLeagueForecast } from './calculate-champions-league-forecast';
 import { loadLeagueForecastInput } from './load-league-input';
+import { parseChampionsLeagueDraws } from './parse-champions-league-draws';
+import { saveSeasonForecastFailure } from './save-season-forecast-failure';
 
 function randomSeed(): RandomSeed {
   const bytes = randomBytes(16);
@@ -29,8 +31,14 @@ async function calculateForecast(
   before: Date,
 ) {
   const options = { before, seed: randomSeed() };
-  if (competitionCode === 'CL')
-    return calculateChampionsLeagueForecast(season, options);
+  if (competitionCode === 'CL') {
+    const parsed = parseChampionsLeagueDraws(process.env.CL_OFFICIAL_DRAWS, season);
+    if (parsed.status !== 'ready') return parsed;
+    return calculateChampionsLeagueForecast(season, {
+      ...options,
+      officialDraws: parsed.draws,
+    });
+  }
 
   const prepared = await loadLeagueForecastInput(competitionCode, season, options);
   if (prepared.status !== 'ready') return prepared;
@@ -52,19 +60,40 @@ export async function calculateSyncedSeasonForecasts(
     if (code === undefined) continue;
 
     const label = `${code} ${season}`;
+    let failure: Parameters<typeof saveSeasonForecastFailure>[3];
     try {
       const result = await calculateForecast(code, season, before);
       if (result.status === 'stored') {
         console.log(`Stored season forecast for ${label} (ID ${result.id}).`);
-      } else {
-        const diagnostic = 'detail' in result ? result.detail : result;
-        const reason = 'reason' in diagnostic ? diagnostic.reason : result.status;
-        const stage = 'stage' in diagnostic ? ` (${diagnostic.stage})` : '';
-        console.log(`Season forecast skipped for ${label}: ${reason}${stage}.`);
+        continue;
+      }
+
+      const diagnostic = 'detail' in result ? result.detail : result;
+      const reason = 'reason' in diagnostic ? diagnostic.reason : result.status;
+      const stage = 'stage' in diagnostic ? diagnostic.stage : undefined;
+      failure = { reason, stage };
+      const stageLabel = stage ? ` (${stage})` : '';
+      console.log(`Season forecast skipped for ${label}: ${reason}${stageLabel}.`);
+      if ('matchId' in diagnostic) {
+        console.log(
+          `Season forecast blocked by match ${diagnostic.matchId} for ${label}.`,
+        );
+      }
+      if ('groups' in diagnostic && diagnostic.groups.length > 0) {
+        console.log(
+          `Season forecast ranking details for ${label}: ${JSON.stringify(diagnostic.groups)}`,
+        );
       }
     } catch {
       // Driver errors can include connection details or query parameters.
+      failure = { reason: 'calculation-error' };
       console.warn(`Season forecast failed for ${label}.`);
+    }
+
+    try {
+      await saveSeasonForecastFailure(code, season, before, failure);
+    } catch {
+      console.warn(`Season forecast diagnostic could not be saved for ${label}.`);
     }
   }
 }

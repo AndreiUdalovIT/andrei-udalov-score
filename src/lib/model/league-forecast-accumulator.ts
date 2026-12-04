@@ -63,7 +63,7 @@ export type LeagueForecastSummary = {
   season: number;
   runs: number;
   qualificationNote: string | null;
-  /** Number of runs containing at least one unresolved Premier League tie. */
+  /** Number of runs containing at least one unresolved ranking range. */
   unresolvedRankingRuns?: number;
   teams: LeagueTeamForecast[];
 };
@@ -128,8 +128,10 @@ function placementFrequency(
  * Each run must contain every club once, safe integer points (including deductions),
  * and disjoint ranges that cover the entire table. For equal-point Premier League
  * groups, accept shared finishes outside decisive boundaries and unresolved
- * play-off or league-decision ranges crossing a boundary. The caller reconciles
- * season stats and confirms the ranking reason with the competition ranker.
+ * play-off or league-decision ranges crossing a boundary. For La Liga, keep
+ * ranges that lack Fair Play data. For Serie A 2026/27, keep the 1–2 and 17–18
+ * ranges while UEFA finalists are unknown. The caller reconciles season stats
+ * and confirms the ranking reason with the competition ranker.
  * Count a shared finish at the first position for every member. For an unresolved
  * range, count certain and possible membership in each event separately. Each run
  * contributes once per event, including zones that overlap multiple possible places.
@@ -252,7 +254,16 @@ export function createLeagueForecastAccumulator(
       const shared = group.reason === 'shared-position';
       const needsPlayOff = group.reason === 'play-off-required';
       const needsDecision = group.reason === 'league-decision-required';
-      const unresolved = needsPlayOff || needsDecision;
+      const needsFairPlay =
+        competitionCode === 'PD' && group.reason === 'fair-play-data-required';
+      const pendingSerieAPlayOff =
+        competitionCode === 'SA' &&
+        season === 2026 &&
+        group.reason === 'uefa-finalists-required' &&
+        (group.from === 1 || group.from === 17) &&
+        group.to === group.from + 1;
+      const unresolved =
+        needsPlayOff || needsDecision || needsFairPlay || pendingSerieAPlayOff;
       if (group.from < group.to || shared || unresolved) {
         const decisive =
           group.from === 1 ||
@@ -266,15 +277,18 @@ export function createLeagueForecastAccumulator(
             ? needsPlayOff
             : needsDecision
           : shared;
+        const validRange =
+          needsFairPlay ||
+          pendingSerieAPlayOff ||
+          (competitionCode === 'PL' && matchesReason);
         if (
           group.from === group.to ||
-          competitionCode !== 'PL' ||
-          !matchesReason ||
+          !validRange ||
           group.teamIds.some(
             (id) => pointMap.get(id) !== pointMap.get(group.teamIds[0]!),
           )
         )
-          throw new RangeError('invalid Premier League ranking range');
+          throw new RangeError('invalid league ranking range');
       }
       const placement = { from: group.from, to: group.to, unresolved };
       for (let slot = group.from; slot <= group.to; slot += 1) {

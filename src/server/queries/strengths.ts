@@ -271,10 +271,15 @@ function calculatePremierLeaguePromotionStrengths(
   };
 }
 
+type CompetitionStrengthOptions = PromotionAdjustmentOptions & {
+  /** Keep regularized rates for venues with limited observed results. */
+  allowLowData?: boolean;
+};
+
 function calculateCompetitionStrengths(
   data: CompetitionStrengthInputs,
   before: Date,
-  options: PromotionAdjustmentOptions,
+  options: CompetitionStrengthOptions,
 ) {
   const { competitionCode, season } = data;
   const currentMatches = selectTrainingMatches(data.currentMatches, before);
@@ -323,7 +328,8 @@ function calculateCompetitionStrengths(
       if (promoted) return promoted;
 
       const requiresHistory =
-        competitionCode === 'CL' || teamsRequiringHistory.has(team.teamId);
+        !options.allowLowData &&
+        (competitionCode === 'CL' || teamsRequiringHistory.has(team.teamId));
       return {
         ...team,
         home: requiresHistory && team.home?.lowData ? null : team.home,
@@ -425,7 +431,7 @@ export async function loadObservedCompetitionStrengthSnapshot(
   competitionCode: CompetitionCode,
   season: number,
   before: Date,
-  options: PromotionAdjustmentOptions = strengthModelOptions[competitionCode],
+  options: CompetitionStrengthOptions = strengthModelOptions[competitionCode],
 ) {
   const cutoff = new Date(before.getTime());
   if (!Number.isFinite(cutoff.getTime())) {

@@ -112,6 +112,7 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           FOOTBALL_DATA_TOKEN: ${{ secrets.FOOTBALL_DATA_TOKEN }}
+          CL_OFFICIAL_DRAWS: ${{ vars.CL_OFFICIAL_DRAWS }}
           SYNC_MODE: ${{ steps.configuration.outputs.mode }}
           SYNC_COMPETITIONS: ${{ steps.configuration.outputs.competitions }}
         run: |

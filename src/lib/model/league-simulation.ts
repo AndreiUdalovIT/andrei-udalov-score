@@ -59,7 +59,11 @@ import {
   prepareSerieAPlayOffs,
   type SerieAPlayOffScenario,
 } from './serie-a-play-off-sampling';
-import { rankSerieASeason, SERIE_A_RANKING_ALGORITHM } from './serie-a-ranking';
+import {
+  rankSerieASeason,
+  rankSerieAWithPendingFinalists,
+  SERIE_A_RANKING_ALGORITHM,
+} from './serie-a-ranking';
 import {
   projectSeasonStats,
   type SeasonStatsBaseline,
@@ -68,7 +72,7 @@ import {
 
 export type { SerieAPlayOffScenario } from './serie-a-play-off-sampling';
 
-export const LEAGUE_SIMULATION_ALGORITHM = 'seeded-fixed-rate-league-simulation-v5';
+export const LEAGUE_SIMULATION_ALGORITHM = 'seeded-fixed-rate-league-simulation-v7';
 
 type FixedContext = {
   /** Applicable club coefficients and explicit final disciplinary totals for CL. */
@@ -136,7 +140,10 @@ export type LeagueSimulationUnavailability = {
 
 export type LeagueSimulationResult = {
   algorithm:
-    'seeded-fixed-rate-league-simulation-v4' | typeof LEAGUE_SIMULATION_ALGORITHM;
+    | 'seeded-fixed-rate-league-simulation-v4'
+    | 'seeded-fixed-rate-league-simulation-v5'
+    | 'seeded-fixed-rate-league-simulation-v6'
+    | typeof LEAGUE_SIMULATION_ALGORITHM;
   inputSnapshot: LeagueSimulationSnapshot;
   versions: {
     random: typeof SEEDED_RANDOM_ALGORITHM;
@@ -219,6 +226,8 @@ function copyInput(input: LeagueSimulationInput): LeagueSimulationSnapshot {
           kind: 'forecast',
           homeRate90: fixture.homeRate90,
           awayRate90: fixture.awayRate90,
+          ...(fixture.homeLowData && { homeLowData: true }),
+          ...(fixture.awayLowData && { awayLowData: true }),
         };
       throw new RangeError('fixture kind must be known-result or forecast');
     }).sort((left, right) => left.id - right.id),
@@ -281,9 +290,10 @@ function copyInput(input: LeagueSimulationInput): LeagueSimulationSnapshot {
  * These games resolve positions without adding to league stats. The truncation
  * bound includes at most one title game and one survival series per run, using
  * the largest sampler bound of each kind across supplied pairs.
- * Withhold the entire forecast at the first unresolved scenario. No runs are
- * skipped or resampled. A resolved Premier League shared position is retained
- * as a tied finish. Missing context and unavailable samplers are reported.
+ * Retain position ranges for Premier League ties, La Liga ties missing Fair
+ * Play, and Serie A play-offs that depend on unknown UEFA finalists.
+ * A resolved Premier League shared position counts as a tied finish. Other
+ * unresolved scenarios withhold the forecast. No runs are skipped or resampled.
  * advance boundaries do not affect the RNG sequence. Cancellation is observed
  * between calls, allowing a server/Worker wrapper to schedule cooperative batches.
  * Invalid run control throws without changing the job. Unexpected run errors mark
@@ -466,6 +476,14 @@ export function createLeagueSimulation(
               lots,
             );
       if (selected === null) return pause('ranking-unavailable');
+      if (
+        selected.events.some(
+          ({ decision }) => decision === 'uefa-finalists-required',
+        )
+      )
+        return (
+          rankSerieAWithPendingFinalists(selected) ?? pause('ranking-unavailable')
+        );
 
       const playable: {
         kind: SerieAPlayOffEvent['kind'];
@@ -530,7 +548,14 @@ export function createLeagueSimulation(
         if (ranked === null) return pause('ranking-unavailable');
       }
     }
-    return ranked.groups.some(isUnresolvedGroup)
+    return ranked.groups.some(
+      (group) =>
+        isUnresolvedGroup(group) &&
+        !(
+          snapshot.competitionCode === 'PD' &&
+          group.reason === 'fair-play-data-required'
+        ),
+    )
       ? pause('ranking-unresolved', ranked.groups)
       : ranked;
   }

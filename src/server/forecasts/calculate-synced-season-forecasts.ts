@@ -11,6 +11,7 @@ import type { RandomSeed } from '@/lib/model/seeded-random';
 import { calculateAndStoreSeasonForecast } from './calculate-and-store';
 import { calculateChampionsLeagueForecast } from './calculate-champions-league-forecast';
 import { loadLeagueForecastInput } from './load-league-input';
+import { parseChampionsLeagueDraws } from './parse-champions-league-draws';
 import { saveSeasonForecastFailure } from './save-season-forecast-failure';
 
 function randomSeed(): RandomSeed {
@@ -30,8 +31,14 @@ async function calculateForecast(
   before: Date,
 ) {
   const options = { before, seed: randomSeed() };
-  if (competitionCode === 'CL')
-    return calculateChampionsLeagueForecast(season, options);
+  if (competitionCode === 'CL') {
+    const parsed = parseChampionsLeagueDraws(process.env.CL_OFFICIAL_DRAWS, season);
+    if (parsed.status !== 'ready') return parsed;
+    return calculateChampionsLeagueForecast(season, {
+      ...options,
+      officialDraws: parsed.draws,
+    });
+  }
 
   const prepared = await loadLeagueForecastInput(competitionCode, season, options);
   if (prepared.status !== 'ready') return prepared;

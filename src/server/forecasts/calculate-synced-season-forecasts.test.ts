@@ -24,6 +24,7 @@ const runChampionsLeague = vi.mocked(calculateChampionsLeagueForecast);
 const saveFailure = vi.mocked(saveSeasonForecastFailure);
 
 beforeEach(() => {
+  vi.stubEnv('CL_OFFICIAL_DRAWS', undefined);
   loadLeague.mockReset();
   storeLeague.mockReset();
   runChampionsLeague.mockReset();
@@ -33,6 +34,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
@@ -101,6 +103,95 @@ describe('calculateSyncedSeasonForecasts', () => {
     expect(console.warn).not.toHaveBeenCalled();
     expect(saveFailure).not.toHaveBeenCalled();
   });
+
+  it('passes the configured official draw and season-specific home orders to CL', async () => {
+    const season = 2026;
+    const sourceReference = 'UEFA test draw';
+    const sides = ['silver', 'blue'] as const;
+    const playOff = {
+      sourceReference,
+      ties: Array.from({ length: 8 }, (_, index) => ({
+        side: sides[index % 2]!,
+        seededTeamId: 9 + index,
+        unseededTeamId: 24 - index,
+        firstLegHomeTeamId: 24 - index,
+      })),
+    };
+    const roundOf16 = {
+      sourceReference,
+      ties: Array.from({ length: 8 }, (_, index) => ({
+        side: sides[index % 2]!,
+        seededTeamId: index + 1,
+        winnerTeamId: 15 - 2 * Math.floor(index / 2) + (index % 2),
+      })),
+    };
+    const quarterFinals = {
+      sourceReference,
+      ties: sides.flatMap((side) => [
+        { side, seededPairStart: 1, firstLegHomeFrom: 7 },
+        { side, seededPairStart: 3, firstLegHomeFrom: 5 },
+      ]),
+    };
+    const semiFinals = {
+      sourceReference,
+      ties: sides.map((side) => ({ side, firstLegHomeFrom: 3 })),
+    };
+    vi.stubEnv(
+      'CL_OFFICIAL_DRAWS',
+      JSON.stringify({ season, playOff, roundOf16, quarterFinals, semiFinals }),
+    );
+    runChampionsLeague.mockResolvedValueOnce({ status: 'stored', id: 21 });
+
+    await calculateSyncedSeasonForecasts([{ competitionCode: 'CL', season }]);
+
+    expect(runChampionsLeague).toHaveBeenCalledExactlyOnceWith(
+      season,
+      expect.objectContaining({
+        officialDraws: {
+          playOff,
+          roundOf16,
+          quarterFinals: { ...quarterFinals, season },
+          semiFinals: { ...semiFinals, season },
+        },
+      }),
+    );
+    expect(saveFailure).not.toHaveBeenCalled();
+  });
+
+  it('ignores a draw configured for another season', async () => {
+    vi.stubEnv('CL_OFFICIAL_DRAWS', JSON.stringify({ season: 2025 }));
+    runChampionsLeague.mockResolvedValueOnce({ status: 'stored', id: 21 });
+
+    await calculateSyncedSeasonForecasts([{ competitionCode: 'CL', season: 2026 }]);
+
+    expect(runChampionsLeague).toHaveBeenCalledExactlyOnceWith(
+      2026,
+      expect.objectContaining({ officialDraws: undefined }),
+    );
+    expect(saveFailure).not.toHaveBeenCalled();
+  });
+
+  it.each(['{', '{"season":2026,"playOff":{"sourceReference":"UEFA","ties":[]}}'])(
+    'records an invalid configured CL draw',
+    async (value) => {
+      vi.stubEnv('CL_OFFICIAL_DRAWS', value);
+
+      await calculateSyncedSeasonForecasts([
+        { competitionCode: 'CL', season: 2026 },
+      ]);
+
+      expect(runChampionsLeague).not.toHaveBeenCalled();
+      expect(saveFailure).toHaveBeenCalledExactlyOnceWith(
+        'CL',
+        2026,
+        expect.any(Date),
+        {
+          reason: 'official-draw-invalid',
+          stage: undefined,
+        },
+      );
+    },
+  );
 
   it('records the reason a forecast is unavailable without publishing a forecast', async () => {
     loadLeague.mockResolvedValueOnce({

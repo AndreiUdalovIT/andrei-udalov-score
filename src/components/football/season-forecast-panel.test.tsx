@@ -26,7 +26,10 @@ import type { SeasonForecastWorkerResult } from '@/lib/workers/season-forecast-a
 
 import { SeasonForecastDataNotes } from './season-forecast-data-notes';
 import { SeasonForecastPanel } from './season-forecast-panel';
-import { SeasonForecastUnavailable } from './season-forecast-unavailable';
+import {
+  SeasonForecastUnavailable,
+  SeasonForecastUpdateNotice,
+} from './season-forecast-unavailable';
 
 vi.mock('@/lib/workers/run-season-forecast', () => ({
   runSeasonForecastInWorker: vi.fn(),
@@ -496,6 +499,23 @@ it('explains why a Champions League forecast was withheld and shows its cutoff',
   );
   expect(
     screen.getByText('Нужны подтверждённые пары для стадии «Стыковые матчи».'),
+  ).toBeVisible();
+  expect(container.querySelector('time')).toHaveAttribute('datetime', cutoff);
+});
+
+it('shows why a saved forecast was not updated and the cutoff of the attempt', () => {
+  const { container } = render(
+    <SeasonForecastUpdateNotice
+      failure={{
+        reason: 'official-draw-required',
+        stage: 'LAST_16',
+        dataCutoff: new Date(cutoff),
+      }}
+    />,
+  );
+  expect(screen.getByText('Показан предыдущий прогноз')).toBeVisible();
+  expect(
+    screen.getByText('Нужны подтверждённые пары для стадии «1/8 финала».'),
   ).toBeVisible();
   expect(container.querySelector('time')).toHaveAttribute('datetime', cutoff);
 });

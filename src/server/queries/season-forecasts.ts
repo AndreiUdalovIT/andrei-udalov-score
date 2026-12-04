@@ -22,7 +22,11 @@ async function getLatestSeasonForecast(code: SiteCompetitionCode, season: number
 
   try {
     const [row] = await db
-      .select({ id: seasonForecasts.id, forecast: seasonForecasts.forecast })
+      .select({
+        id: seasonForecasts.id,
+        forecast: seasonForecasts.forecast,
+        dataCutoff: seasonForecasts.dataCutoff,
+      })
       .from(seasonForecasts)
       .innerJoin(competitions, eq(seasonForecasts.competitionId, competitions.id))
       .where(
@@ -73,7 +77,7 @@ async function getSeasonForecastFailure(code: SiteCompetitionCode, season: numbe
       );
     return failure ?? null;
   } catch {
-    // A diagnostic read should not prevent the normal unpublished state from rendering.
+    // A diagnostic read should not prevent the forecast page from rendering.
     return null;
   }
 }
@@ -82,18 +86,19 @@ export async function getCurrentSeasonForecast(code: SiteCompetitionCode) {
   const [season] = await getCompetitionSeasons(code);
   if (season === undefined) return { status: 'unpublished', failure: null } as const;
 
-  const archived = await getLatestSeasonForecast(code, season);
-  if (archived === null) {
-    return {
-      status: 'unpublished',
-      failure: await getSeasonForecastFailure(code, season),
-    } as const;
-  }
+  const [archived, failure] = await Promise.all([
+    getLatestSeasonForecast(code, season),
+    getSeasonForecastFailure(code, season),
+  ]);
+  if (archived === null) return { status: 'unpublished', failure } as const;
 
   const teams = await getCompetitionTeams(code, season);
+  const { id, forecast, dataCutoff } = archived;
   return {
     status: 'published' as const,
-    ...archived,
+    id,
+    forecast,
+    failure: failure !== null && failure.dataCutoff > dataCutoff ? failure : null,
     teamNames: Object.fromEntries(teams.map(({ id, shortName }) => [id, shortName])),
   };
 }

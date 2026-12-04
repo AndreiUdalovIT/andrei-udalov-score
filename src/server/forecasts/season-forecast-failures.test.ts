@@ -2,7 +2,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { drizzle, type PgliteDatabase } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
 import * as schema from '../db/schema';
 import { getCurrentSeasonForecast } from '../queries/season-forecasts';
@@ -44,6 +44,12 @@ afterAll(async () => {
   await client?.close();
 });
 
+beforeEach(async () => {
+  await client.exec(
+    'TRUNCATE season_forecast_failures, season_forecasts RESTART IDENTITY',
+  );
+});
+
 it('shows only the latest diagnostic for the current competition season', async () => {
   const cutoff = new Date('2026-12-01T04:37:00Z');
   const earlier = new Date(cutoff.getTime() - 10_000);
@@ -70,6 +76,50 @@ it('shows only the latest diagnostic for the current competition season', async 
   });
   expect(await getCurrentSeasonForecast('PL')).toEqual({
     status: 'unpublished',
+    failure: null,
+  });
+});
+
+it('shows a newer failure with the saved forecast and hides it after a successful retry', async () => {
+  const cutoff = new Date('2026-12-01T04:37:00Z');
+  const nextCutoff = new Date('2026-12-02T04:37:00Z');
+
+  async function saveForecast(dataCutoff: Date) {
+    const { rows } = await client.query<{ id: number }>(
+      `INSERT INTO season_forecasts
+        (competition_id, season, kind, model_version, data_cutoff, calculated_at, seed, runs, forecast)
+        VALUES (2014, 2026, 'league-table', 'model-test', $1, $1, '{1,2,3,4}', 10000, '{}')
+        RETURNING id`,
+      [dataCutoff.toISOString()],
+    );
+    return rows[0]!.id;
+  }
+
+  const previousId = await saveForecast(cutoff);
+  await saveSeasonForecastFailure('PD', 2026, cutoff, { reason: 'fixture-rates' });
+  expect(await getCurrentSeasonForecast('PD')).toMatchObject({
+    status: 'published',
+    id: previousId,
+    failure: null,
+  });
+
+  await saveSeasonForecastFailure('PD', 2026, nextCutoff, {
+    reason: 'table-result-mismatch',
+  });
+  expect(await getCurrentSeasonForecast('PD')).toMatchObject({
+    status: 'published',
+    id: previousId,
+    failure: {
+      reason: 'table-result-mismatch',
+      stage: null,
+      dataCutoff: nextCutoff,
+    },
+  });
+
+  const latestId = await saveForecast(nextCutoff);
+  expect(await getCurrentSeasonForecast('PD')).toMatchObject({
+    status: 'published',
+    id: latestId,
     failure: null,
   });
 });

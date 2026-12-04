@@ -82,6 +82,39 @@ function failureMessage({ reason, stage }: ForecastFailure) {
   );
 }
 
+function ForecastFailureDetails({ failure }: { failure: ForecastFailure }) {
+  return (
+    <>
+      {failureMessage(failure)}
+      <span className="mt-1 block text-caption">
+        Срез последней попытки{' '}
+        <LocalTime
+          value={failure.dataCutoff.toISOString()}
+          options={{ dateStyle: 'medium', timeStyle: 'short' }}
+        />
+      </span>
+    </>
+  );
+}
+
+export function SeasonForecastUpdateNotice({
+  failure,
+}: {
+  failure: ForecastFailure;
+}) {
+  return (
+    <div
+      className="space-y-1 rounded-lg border border-border bg-muted px-4 py-3
+        text-body-sm"
+    >
+      <p className="font-medium">Показан предыдущий прогноз</p>
+      <p className="text-muted-foreground">
+        <ForecastFailureDetails failure={failure} />
+      </p>
+    </div>
+  );
+}
+
 export function SeasonForecastUnavailable({
   competitionCode,
   failure,
@@ -93,20 +126,7 @@ export function SeasonForecastUnavailable({
     <div className="space-y-3">
       <EmptyState
         title="Опубликованного прогноза на этот сезон пока нет"
-        text={
-          failure && (
-            <>
-              {failureMessage(failure)}
-              <span className="mt-1 block text-caption">
-                Данные на{' '}
-                <LocalTime
-                  value={failure.dataCutoff.toISOString()}
-                  options={{ dateStyle: 'medium', timeStyle: 'short' }}
-                />
-              </span>
-            </>
-          )
-        }
+        text={failure && <ForecastFailureDetails failure={failure} />}
       />
       <SeasonForecastDataNotes competitionCode={competitionCode} />
     </div>

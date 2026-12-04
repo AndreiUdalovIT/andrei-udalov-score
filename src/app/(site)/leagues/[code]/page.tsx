@@ -6,7 +6,10 @@ import { Suspense } from 'react';
 
 import { EmptyState } from '@/components/common/empty-state';
 import { SeasonForecastPanel } from '@/components/football/season-forecast-panel';
-import { SeasonForecastUnavailable } from '@/components/football/season-forecast-unavailable';
+import {
+  SeasonForecastUnavailable,
+  SeasonForecastUpdateNotice,
+} from '@/components/football/season-forecast-unavailable';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -61,11 +64,16 @@ async function PublishedSeasonForecast({ code }: { code: SiteCompetitionCode }) 
   }
 
   return (
-    <SeasonForecastPanel
-      key={published.id}
-      published={published.forecast}
-      teamNames={published.teamNames}
-    />
+    <div className="space-y-3">
+      {published.failure && (
+        <SeasonForecastUpdateNotice failure={published.failure} />
+      )}
+      <SeasonForecastPanel
+        key={published.id}
+        published={published.forecast}
+        teamNames={published.teamNames}
+      />
+    </div>
   );
 }
 

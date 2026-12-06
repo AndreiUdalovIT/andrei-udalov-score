@@ -1,21 +1,26 @@
 import 'server-only';
 
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { cacheLife, cacheTag } from 'next/cache';
 
 import type { SiteCompetitionCode } from '@/lib/config/competitions';
 
 import { footballCacheTags } from '../cache-tags';
 import { db } from '../db/client';
-import { competitions, seasonForecastFailures, seasonForecasts } from '../db/schema';
+import {
+  competitions,
+  seasonForecastFailures,
+  seasonForecasts,
+  teams,
+} from '../db/schema';
 import { getCompetitionSeasons } from './competitions';
-import { getCompetitionTeams } from './teams';
 
 async function getLatestSeasonForecast(code: SiteCompetitionCode, season: number) {
   'use cache';
 
   cacheLife('minutes');
   cacheTag(
+    footballCacheTags.teams,
     footballCacheTags.competition(code),
     footballCacheTags.season(code, season),
   );
@@ -46,7 +51,25 @@ async function getLatestSeasonForecast(code: SiteCompetitionCode, season: number
       )
       .limit(1);
 
-    return row ?? null;
+    if (!row) return null;
+
+    const forecastTeams =
+      'forecast' in row.forecast ? row.forecast.forecast.teams : row.forecast.teams;
+    const teamIds = forecastTeams.map(({ teamId }) => teamId);
+    const clubRows =
+      teamIds.length === 0
+        ? []
+        : await db
+            .select({ id: teams.id, shortName: teams.shortName, crest: teams.crest })
+            .from(teams)
+            .where(inArray(teams.id, teamIds));
+
+    return {
+      ...row,
+      teamsById: Object.fromEntries(
+        clubRows.map(({ id, shortName, crest }) => [id, { shortName, crest }]),
+      ),
+    };
   } catch {
     throw new Error('season forecast could not be loaded');
   }
@@ -92,13 +115,12 @@ export async function getCurrentSeasonForecast(code: SiteCompetitionCode) {
   ]);
   if (archived === null) return { status: 'unpublished', failure } as const;
 
-  const teams = await getCompetitionTeams(code, season);
-  const { id, forecast, dataCutoff } = archived;
+  const { id, forecast, dataCutoff, teamsById } = archived;
   return {
     status: 'published' as const,
     id,
     forecast,
     failure: failure !== null && failure.dataCutoff > dataCutoff ? failure : null,
-    teamNames: Object.fromEntries(teams.map(({ id, shortName }) => [id, shortName])),
+    teamsById,
   };
 }

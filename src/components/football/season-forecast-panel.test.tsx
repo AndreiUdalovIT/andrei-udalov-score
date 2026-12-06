@@ -37,6 +37,10 @@ vi.mock('@/lib/workers/run-season-forecast', () => ({
 
 const run = vi.mocked(runSeasonForecastInWorker);
 const cutoff = '2026-11-24T12:00:00.000Z';
+const arsenalClub = {
+  shortName: 'Арсенал',
+  crest: 'https://crests.football-data.org/57.png',
+};
 const input = {
   season: 2026,
   dataCutoffMs: Date.parse(cutoff),
@@ -123,12 +127,17 @@ it('compares the local simulation with the unchanged published forecast', async 
   run.mockReturnValueOnce(pending.promise);
   const user = userEvent.setup();
   const { container } = render(
-    <SeasonForecastPanel published={league} teamNames={{ 1: 'Арсенал' }} />,
+    <SeasonForecastPanel published={league} teamsById={{ 1: arsenalClub }} />,
   );
 
   const table = screen.getByRole('table', { name: 'Ожидаемые очки' });
   expect(table).toHaveAccessibleDescription(/центральным 80% результатов симуляции/);
   const team = within(table).getByRole('row', { name: /Арсенал/ });
+  const crest = team.querySelector('img');
+  expect(crest).toHaveAttribute('alt', '');
+  expect(decodeURIComponent(crest?.getAttribute('src') ?? '')).toContain(
+    arsenalClub.crest,
+  );
   expect(
     within(team).getByRole('cell', { name: /71,8.*Диапазон очков от 67 до 76/ }),
   ).toBeVisible();
@@ -183,7 +192,7 @@ it('cancels the worker and ignores a late result', async () => {
   const pending = Promise.withResolvers<SeasonForecastWorkerResult>();
   run.mockReturnValueOnce(pending.promise);
   const user = userEvent.setup();
-  render(<SeasonForecastPanel published={league} teamNames={{}} />);
+  render(<SeasonForecastPanel published={league} teamsById={{}} />);
 
   await user.click(screen.getByRole('button', { name: 'Пересчитать' }));
   await user.click(screen.getByRole('button', { name: 'Отменить' }));
@@ -197,7 +206,7 @@ it('cancels the worker and ignores a late result', async () => {
 
 it('shows a worker failure and allows another attempt', async () => {
   run.mockRejectedValueOnce(new Error('worker failed'));
-  render(<SeasonForecastPanel published={league} teamNames={{}} />);
+  render(<SeasonForecastPanel published={league} teamsById={{}} />);
 
   const button = screen.getByRole('button', { name: 'Пересчитать' });
   await userEvent.setup().click(button);
@@ -210,9 +219,15 @@ it('shows a worker failure and allows another attempt', async () => {
 
 it('displays old Champions League forecasts without offering replay', () => {
   render(
-    <SeasonForecastPanel published={championsLeague} teamNames={{ 1: 'Арсенал' }} />,
+    <SeasonForecastPanel
+      published={championsLeague}
+      teamsById={{ 1: arsenalClub }}
+    />,
   );
   const table = screen.getByRole('table', { name: 'Шанс на титул' });
+  expect(
+    within(table).getByRole('rowheader', { name: 'Арсенал' }).querySelector('img'),
+  ).toHaveAttribute('alt', '');
   expect(within(table).getByRole('cell', { name: /25\s*%/ })).toBeVisible();
   expect(screen.queryByRole('combobox', { name: 'Показатель прогноза' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Пересчитать' })).toBeNull();
@@ -237,7 +252,7 @@ it('sends the published knockout snapshot to the Champions League worker', async
     knockoutSnapshot,
   };
   run.mockResolvedValueOnce({ status: 'unsupported' });
-  render(<SeasonForecastPanel published={published} teamNames={{}} />);
+  render(<SeasonForecastPanel published={published} teamsById={{}} />);
 
   await userEvent.setup().click(screen.getByRole('button', { name: 'Пересчитать' }));
   const [request] = run.mock.calls[0]!;
@@ -315,10 +330,14 @@ it('shows bounds only for affected events and keeps published and worker ranges 
     },
   });
   const user = userEvent.setup();
-  render(<SeasonForecastPanel published={published} teamNames={{ 1: 'Арсенал' }} />);
+  render(
+    <SeasonForecastPanel published={published} teamsById={{ 1: arsenalClub }} />,
+  );
 
   await user.click(screen.getByText('Диапазоны вероятностей · опубликовано'));
-  expect(screen.getByText('Арсенал · 4-е место')).toBeVisible();
+  const clubLabel = screen.getByText('Арсенал · 4-е место');
+  expect(clubLabel).toBeVisible();
+  expect(clubLabel.parentElement?.querySelector('img')).toHaveAttribute('alt', '');
   expect(screen.getByText(/20\s*%–20,1\s*%/)).toBeVisible();
   expect(screen.getByText(/50\s*%–50,1\s*%/)).toBeVisible();
   expect(screen.queryByText(/Вылет в Чемпионшип/)).toBeNull();
@@ -384,7 +403,12 @@ it('sorts by the selected published zone and compares its probabilities with the
   render(
     <SeasonForecastPanel
       published={published}
-      teamNames={{ 1: 'Арсенал', 2: 'Челси', 3: 'Эвертон', 4: 'Фулхэм' }}
+      teamsById={{
+        1: arsenalClub,
+        2: { shortName: 'Челси', crest: null },
+        3: { shortName: 'Эвертон', crest: null },
+        4: { shortName: 'Фулхэм', crest: null },
+      }}
     />,
   );
 
@@ -415,6 +439,10 @@ it('sorts by the selected published zone and compares its probabilities with the
 
   await user.click(screen.getByRole('button', { name: 'Пересчитать' }));
   const row = table.getByRole('row', { name: /Челси/ });
+  expect(row.querySelector('[data-slot="team-logo-fallback"]')).toHaveAttribute(
+    'title',
+    'Челси',
+  );
   expect(within(row).getByRole('cell', { name: /40\s*%/ })).toBeVisible();
   expect(within(row).getByRole('cell', { name: /35\s*%/ })).toBeVisible();
 });
@@ -455,7 +483,7 @@ it('explains which results and simulations are in the published snapshot', async
           ],
         },
       }}
-      teamNames={{ 1: 'Арсенал' }}
+      teamsById={{ 1: arsenalClub }}
     />,
   );
   const arsenal = screen.getByRole('rowheader', { name: /Арсенал/ });

@@ -71,7 +71,7 @@ async function PublishedSeasonForecast({ code }: { code: SiteCompetitionCode }) 
       <SeasonForecastPanel
         key={published.id}
         published={published.forecast}
-        teamNames={published.teamNames}
+        teamsById={published.teamsById}
       />
     </div>
   );

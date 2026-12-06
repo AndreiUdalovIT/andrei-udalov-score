@@ -24,10 +24,13 @@ import {
 import type { SeasonForecastWorkerRequest } from '@/lib/workers/season-forecast-api';
 
 import { SeasonForecastDataNotes } from './season-forecast-data-notes';
+import { TeamLogo } from './team-logo';
 
 type Forecast = LeagueSimulationResult | ChampionsLeagueForecastResult;
 type PublishedForecast = LeagueSimulationResult | StoredChampionsLeagueForecast;
-type TeamNames = Readonly<Partial<Record<number, string>>>;
+type ForecastTeams = Readonly<
+  Partial<Record<number, { shortName: string; crest: string | null }>>
+>;
 type Calculation =
   | { status: 'idle' }
   | { status: 'running'; progress: SeasonForecastProgress }
@@ -56,14 +59,36 @@ function zoneLabel({ label, from, to }: ForecastZone) {
   return `${label} · ${positions}`;
 }
 
+function ForecastClub({
+  teamId,
+  teamsById,
+  label,
+}: {
+  teamId: number;
+  teamsById: ForecastTeams;
+  label?: string;
+}) {
+  const team = teamsById[teamId];
+  const name = team?.shortName ?? `Клуб ${teamId}`;
+
+  return (
+    <span className="inline-flex max-w-full items-baseline gap-2">
+      <TeamLogo src={team?.crest} name={name} size={20} className="self-center" />
+      <span className="min-w-0 wrap-anywhere">
+        {label ? `${name} · ${label}` : name}
+      </span>
+    </span>
+  );
+}
+
 function ForecastProbabilityRanges({
   forecast,
   source,
-  teamNames,
+  teamsById,
 }: {
   forecast: Forecast;
   source: 'опубликовано' | 'пересчитано';
-  teamNames: TeamNames;
+  teamsById: ForecastTeams;
 }) {
   if (!('forecast' in forecast) || !forecast.forecast.unresolvedRankingRuns)
     return null;
@@ -100,9 +125,11 @@ function ForecastProbabilityRanges({
                     key={teamId + ':' + key}
                     className="flex flex-wrap justify-between gap-x-3 py-1.5"
                   >
-                    <span>
-                      {teamNames[teamId] ?? `Клуб ${teamId}`} · {label}
-                    </span>
+                    <ForecastClub
+                      teamId={teamId}
+                      teamsById={teamsById}
+                      label={label}
+                    />
                     <span className="whitespace-nowrap tabular-nums">
                       {rangeFormat.format(probability)}–
                       {rangeFormat.format(upperBound.probability)}
@@ -202,10 +229,10 @@ function VenueHistoryNote({ home, away }: { home: boolean; away: boolean }) {
 
 export function SeasonForecastPanel({
   published,
-  teamNames,
+  teamsById,
 }: {
   published: PublishedForecast;
-  teamNames: TeamNames;
+  teamsById: ForecastTeams;
 }) {
   const { dataCutoffMs, runs, fixtures } = published.inputSnapshot;
   const limitedHistory = limitedVenueHistory(fixtures);
@@ -399,13 +426,13 @@ export function SeasonForecastPanel({
       <ForecastProbabilityRanges
         forecast={published}
         source="опубликовано"
-        teamNames={teamNames}
+        teamsById={teamsById}
       />
       {calculation.status === 'complete' && (
         <ForecastProbabilityRanges
           forecast={calculation.forecast}
           source="пересчитано"
-          teamNames={teamNames}
+          teamsById={teamsById}
         />
       )}
       {zones.size > 0 && (
@@ -480,7 +507,7 @@ export function SeasonForecastPanel({
                   scope="row"
                   className="py-2 pr-4 text-left align-baseline font-medium"
                 >
-                  {teamNames[row.teamId] ?? `Клуб ${row.teamId}`}
+                  <ForecastClub teamId={row.teamId} teamsById={teamsById} />
                   <VenueHistoryNote
                     home={limitedHistory.home.has(row.teamId)}
                     away={limitedHistory.away.has(row.teamId)}

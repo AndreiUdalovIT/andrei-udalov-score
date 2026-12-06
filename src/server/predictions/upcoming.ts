@@ -6,13 +6,20 @@ import {
   siteCompetitionCodes,
   type CompetitionCode,
 } from '@/lib/config/competitions';
-import { predictionModelConfig } from '@/lib/config/model-predictions';
+import {
+  championsLeagueDomesticModelVersion,
+  predictionModelConfig,
+} from '@/lib/config/model-predictions';
 import { strengthModelOptions } from '@/lib/config/model-strengths';
 import { calculateExpectedGoals } from '@/lib/model/expected-goals';
 
 import { db } from '../db/client';
 import { competitions, matches } from '../db/schema';
 import { loadCompetitionStrengths } from '../queries/strengths';
+import {
+  calculateChampionsLeagueGoals,
+  loadChampionsLeagueDomesticStrengths,
+} from './cl-domestic';
 import { publishPrediction } from './publish';
 
 type UpcomingPredictionWindow = {
@@ -31,6 +38,7 @@ async function loadUpcomingFixtures(
     return await db
       .select({
         id: matches.id,
+        stage: matches.stage,
         status: matches.status,
         utcDate: matches.utcDate,
         homeTeamId: matches.homeTeamId,
@@ -78,7 +86,6 @@ export async function publishUpcomingPredictions(
   }
   signal?.throwIfAborted();
 
-  const modelVersion = predictionModelConfig.version;
   const modelOptions = {
     strengths: { ...strengthModelOptions[competitionCode] },
     distribution: { ...predictionModelConfig.distribution },
@@ -95,18 +102,32 @@ export async function publishUpcomingPredictions(
   }
 
   const championsLeague = competitionCode === 'CL';
-  const strengths = await loadCompetitionStrengths(
-    competitionCode,
-    season,
-    dataCutoff,
-    championsLeague
-      ? { ...modelOptions.strengths, allowLowData: true }
-      : modelOptions.strengths,
-  );
+  const domesticTeamIds =
+    championsLeague && season >= 2026
+      ? [
+          ...new Set(
+            fixtures
+              .filter((fixture) => fixture.stage === 'LEAGUE_STAGE')
+              .flatMap((fixture) => [fixture.homeTeamId, fixture.awayTeamId])
+              .filter((id) => id !== null),
+          ),
+        ]
+      : [];
+  const [strengths, national] = await Promise.all([
+    loadCompetitionStrengths(
+      competitionCode,
+      season,
+      dataCutoff,
+      championsLeague
+        ? { ...modelOptions.strengths, allowLowData: true }
+        : modelOptions.strengths,
+    ),
+    loadChampionsLeagueDomesticStrengths(season, domesticTeamIds, dataCutoff),
+  ]);
   signal?.throwIfAborted();
 
   let publishedCount = 0;
-  for (const fixture of fixtures) {
+  for (const { stage, ...fixture } of fixtures) {
     signal?.throwIfAborted();
     const home = strengths?.teams.find(
       (team) => team.teamId === fixture.homeTeamId,
@@ -115,25 +136,37 @@ export async function publishUpcomingPredictions(
       (team) => team.teamId === fixture.awayTeamId,
     )?.away;
 
-    // Two played matches qualify for CL publication even if decay makes
-    // their effective sample smaller than two.
-    if (
-      championsLeague &&
-      ((home?.matchCount ?? 0) < 2 || (away?.matchCount ?? 0) < 2)
-    ) {
-      continue;
-    }
-
-    const expectedGoals = calculateExpectedGoals(
-      strengths?.league ?? null,
-      home ?? null,
-      away ?? null,
-    );
+    const useDomestic =
+      championsLeague && season >= 2026 && stage === 'LEAGUE_STAGE';
+    const cl = championsLeague
+      ? calculateChampionsLeagueGoals({
+          league: strengths?.league ?? null,
+          home: home ?? null,
+          away: away ?? null,
+          nationalHome:
+            useDomestic && fixture.homeTeamId !== null
+              ? national.get(fixture.homeTeamId)
+              : undefined,
+          nationalAway:
+            useDomestic && fixture.awayTeamId !== null
+              ? national.get(fixture.awayTeamId)
+              : undefined,
+        })
+      : null;
+    const expectedGoals = cl
+      ? (cl.adjusted ?? cl.baseline)
+      : calculateExpectedGoals(
+          strengths?.league ?? null,
+          home ?? null,
+          away ?? null,
+        );
     if (expectedGoals === null) continue;
 
     const id = await publishPrediction({
       fixture,
-      modelVersion,
+      modelVersion: cl?.adjusted
+        ? championsLeagueDomesticModelVersion
+        : predictionModelConfig.version,
       dataCutoff,
       expectedGoals,
       modelOptions,

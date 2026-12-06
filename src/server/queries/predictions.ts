@@ -1,14 +1,18 @@
 import 'server-only';
 
-import { and, desc, eq, getTableColumns, inArray, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, inArray, lte, or, sql } from 'drizzle-orm';
 import { cacheLife, cacheTag } from 'next/cache';
 import { z } from 'zod';
 
+import {
+  championsLeagueDomesticModelVersion,
+  predictionModelConfig,
+} from '@/lib/config/model-predictions';
 import { assessPredictionResult } from '@/lib/model/prediction-result';
 
 import { footballCacheTags } from '../cache-tags';
 import { db } from '../db/client';
-import { matches, predictions } from '../db/schema';
+import { competitions, matches, predictions } from '../db/schema';
 
 const predictionLookupSchema = z.object({
   matchId: z.int32(),
@@ -21,12 +25,24 @@ export const publishedPredictionOrder = [
   desc(predictions.id),
 ] as const;
 
-/** Eligibility for a publication joined to the current fixture. */
-export function publishedPredictionForFixture(modelVersion: string) {
+export function publicPredictionVersions() {
+  return or(
+    eq(predictions.modelVersion, predictionModelConfig.version),
+    and(
+      eq(competitions.code, 'CL'),
+      eq(predictions.modelVersion, championsLeagueDomesticModelVersion),
+    ),
+  );
+}
+
+/** With no explicit version, use the public versions for the joined competition. */
+export function publishedPredictionForFixture(modelVersion?: string) {
   return and(
     eq(predictions.matchId, matches.id),
     eq(predictions.source, 'published'),
-    eq(predictions.modelVersion, modelVersion),
+    modelVersion === undefined
+      ? publicPredictionVersions()
+      : eq(predictions.modelVersion, modelVersion),
     eq(predictions.homeTeamId, matches.homeTeamId),
     eq(predictions.awayTeamId, matches.awayTeamId),
     eq(predictions.kickoffAt, matches.utcDate),

@@ -8,3 +8,5 @@ export const predictionModelConfig = {
   version: string;
   distribution: PoissonDistributionOptions;
 };
+
+export const championsLeagueDomesticModelVersion = 'poisson-cl-domestic-v1';

@@ -101,6 +101,7 @@ it('shows a newer failure with the saved forecast and hides it after a successfu
     status: 'published',
     id: previousId,
     failure: null,
+    teamsById: {},
   });
 
   await saveSeasonForecastFailure('PD', 2026, nextCutoff, {

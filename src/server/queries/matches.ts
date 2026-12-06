@@ -1,6 +1,16 @@
 import 'server-only';
 
-import { and, asc, eq, getTableColumns, gte, inArray, lt, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  getTableColumns,
+  gte,
+  inArray,
+  lt,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { cacheLife, cacheTag } from 'next/cache';
 
@@ -85,6 +95,43 @@ export async function getCompetitionMatches(
   }
 }
 
+async function loadMatchFeed(filter: SQL | undefined) {
+  const latest = db
+    .select({
+      outcomeProbabilities: sql<Pick<
+        MatchProbabilities,
+        'outcomes' | 'favorite'
+      > | null>`jsonb_build_object(
+          'outcomes', ${predictions.probabilities}->'outcomes',
+          'favorite', ${predictions.probabilities}->'favorite'
+        )`.as('outcome_probabilities'),
+    })
+    .from(predictions)
+    .where(publishedPredictionForFixture(predictionModelConfig.version))
+    .orderBy(...publishedPredictionOrder)
+    .limit(1)
+    .as('latest_prediction');
+
+  const rows = await db
+    .select({ ...matchFields, outcomeProbabilities: latest.outcomeProbabilities })
+    .from(matches)
+    .innerJoin(competitions, eq(matches.competitionId, competitions.id))
+    .leftJoin(homeTeam, eq(matches.homeTeamId, homeTeam.id))
+    .leftJoin(awayTeam, eq(matches.awayTeamId, awayTeam.id))
+    .leftJoinLateral(latest, sql`true`)
+    .where(filter)
+    .orderBy(asc(matches.utcDate), asc(matches.id));
+
+  return rows.map(({ outcomeProbabilities, ...match }) => {
+    const prediction = outcomeProbabilities && {
+      percentages: roundOutcomePercentages(outcomeProbabilities.outcomes),
+      favorite: outcomeProbabilities.favorite,
+      outcome: assessPredictionResult(match, outcomeProbabilities.favorite)?.outcome,
+    };
+    return { ...match, prediction };
+  });
+}
+
 /** Match feed for a half-open UTC window, including the latest eligible publication. */
 export async function getMatchFeed(from: Date, until: Date) {
   'use cache';
@@ -93,48 +140,38 @@ export async function getMatchFeed(from: Date, until: Date) {
   cacheTag(footballCacheTags.matches, footballCacheTags.teams);
 
   try {
-    const latest = db
-      .select({
-        outcomeProbabilities: sql<Pick<
-          MatchProbabilities,
-          'outcomes' | 'favorite'
-        > | null>`jsonb_build_object(
-          'outcomes', ${predictions.probabilities}->'outcomes',
-          'favorite', ${predictions.probabilities}->'favorite'
-        )`.as('outcome_probabilities'),
-      })
-      .from(predictions)
-      .where(publishedPredictionForFixture(predictionModelConfig.version))
-      .orderBy(...publishedPredictionOrder)
-      .limit(1)
-      .as('latest_prediction');
-
-    const rows = await db
-      .select({ ...matchFields, outcomeProbabilities: latest.outcomeProbabilities })
-      .from(matches)
-      .innerJoin(competitions, eq(matches.competitionId, competitions.id))
-      .leftJoin(homeTeam, eq(matches.homeTeamId, homeTeam.id))
-      .leftJoin(awayTeam, eq(matches.awayTeamId, awayTeam.id))
-      .leftJoinLateral(latest, sql`true`)
-      .where(
-        and(
-          inArray(competitions.code, siteCompetitionCodes),
-          gte(matches.utcDate, from),
-          lt(matches.utcDate, until),
-        ),
-      )
-      .orderBy(asc(matches.utcDate), asc(matches.id));
-
-    return rows.map(({ outcomeProbabilities, ...match }) => {
-      const prediction = outcomeProbabilities && {
-        percentages: roundOutcomePercentages(outcomeProbabilities.outcomes),
-        favorite: outcomeProbabilities.favorite,
-        outcome: assessPredictionResult(match, outcomeProbabilities.favorite)
-          ?.outcome,
-      };
-      return { ...match, prediction };
-    });
+    return await loadMatchFeed(
+      and(
+        inArray(competitions.code, siteCompetitionCodes),
+        gte(matches.utcDate, from),
+        lt(matches.utcDate, until),
+      ),
+    );
   } catch {
     throw new Error('match feed could not be loaded');
+  }
+}
+
+/** Season fixtures with the same published predictions as the home feed. */
+export async function getCompetitionMatchFeed(
+  competitionCode: CompetitionCode,
+  season: number,
+) {
+  'use cache';
+
+  cacheLife('minutes');
+  cacheTag(
+    footballCacheTags.matches,
+    footballCacheTags.teams,
+    footballCacheTags.competition(competitionCode),
+    footballCacheTags.season(competitionCode, season),
+  );
+
+  try {
+    return await loadMatchFeed(
+      and(eq(competitions.code, competitionCode), eq(matches.season, season)),
+    );
+  } catch {
+    throw new Error('competition match feed could not be loaded');
   }
 }

@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test';
 
+import {
+  browserTimeZoneCookie,
+  shiftCalendarDay,
+} from '../src/lib/football/calendar-day';
+
 test('sections navigate, highlight the current route and support browser history', async ({
   page,
 }) => {
@@ -25,20 +30,45 @@ test('sections navigate, highlight the current route and support browser history
   await expect(navigation.locator('[aria-current="page"]')).toHaveCount(1);
 });
 
-test('the match day stays in the URL, calendar link and browser history', async ({
+test('the match date strip keeps its two-week range, scroll position on click and navigation history', async ({
+  baseURL,
+  context,
   page,
+  timezoneId,
 }) => {
+  await context.addCookies([
+    { name: browserTimeZoneCookie, value: timezoneId ?? 'UTC', url: baseURL },
+  ]);
   await page.setViewportSize({ width: 320, height: 900 });
-  await page.goto('/?date=2026-11-30');
+  await page.goto('/');
   const days = page.getByRole('navigation', { name: 'Даты матчей' });
+  const strip = days.getByRole('group', { name: 'Лента дат' });
+  const dates = strip.locator('time');
   const selected = days.locator('[aria-current="date"] time');
   const calendar = days.getByRole('link', { name: 'Весь календарь' });
+  const today = await selected.evaluate((time: HTMLTimeElement) => time.dateTime);
+  const firstDay = shiftCalendarDay(today, -14);
+  const lastDay = shiftCalendarDay(today, 14);
+  const initialLabels = [-2, -1, 0, 1, 2].map((offset) => {
+    const date = shiftCalendarDay(today, offset);
+    return `${date.slice(8)}.${date.slice(5, 7)}`;
+  });
 
-  await expect(selected).toHaveAttribute('datetime', '2026-11-30');
-  await expect(days.locator('a time')).toHaveText(
-    ['28.11', '29.11', '30.11', '01.12', '02.12'],
-    { useInnerText: true },
-  );
+  await expect(dates.first()).toHaveAttribute('datetime', firstDay);
+  await expect(dates.last()).toHaveAttribute('datetime', lastDay);
+  await expect
+    .poll(() =>
+      strip.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        return Array.from(element.querySelectorAll('time'))
+          .filter((time) => {
+            const { left, right } = time.getBoundingClientRect();
+            return left >= bounds.left && right <= bounds.right;
+          })
+          .map((time) => time.innerText);
+      }),
+    )
+    .toEqual(initialLabels);
   const dateOverflows = await days.locator('a:has(time)').evaluateAll((links) =>
     links.some((link) => {
       const time = link.querySelector('time');
@@ -49,14 +79,99 @@ test('the match day stays in the URL, calendar link and browser history', async 
     }),
   );
   expect(dateOverflows).toBe(false);
-  await days.locator('a[href="/?date=2026-12-01"]').click();
-  await expect(page).toHaveURL('/?date=2026-12-01');
-  await expect(selected).toHaveAttribute('datetime', '2026-12-01');
-  await expect(calendar).toHaveAttribute('href', '/calendar?date=2026-12-01');
+
+  await strip.evaluate((element) => {
+    element.scrollLeft -= element.clientWidth;
+  });
+  const earlierDay = shiftCalendarDay(today, -4);
+  const earlierLink = strip.locator(`a[href="/?date=${earlierDay}"]`);
+  await expect(earlierLink).toBeInViewport({ ratio: 1 });
+  const offsetBeforeClick = await strip.evaluate((element) => element.scrollLeft);
+  await earlierLink.click();
+  await expect(page).toHaveURL(`/?date=${earlierDay}`);
+  await expect(selected).toHaveAttribute('datetime', earlierDay);
+  await expect
+    .poll(() => strip.evaluate((element) => element.scrollLeft))
+    .toBeCloseTo(offsetBeforeClick, 0);
+
+  await strip.evaluate((element) => {
+    element.scrollLeft = element.scrollWidth;
+  });
+  await expect(dates.last()).toBeInViewport();
+  await expect(page).toHaveURL(`/?date=${earlierDay}`);
+  await expect(calendar).toHaveAttribute('href', `/calendar?date=${earlierDay}`);
+
+  await dates.last().click();
+  await expect(page).toHaveURL(`/?date=${lastDay}`);
+  await expect(selected).toHaveAttribute('datetime', lastDay);
+  await expect(selected).toBeInViewport();
+  await expect(calendar).toHaveAttribute('href', `/calendar?date=${lastDay}`);
+  await expect(dates.first()).toHaveAttribute('datetime', firstDay);
+  await expect(dates.last()).toHaveAttribute('datetime', lastDay);
 
   await page.goBack();
-  await expect(page).toHaveURL('/?date=2026-11-30');
-  await expect(selected).toHaveAttribute('datetime', '2026-11-30');
+  await expect(page).toHaveURL(`/?date=${earlierDay}`);
+  await expect(selected).toHaveAttribute('datetime', earlierDay);
+  await expect(selected).toBeInViewport();
+});
+
+test('desktop match date arrows scroll a page without selecting a date', async ({
+  baseURL,
+  context,
+  page,
+  timezoneId,
+}) => {
+  await context.addCookies([
+    { name: browserTimeZoneCookie, value: timezoneId ?? 'UTC', url: baseURL },
+  ]);
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await page.goto('/');
+  const days = page.getByRole('navigation', { name: 'Даты матчей' });
+  const strip = days.getByRole('group', { name: 'Лента дат' });
+  const selected = strip.locator('[aria-current="date"] time');
+  const previous = days.getByRole('button', { name: 'Предыдущие даты' });
+  const next = days.getByRole('button', { name: 'Следующие даты' });
+  const today = await selected.evaluate((time: HTMLTimeElement) => time.dateTime);
+
+  await expect(strip).toHaveCSS('scrollbar-width', 'none');
+  await expect(previous).toBeEnabled();
+  await expect(next).toBeEnabled();
+  const start = await strip.evaluate((element) => element.scrollLeft);
+  await next.click();
+  await expect
+    .poll(() =>
+      strip.evaluate(
+        (element, offset) => (element.scrollLeft - offset) / element.clientWidth,
+        start,
+      ),
+    )
+    .toBeCloseTo(1, 2);
+  await expect(
+    strip.locator(`time[datetime="${shiftCalendarDay(today, 5)}"]`),
+  ).toBeInViewport();
+  await expect(page).toHaveURL('/');
+  await expect(selected).toHaveAttribute('datetime', today);
+
+  await previous.click();
+  await expect
+    .poll(() => strip.evaluate((element) => element.scrollLeft))
+    .toBeCloseTo(start, 0);
+
+  await strip.evaluate((element) => {
+    element.scrollLeft = element.scrollWidth;
+  });
+  await expect(next).toBeDisabled();
+  await expect(previous).toBeEnabled();
+
+  await strip.evaluate((element) => {
+    element.scrollLeft = 0;
+  });
+  await expect(previous).toBeDisabled();
+  await expect(next).toBeEnabled();
+
+  await page.setViewportSize({ width: 320, height: 900 });
+  await expect(previous).toBeHidden();
+  await expect(next).toBeHidden();
 });
 
 test('a direct leagues link redirects to the default league', async ({ page }) => {

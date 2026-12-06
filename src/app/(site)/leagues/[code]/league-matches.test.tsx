@@ -17,7 +17,7 @@ vi.mock('@/server/queries/competitions', () => ({
   getCompetition: mocks.competition,
 }));
 vi.mock('@/server/queries/matches', () => ({
-  getCompetitionMatches: mocks.matches,
+  getCompetitionMatchFeed: mocks.matches,
 }));
 vi.mock('next/headers', () => ({
   cookies: async () => ({ get: () => ({ value: 'Europe/Moscow' }) }),
@@ -86,6 +86,35 @@ it('keeps rescheduled matches in their original round and groups them by local d
     scroll: false,
   });
 });
+
+it.each(['rounds', 'dates'] as const)(
+  'shows the saved prediction in %s view',
+  async (view) => {
+    mocks.matches.mockResolvedValue([
+      {
+        ...match(10, 1, '2026-08-15T13:00:00Z'),
+        prediction: {
+          percentages: { home: 52, draw: 27, away: 21 },
+          favorite: 'home',
+          outcome: 'home',
+        },
+      },
+      match(11, 1, '2026-08-15T16:00:00Z'),
+    ]);
+
+    render(
+      await LeagueMatches({ code: 'PL', view, round: '1', week: '2026-08-10' }),
+    );
+
+    expect(screen.getByText('Прогноз модели, %')).toBeVisible();
+    expect(
+      screen.getByRole('link', {
+        name: /Прогноз: победа хозяев 52%.*Модель угадала исход/,
+      }),
+    ).toHaveAttribute('href', '/matches/10');
+    expect(screen.getByText('Без прогноза')).toBeInTheDocument();
+  },
+);
 
 it.each([{ round: undefined }, { round: '2' }, { round: ['1', '3'] }])(
   'uses the current round when the requested round is unavailable ($round)',

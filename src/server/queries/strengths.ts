@@ -366,7 +366,7 @@ export async function loadCompetitionStrengths(
   competitionCode: CompetitionCode,
   season: number,
   before: Date,
-  options: PromotionAdjustmentOptions = strengthModelOptions[competitionCode],
+  options: CompetitionStrengthOptions = strengthModelOptions[competitionCode],
 ) {
   const data = await loadCompetitionStrengthInputs(competitionCode, season, false);
   return data === null ? null : calculateCompetitionStrengths(data, before, options);

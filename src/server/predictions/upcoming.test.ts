@@ -225,6 +225,54 @@ describe('upcoming prediction publication', () => {
     });
   });
 
+  it('publishes CL forecasts with two played matches per venue and skips smaller samples', async () => {
+    const competitionId = 2001;
+    const shared = { competitionId, stage: 'LEAGUE_STAGE' } as const;
+    await database
+      .insert(schema.teamCompetitions)
+      .values(
+        [1, 2, 3, 4].map((teamId) => ({ competitionId, season: 2026, teamId })),
+      );
+    await database.insert(schema.matches).values([
+      ...(
+        [
+          [1, 3],
+          [1, 4],
+          [3, 2],
+          [4, 2],
+        ] as const
+      ).map(([homeTeamId, awayTeamId], index) =>
+        fixture(1000 + index, {
+          ...shared,
+          status: 'FINISHED',
+          utcDate: new Date(
+            window.dataCutoff.getTime() - (3 + 14 * index) * 86_400_000,
+          ),
+          lastUpdated: new Date(
+            window.dataCutoff.getTime() - (2 + 14 * index) * 86_400_000,
+          ),
+          homeTeamId,
+          awayTeamId,
+          homeGoals90: 2,
+          awayGoals90: 1,
+        }),
+      ),
+      fixture(2000, shared),
+      fixture(2001, { ...shared, awayTeamId: 4 }),
+      fixture(2002, { ...shared, homeTeamId: 3 }),
+      fixture(2003, { ...shared, homeTeamId: 2, awayTeamId: 1 }),
+    ]);
+
+    expect(await publishUpcomingPredictions('CL', 2026, window)).toEqual({
+      fixtureCount: 4,
+      publishedCount: 1,
+      skippedCount: 3,
+    });
+    expect(await database.select().from(schema.predictions)).toMatchObject([
+      { matchId: 2000, expectedGoals: { lowData: true } },
+    ]);
+  });
+
   it('shares one cutoff across synced site competitions and uses CL strength settings', async () => {
     await database.insert(schema.teamCompetitions).values([
       { competitionId: 2001, season: 2026, teamId: 1 },

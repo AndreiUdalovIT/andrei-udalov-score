@@ -94,23 +94,40 @@ export async function publishUpcomingPredictions(
     return { fixtureCount: 0, publishedCount: 0, skippedCount: 0 };
   }
 
+  const championsLeague = competitionCode === 'CL';
   const strengths = await loadCompetitionStrengths(
     competitionCode,
     season,
     dataCutoff,
-    modelOptions.strengths,
+    championsLeague
+      ? { ...modelOptions.strengths, allowLowData: true }
+      : modelOptions.strengths,
   );
   signal?.throwIfAborted();
 
   let publishedCount = 0;
   for (const fixture of fixtures) {
     signal?.throwIfAborted();
-    const home = strengths?.teams.find((team) => team.teamId === fixture.homeTeamId);
-    const away = strengths?.teams.find((team) => team.teamId === fixture.awayTeamId);
+    const home = strengths?.teams.find(
+      (team) => team.teamId === fixture.homeTeamId,
+    )?.home;
+    const away = strengths?.teams.find(
+      (team) => team.teamId === fixture.awayTeamId,
+    )?.away;
+
+    // Two played matches qualify for CL publication even if decay makes
+    // their effective sample smaller than two.
+    if (
+      championsLeague &&
+      ((home?.matchCount ?? 0) < 2 || (away?.matchCount ?? 0) < 2)
+    ) {
+      continue;
+    }
+
     const expectedGoals = calculateExpectedGoals(
       strengths?.league ?? null,
-      home?.home ?? null,
-      away?.away ?? null,
+      home ?? null,
+      away ?? null,
     );
     if (expectedGoals === null) continue;
 

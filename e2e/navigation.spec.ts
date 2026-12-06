@@ -30,7 +30,7 @@ test('sections navigate, highlight the current route and support browser history
   await expect(navigation.locator('[aria-current="page"]')).toHaveCount(1);
 });
 
-test('the match date strip scrolls within two weeks of today and keeps navigation in history', async ({
+test('the match date strip keeps its two-week range, scroll position on click and navigation history', async ({
   baseURL,
   context,
   page,
@@ -83,16 +83,23 @@ test('the match date strip scrolls within two weeks of today and keeps navigatio
   await strip.evaluate((element) => {
     element.scrollLeft -= element.clientWidth;
   });
-  await expect(
-    strip.locator(`time[datetime="${shiftCalendarDay(today, -5)}"]`),
-  ).toBeInViewport();
+  const earlierDay = shiftCalendarDay(today, -4);
+  const earlierLink = strip.locator(`a[href="/?date=${earlierDay}"]`);
+  await expect(earlierLink).toBeInViewport({ ratio: 1 });
+  const offsetBeforeClick = await strip.evaluate((element) => element.scrollLeft);
+  await earlierLink.click();
+  await expect(page).toHaveURL(`/?date=${earlierDay}`);
+  await expect(selected).toHaveAttribute('datetime', earlierDay);
+  await expect
+    .poll(() => strip.evaluate((element) => element.scrollLeft))
+    .toBeCloseTo(offsetBeforeClick, 0);
 
   await strip.evaluate((element) => {
     element.scrollLeft = element.scrollWidth;
   });
   await expect(dates.last()).toBeInViewport();
-  await expect(page).toHaveURL('/');
-  await expect(calendar).toHaveAttribute('href', `/calendar?date=${today}`);
+  await expect(page).toHaveURL(`/?date=${earlierDay}`);
+  await expect(calendar).toHaveAttribute('href', `/calendar?date=${earlierDay}`);
 
   await dates.last().click();
   await expect(page).toHaveURL(`/?date=${lastDay}`);
@@ -103,8 +110,8 @@ test('the match date strip scrolls within two weeks of today and keeps navigatio
   await expect(dates.last()).toHaveAttribute('datetime', lastDay);
 
   await page.goBack();
-  await expect(page).toHaveURL('/');
-  await expect(selected).toHaveAttribute('datetime', today);
+  await expect(page).toHaveURL(`/?date=${earlierDay}`);
+  await expect(selected).toHaveAttribute('datetime', earlierDay);
   await expect(selected).toBeInViewport();
 });
 

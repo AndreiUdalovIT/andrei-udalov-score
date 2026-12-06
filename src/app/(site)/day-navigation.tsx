@@ -29,11 +29,15 @@ const daysEachSide = 14;
 
 export function DayNavigation({ day, today }: { day: string; today: string }) {
   const stripRef = useRef<HTMLDivElement>(null);
+  const clickedDay = useRef<string | null>(null);
   const days = Array.from({ length: daysEachSide * 2 + 1 }, (_, index) =>
     shiftCalendarDay(today, index - daysEachSide),
   ).filter(isCalendarDay);
 
   useLayoutEffect(() => {
+    if (clickedDay.current === day) return;
+    clickedDay.current = null;
+
     const strip = stripRef.current;
     if (!strip) return;
 
@@ -70,6 +74,9 @@ export function DayNavigation({ day, today }: { day: string; today: string }) {
                 aria-current={date === day ? 'date' : undefined}
                 prefetch={false}
                 scroll={false}
+                onNavigate={() => {
+                  clickedDay.current = date;
+                }}
                 className="mx-0.5 flex min-h-11 snap-center flex-col items-center
                   justify-center rounded-md text-caption font-semibold
                   text-muted-foreground hover:text-foreground focus-visible:outline-2

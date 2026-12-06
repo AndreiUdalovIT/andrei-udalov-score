@@ -9,7 +9,7 @@ import { MatchRow } from '@/components/football/match-row';
 import { MyTeams } from '@/components/football/my-team-card';
 import { PredictionLegend } from '@/components/football/prediction-legend';
 import { TeamLogo } from '@/components/football/team-logo';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { competitionConfig, siteCompetitionCodes } from '@/lib/config/competitions';
 import {
@@ -21,81 +21,9 @@ import {
 } from '@/lib/football/calendar-day';
 
 import { BrowserTimeZone } from './browser-time-zone';
+import { DayNavigation } from './day-navigation';
 import { HomeAccuracy } from './home-accuracy';
 import { MatchFeedBoundary } from './match-feed-boundary';
-
-const weekdayFormat = new Intl.DateTimeFormat('ru-RU', {
-  weekday: 'short',
-  timeZone: 'UTC',
-});
-const dayFormat = new Intl.DateTimeFormat('ru-RU', {
-  day: 'numeric',
-  month: 'short',
-  timeZone: 'UTC',
-});
-const compactDayFormat = new Intl.DateTimeFormat('ru-RU', {
-  day: '2-digit',
-  month: '2-digit',
-  timeZone: 'UTC',
-});
-const dayOffsets = [-2, -1, 0, 1, 2];
-
-function DayNavigation({ day, today }: { day: string; today: string }) {
-  const days = dayOffsets
-    .map((offset) => shiftCalendarDay(day, offset))
-    .filter(isCalendarDay);
-
-  return (
-    <nav aria-label="Даты матчей" className="@container flex items-stretch gap-2">
-      <div
-        className="grid min-w-0 flex-1 grid-cols-5 gap-1 rounded-lg bg-muted p-1
-          @max-[21rem]:gap-0.5 @max-[21rem]:px-0.5"
-      >
-        {days.map((date) => {
-          const midnight = utcMidnight(date);
-
-          return (
-            <Link
-              key={date}
-              href={`/?date=${date}`}
-              aria-current={date === day ? 'date' : undefined}
-              prefetch={false}
-              scroll={false}
-              className="flex min-h-11 flex-col items-center justify-center
-                rounded-md text-caption font-semibold text-muted-foreground
-                hover:text-foreground focus-visible:outline-2
-                focus-visible:outline-ring aria-[current=date]:bg-card
-                aria-[current=date]:text-foreground aria-[current=date]:shadow-sm
-                @max-[21rem]:text-micro"
-            >
-              {date === today ? 'Сегодня' : weekdayFormat.format(midnight)}
-              <time dateTime={date} className="font-normal whitespace-nowrap">
-                <span className="@max-[21rem]:hidden">
-                  {dayFormat.format(midnight)}
-                </span>
-                <span className="hidden @max-[21rem]:inline">
-                  {compactDayFormat.format(midnight)}
-                </span>
-              </time>
-            </Link>
-          );
-        })}
-      </div>
-      <Link
-        href={`/calendar?date=${day}`}
-        prefetch={false}
-        aria-label="Весь календарь"
-        className={buttonVariants({
-          variant: 'outline',
-          className: 'h-auto px-3 @max-[21rem]:w-11 @max-[21rem]:px-0',
-        })}
-      >
-        <CalendarDays aria-hidden="true" />
-        <span className="hidden sm:inline">Календарь</span>
-      </Link>
-    </nav>
-  );
-}
 
 async function DayMatches({
   day,

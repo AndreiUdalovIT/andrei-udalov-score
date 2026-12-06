@@ -25,20 +25,30 @@ test('sections navigate, highlight the current route and support browser history
   await expect(navigation.locator('[aria-current="page"]')).toHaveCount(1);
 });
 
-test('the match day stays in the URL, calendar link and browser history', async ({
+test('the match date strip scrolls in both directions and keeps navigation in history', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 900 });
   await page.goto('/?date=2026-11-30');
   const days = page.getByRole('navigation', { name: 'Даты матчей' });
+  const strip = days.getByRole('group', { name: 'Лента дат' });
   const selected = days.locator('[aria-current="date"] time');
   const calendar = days.getByRole('link', { name: 'Весь календарь' });
 
   await expect(selected).toHaveAttribute('datetime', '2026-11-30');
-  await expect(days.locator('a time')).toHaveText(
-    ['28.11', '29.11', '30.11', '01.12', '02.12'],
-    { useInnerText: true },
-  );
+  await expect
+    .poll(() =>
+      strip.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        return Array.from(element.querySelectorAll('time'))
+          .filter((time) => {
+            const { left, right } = time.getBoundingClientRect();
+            return left >= bounds.left && right <= bounds.right;
+          })
+          .map((time) => time.innerText);
+      }),
+    )
+    .toEqual(['28.11', '29.11', '30.11', '01.12', '02.12']);
   const dateOverflows = await days.locator('a:has(time)').evaluateAll((links) =>
     links.some((link) => {
       const time = link.querySelector('time');
@@ -49,14 +59,30 @@ test('the match day stays in the URL, calendar link and browser history', async 
     }),
   );
   expect(dateOverflows).toBe(false);
-  await days.locator('a[href="/?date=2026-12-01"]').click();
-  await expect(page).toHaveURL('/?date=2026-12-01');
-  await expect(selected).toHaveAttribute('datetime', '2026-12-01');
-  await expect(calendar).toHaveAttribute('href', '/calendar?date=2026-12-01');
+
+  await strip.evaluate((element) => {
+    element.scrollLeft -= element.clientWidth;
+  });
+  await expect(strip.locator('time[datetime="2026-11-25"]')).toBeInViewport();
+
+  await strip.evaluate((element) => {
+    element.scrollLeft += element.clientWidth * 2;
+  });
+  const laterDate = strip.locator('a[href="/?date=2026-12-05"]');
+  await expect(laterDate).toBeInViewport();
+  await expect(page).toHaveURL('/?date=2026-11-30');
+  await expect(calendar).toHaveAttribute('href', '/calendar?date=2026-11-30');
+
+  await laterDate.click();
+  await expect(page).toHaveURL('/?date=2026-12-05');
+  await expect(selected).toHaveAttribute('datetime', '2026-12-05');
+  await expect(selected).toBeInViewport();
+  await expect(calendar).toHaveAttribute('href', '/calendar?date=2026-12-05');
 
   await page.goBack();
   await expect(page).toHaveURL('/?date=2026-11-30');
   await expect(selected).toHaveAttribute('datetime', '2026-11-30');
+  await expect(selected).toBeInViewport();
 });
 
 test('a direct leagues link redirects to the default league', async ({ page }) => {

@@ -54,8 +54,10 @@ async function getLatestSeasonForecast(code: SiteCompetitionCode, season: number
     if (!row) return null;
 
     const forecastTeams =
-      'forecast' in row.forecast ? row.forecast.forecast.teams : row.forecast.teams;
-    const teamIds = forecastTeams.map(({ teamId }) => teamId);
+      'forecast' in row.forecast ? row.forecast.forecast?.teams : row.forecast.teams;
+    const teamIds = Array.isArray(forecastTeams)
+      ? forecastTeams.map(({ teamId }) => teamId)
+      : [];
     const clubRows =
       teamIds.length === 0
         ? []

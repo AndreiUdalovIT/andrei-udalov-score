@@ -115,6 +115,65 @@ test('the match date strip keeps its two-week range, scroll position on click an
   await expect(selected).toBeInViewport();
 });
 
+test('desktop match date arrows scroll a page without selecting a date', async ({
+  baseURL,
+  context,
+  page,
+  timezoneId,
+}) => {
+  await context.addCookies([
+    { name: browserTimeZoneCookie, value: timezoneId ?? 'UTC', url: baseURL },
+  ]);
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await page.goto('/');
+  const days = page.getByRole('navigation', { name: 'Даты матчей' });
+  const strip = days.getByRole('group', { name: 'Лента дат' });
+  const selected = strip.locator('[aria-current="date"] time');
+  const previous = days.getByRole('button', { name: 'Предыдущие даты' });
+  const next = days.getByRole('button', { name: 'Следующие даты' });
+  const today = await selected.evaluate((time: HTMLTimeElement) => time.dateTime);
+
+  await expect(strip).toHaveCSS('scrollbar-width', 'none');
+  await expect(previous).toBeEnabled();
+  await expect(next).toBeEnabled();
+  const start = await strip.evaluate((element) => element.scrollLeft);
+  await next.click();
+  await expect
+    .poll(() =>
+      strip.evaluate(
+        (element, offset) => (element.scrollLeft - offset) / element.clientWidth,
+        start,
+      ),
+    )
+    .toBeCloseTo(1, 2);
+  await expect(
+    strip.locator(`time[datetime="${shiftCalendarDay(today, 5)}"]`),
+  ).toBeInViewport();
+  await expect(page).toHaveURL('/');
+  await expect(selected).toHaveAttribute('datetime', today);
+
+  await previous.click();
+  await expect
+    .poll(() => strip.evaluate((element) => element.scrollLeft))
+    .toBeCloseTo(start, 0);
+
+  await strip.evaluate((element) => {
+    element.scrollLeft = element.scrollWidth;
+  });
+  await expect(next).toBeDisabled();
+  await expect(previous).toBeEnabled();
+
+  await strip.evaluate((element) => {
+    element.scrollLeft = 0;
+  });
+  await expect(previous).toBeDisabled();
+  await expect(next).toBeEnabled();
+
+  await page.setViewportSize({ width: 320, height: 900 });
+  await expect(previous).toBeHidden();
+  await expect(next).toBeHidden();
+});
+
 test('a direct leagues link redirects to the default league', async ({ page }) => {
   await page.goto('/leagues');
   await expect(page).toHaveURL('/leagues/pl');

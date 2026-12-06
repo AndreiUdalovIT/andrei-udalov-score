@@ -18,7 +18,6 @@ import {
   siteCompetitionCodes,
   type CompetitionCode,
 } from '@/lib/config/competitions';
-import { predictionModelConfig } from '@/lib/config/model-predictions';
 import type { MatchProbabilities } from '@/lib/model/match-probabilities';
 import { roundOutcomePercentages } from '@/lib/model/outcome-percentages';
 import { assessPredictionResult } from '@/lib/model/prediction-result';
@@ -107,7 +106,7 @@ async function loadMatchFeed(filter: SQL | undefined) {
         )`.as('outcome_probabilities'),
     })
     .from(predictions)
-    .where(publishedPredictionForFixture(predictionModelConfig.version))
+    .where(publishedPredictionForFixture())
     .orderBy(...publishedPredictionOrder)
     .limit(1)
     .as('latest_prediction');

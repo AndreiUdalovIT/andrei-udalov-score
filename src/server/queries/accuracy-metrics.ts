@@ -9,7 +9,6 @@ import {
   siteCompetitionCodes,
   type CompetitionCode,
 } from '@/lib/config/competitions';
-import { predictionModelConfig } from '@/lib/config/model-predictions';
 import {
   summarizeMatchAccuracy,
   type MatchAccuracyRow,
@@ -18,6 +17,7 @@ import {
 import { footballCacheTags } from '../cache-tags';
 import { db } from '../db/client';
 import { competitions, matchObservations, predictions } from '../db/schema';
+import { publicPredictionVersions } from './predictions';
 
 const competitionCodes = Object.keys(competitionConfig) as CompetitionCode[];
 const accuracyScopeSchema = z.object({
@@ -49,7 +49,7 @@ export async function loadMatchAccuracyReport(scope: Readonly<MatchAccuracyScope
   return { scope: sample.scope, summary: summarizeMatchAccuracy(sample.rows) };
 }
 
-/** A shared rolling seven-day report for the current model across site competitions. */
+/** A rolling seven-day report for the forecasts shown across site competitions. */
 export async function getSiteWeeklyAccuracy() {
   'use cache';
 
@@ -60,7 +60,6 @@ export async function getSiteWeeklyAccuracy() {
   const from = new Date(until.getTime() - 7 * 86_400_000);
   const rows = await selectMatchAccuracyRows({
     competitionCodes: siteCompetitionCodes,
-    modelVersion: predictionModelConfig.version,
     source: 'published',
     from,
     until,
@@ -113,7 +112,8 @@ async function selectMatchAccuracyRows({
   from,
   until,
   resultsBefore,
-}: Omit<MatchAccuracyScope, 'competitionCode'> & {
+}: Omit<MatchAccuracyScope, 'competitionCode' | 'modelVersion'> & {
+  modelVersion?: string;
   competitionCodes: readonly CompetitionCode[];
 }): Promise<StoredMatchAccuracyRow[]> {
   try {
@@ -173,7 +173,9 @@ async function selectMatchAccuracyRows({
         and(
           inArray(competitions.code, competitionCodes),
           eq(predictions.source, source),
-          eq(predictions.modelVersion, modelVersion),
+          modelVersion === undefined
+            ? publicPredictionVersions()
+            : eq(predictions.modelVersion, modelVersion),
           teamId === undefined
             ? undefined
             : or(

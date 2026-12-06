@@ -13,6 +13,7 @@ import {
   vi,
 } from 'vitest';
 
+import { championsLeagueDomesticModelVersion } from '@/lib/config/model-predictions';
 import { strengthModelOptions } from '@/lib/config/model-strengths';
 import { MATCH_STATUSES } from '@/lib/types/football';
 
@@ -272,6 +273,73 @@ describe('upcoming prediction publication', () => {
       { matchId: 2000, expectedGoals: { lowData: true } },
     ]);
   });
+
+  it.each([false, true])(
+    'keeps publishing with domestic membership ambiguity set to %s',
+    async (ambiguous) => {
+      const competitionId = 2001;
+      const shared = { competitionId, stage: 'LEAGUE_STAGE' };
+      await database
+        .insert(schema.teamCompetitions)
+        .values([
+          ...[2, 3, 4].map((teamId) => ({ competitionId, season: 2026, teamId })),
+          { competitionId: 2021, season: 2026, teamId: 4 },
+          ...(ambiguous ? [{ competitionId: 2014, season: 2026, teamId: 4 }] : []),
+        ]);
+
+      const finished = (
+        id: number,
+        daysAgo: number,
+        overrides: Partial<typeof schema.matches.$inferInsert>,
+      ) =>
+        fixture(id, {
+          status: 'FINISHED',
+          utcDate: new Date(window.dataCutoff.getTime() - daysAgo * 86_400_000),
+          lastUpdated: new Date(
+            window.dataCutoff.getTime() - (daysAgo - 1) * 86_400_000,
+          ),
+          homeGoals90: 2,
+          awayGoals90: 1,
+          ...overrides,
+        });
+
+      await database.insert(schema.matches).values([
+        finished(1000, 3, { ...shared, homeTeamId: 4, awayTeamId: 3 }),
+        finished(1001, 4, { ...shared, homeTeamId: 3 }),
+        finished(1002, 7, { ...shared, homeTeamId: 3 }),
+        ...Array.from({ length: 6 }, (_, index) =>
+          finished(1100 + index, 7 + index, {
+            competitionId: 2021,
+            homeTeamId: 4,
+            awayTeamId: 3,
+          }),
+        ),
+        fixture(1200, { ...shared, homeTeamId: 4 }),
+        fixture(1201, { ...shared, stage: 'LAST_16', homeTeamId: 4 }),
+        fixture(1202, { ...shared, homeTeamId: 3 }),
+      ]);
+
+      expect(await publishUpcomingPredictions('CL', 2026, window)).toEqual({
+        fixtureCount: 3,
+        publishedCount: ambiguous ? 1 : 2,
+        skippedCount: ambiguous ? 2 : 1,
+      });
+      const rows = await database.select().from(schema.predictions);
+      expect(rows.find((row) => row.matchId === 1202)?.modelVersion).toBe(
+        'poisson-v1',
+      );
+      expect(rows.find((row) => row.matchId === 1201)).toBeUndefined();
+
+      const adjusted = rows.find((row) => row.matchId === 1200);
+      if (ambiguous) {
+        expect(adjusted).toBeUndefined();
+      } else {
+        expect(adjusted?.modelVersion).toBe(championsLeagueDomesticModelVersion);
+        expect(adjusted?.expectedGoals.home).toBeGreaterThan(2);
+        expect(adjusted?.expectedGoals.away).toBeLessThan(1);
+      }
+    },
+  );
 
   it('shares one cutoff across synced site competitions and uses CL strength settings', async () => {
     await database.insert(schema.teamCompetitions).values([

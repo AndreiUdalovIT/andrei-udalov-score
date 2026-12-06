@@ -1,4 +1,4 @@
-import { CalendarDays, Check, ChevronRight, X } from 'lucide-react';
+import { CalendarDays, ChevronRight } from 'lucide-react';
 import { cookies } from 'next/headers';
 import Link from 'next/link';
 import { connection } from 'next/server';
@@ -7,6 +7,7 @@ import { Suspense } from 'react';
 import { EmptyState } from '@/components/common/empty-state';
 import { MatchRow } from '@/components/football/match-row';
 import { MyTeams } from '@/components/football/my-team-card';
+import { PredictionLegend } from '@/components/football/prediction-legend';
 import { TeamLogo } from '@/components/football/team-logo';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -93,34 +94,6 @@ function DayNavigation({ day, today }: { day: string; today: string }) {
         <span className="hidden sm:inline">Календарь</span>
       </Link>
     </nav>
-  );
-}
-
-function PredictionLegend() {
-  return (
-    <div
-      className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption
-        text-muted-foreground"
-    >
-      <span>Прогноз модели, %</span>
-      <span className="flex items-center gap-1.5">
-        <span aria-hidden="true" className="size-2.5 rounded-xs bg-chart-home" />
-        П1 — победа хозяев
-      </span>
-      <span className="flex items-center gap-1.5">
-        <span aria-hidden="true" className="size-2.5 rounded-xs bg-chart-draw" />Х —
-        ничья
-      </span>
-      <span className="flex items-center gap-1.5">
-        <span aria-hidden="true" className="size-2.5 rounded-xs bg-chart-away" />
-        П2 — победа гостей
-      </span>
-      <span className="flex items-center gap-1.5">
-        <Check aria-hidden="true" className="size-3 text-win" strokeWidth={2.5} />
-        <X aria-hidden="true" className="size-3 text-loss" strokeWidth={2.5} />
-        Итог прогноза
-      </span>
-    </div>
   );
 }
 

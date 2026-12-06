@@ -20,7 +20,7 @@ import { calculateMatchProbabilities } from '@/lib/model/match-probabilities';
 import { MATCH_STATUSES } from '@/lib/types/football';
 
 import * as schema from '../db/schema';
-import { getMatchFeed } from './matches';
+import { getCompetitionMatchFeed, getMatchFeed } from './matches';
 import {
   getMatchPrediction,
   getMatchPredictionAssessment,
@@ -523,6 +523,7 @@ describe('match feed', () => {
     await database.insert(schema.matches).values([
       { ...opening, id: 99, awayTeamId: null },
       { ...opening, id: 102, competitionId: 2016 },
+      { ...opening, id: 103, season: 2025, utcDate: until },
     ]);
 
     const result = await getMatchFeed(kickoffAt, until);
@@ -535,6 +536,15 @@ describe('match feed', () => {
     });
     expect(cacheLife).toHaveBeenCalledWith('minutes');
     expect(cacheTag).toHaveBeenCalledWith('football:matches', 'football:teams');
+
+    const competitionFeed = await getCompetitionMatchFeed('PL', 2026);
+    expect(competitionFeed.map(({ id }) => id)).toEqual([99, 100, 101]);
+    expect(cacheTag).toHaveBeenCalledWith(
+      'football:matches',
+      'football:teams',
+      'football:competition:PL',
+      'football:competition:PL:season:2026',
+    );
   });
 
   it('attaches only the newest eligible publication and assesses regulation-time goals', async () => {
@@ -599,5 +609,6 @@ describe('match feed', () => {
       },
       { id: 101, prediction: null },
     ]);
+    expect(await getCompetitionMatchFeed('PL', 2026)).toEqual(rows);
   });
 });

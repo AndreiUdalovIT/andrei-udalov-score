@@ -3,6 +3,7 @@ import { unstable_rethrow } from 'next/navigation';
 
 import { EmptyState } from '@/components/common/empty-state';
 import { MatchRow } from '@/components/football/match-row';
+import { PredictionLegend } from '@/components/football/prediction-legend';
 import { getCompetitionSeasonConfig } from '@/lib/config/competition-seasons';
 import {
   competitionConfig,
@@ -48,8 +49,8 @@ async function loadSeasonMatches(code: SiteCompetitionCode) {
   ]);
   if (season === undefined) return null;
 
-  const { getCompetitionMatches } = await import('@/server/queries/matches');
-  const matches = await getCompetitionMatches(code, season);
+  const { getCompetitionMatchFeed } = await import('@/server/queries/matches');
+  const matches = await getCompetitionMatchFeed(code, season);
   return { season, matches, currentRound: competition?.currentMatchday };
 }
 
@@ -214,6 +215,9 @@ export async function LeagueMatches({
           }
         />
       )}
+      {visibleDays.some(([, matches]) =>
+        matches.some((match) => match.prediction),
+      ) && <PredictionLegend />}
       {visibleDays.map(([day, matches]) => (
         <div
           key={day}
@@ -236,6 +240,7 @@ export async function LeagueMatches({
                   awayTeam={match.awayTeam}
                   homeGoals={match.homeGoals}
                   awayGoals={match.awayGoals}
+                  prediction={match.prediction}
                 />
               </li>
             ))}

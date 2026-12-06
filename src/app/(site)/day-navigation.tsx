@@ -30,18 +30,22 @@ const daysEachSide = 14;
 export function DayNavigation({ day, today }: { day: string; today: string }) {
   const stripRef = useRef<HTMLDivElement>(null);
   const days = Array.from({ length: daysEachSide * 2 + 1 }, (_, index) =>
-    shiftCalendarDay(day, index - daysEachSide),
+    shiftCalendarDay(today, index - daysEachSide),
   ).filter(isCalendarDay);
 
   useLayoutEffect(() => {
     const strip = stripRef.current;
-    const selected = strip?.querySelector('[aria-current="date"]');
-    if (!strip || !selected) return;
+    if (!strip) return;
+
+    const selected =
+      strip.querySelector('[aria-current="date"]') ??
+      (day < today ? strip.firstElementChild : strip.lastElementChild);
+    if (!selected) return;
 
     const { left, width } = selected.getBoundingClientRect();
     const stripLeft = strip.getBoundingClientRect().left;
     strip.scrollLeft += left - stripLeft - (strip.clientWidth - width) / 2;
-  }, [day]);
+  }, [day, today]);
 
   return (
     <nav aria-label="Даты матчей" className="@container flex items-stretch gap-2">

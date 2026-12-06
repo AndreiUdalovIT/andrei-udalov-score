@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test';
 
+import {
+  browserTimeZoneCookie,
+  shiftCalendarDay,
+} from '../src/lib/football/calendar-day';
+
 test('sections navigate, highlight the current route and support browser history', async ({
   page,
 }) => {
@@ -25,17 +30,32 @@ test('sections navigate, highlight the current route and support browser history
   await expect(navigation.locator('[aria-current="page"]')).toHaveCount(1);
 });
 
-test('the match date strip scrolls in both directions and keeps navigation in history', async ({
+test('the match date strip scrolls within two weeks of today and keeps navigation in history', async ({
+  baseURL,
+  context,
   page,
+  timezoneId,
 }) => {
+  await context.addCookies([
+    { name: browserTimeZoneCookie, value: timezoneId ?? 'UTC', url: baseURL },
+  ]);
   await page.setViewportSize({ width: 320, height: 900 });
-  await page.goto('/?date=2026-11-30');
+  await page.goto('/');
   const days = page.getByRole('navigation', { name: 'Даты матчей' });
   const strip = days.getByRole('group', { name: 'Лента дат' });
+  const dates = strip.locator('time');
   const selected = days.locator('[aria-current="date"] time');
   const calendar = days.getByRole('link', { name: 'Весь календарь' });
+  const today = await selected.evaluate((time: HTMLTimeElement) => time.dateTime);
+  const firstDay = shiftCalendarDay(today, -14);
+  const lastDay = shiftCalendarDay(today, 14);
+  const initialLabels = [-2, -1, 0, 1, 2].map((offset) => {
+    const date = shiftCalendarDay(today, offset);
+    return `${date.slice(8)}.${date.slice(5, 7)}`;
+  });
 
-  await expect(selected).toHaveAttribute('datetime', '2026-11-30');
+  await expect(dates.first()).toHaveAttribute('datetime', firstDay);
+  await expect(dates.last()).toHaveAttribute('datetime', lastDay);
   await expect
     .poll(() =>
       strip.evaluate((element) => {
@@ -48,7 +68,7 @@ test('the match date strip scrolls in both directions and keeps navigation in hi
           .map((time) => time.innerText);
       }),
     )
-    .toEqual(['28.11', '29.11', '30.11', '01.12', '02.12']);
+    .toEqual(initialLabels);
   const dateOverflows = await days.locator('a:has(time)').evaluateAll((links) =>
     links.some((link) => {
       const time = link.querySelector('time');
@@ -63,25 +83,28 @@ test('the match date strip scrolls in both directions and keeps navigation in hi
   await strip.evaluate((element) => {
     element.scrollLeft -= element.clientWidth;
   });
-  await expect(strip.locator('time[datetime="2026-11-25"]')).toBeInViewport();
+  await expect(
+    strip.locator(`time[datetime="${shiftCalendarDay(today, -5)}"]`),
+  ).toBeInViewport();
 
   await strip.evaluate((element) => {
-    element.scrollLeft += element.clientWidth * 2;
+    element.scrollLeft = element.scrollWidth;
   });
-  const laterDate = strip.locator('a[href="/?date=2026-12-05"]');
-  await expect(laterDate).toBeInViewport();
-  await expect(page).toHaveURL('/?date=2026-11-30');
-  await expect(calendar).toHaveAttribute('href', '/calendar?date=2026-11-30');
+  await expect(dates.last()).toBeInViewport();
+  await expect(page).toHaveURL('/');
+  await expect(calendar).toHaveAttribute('href', `/calendar?date=${today}`);
 
-  await laterDate.click();
-  await expect(page).toHaveURL('/?date=2026-12-05');
-  await expect(selected).toHaveAttribute('datetime', '2026-12-05');
+  await dates.last().click();
+  await expect(page).toHaveURL(`/?date=${lastDay}`);
+  await expect(selected).toHaveAttribute('datetime', lastDay);
   await expect(selected).toBeInViewport();
-  await expect(calendar).toHaveAttribute('href', '/calendar?date=2026-12-05');
+  await expect(calendar).toHaveAttribute('href', `/calendar?date=${lastDay}`);
+  await expect(dates.first()).toHaveAttribute('datetime', firstDay);
+  await expect(dates.last()).toHaveAttribute('datetime', lastDay);
 
   await page.goBack();
-  await expect(page).toHaveURL('/?date=2026-11-30');
-  await expect(selected).toHaveAttribute('datetime', '2026-11-30');
+  await expect(page).toHaveURL('/');
+  await expect(selected).toHaveAttribute('datetime', today);
   await expect(selected).toBeInViewport();
 });
 

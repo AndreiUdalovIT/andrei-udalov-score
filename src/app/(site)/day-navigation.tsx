@@ -83,7 +83,7 @@ export function DayNavigation({ day, today }: { day: string; today: string }) {
           type="button"
           variant="ghost"
           size="icon"
-          className="hidden lg:inline-flex"
+          className="hidden bg-clip-border hover:bg-foreground/20 lg:inline-flex"
           aria-label="Предыдущие даты"
           disabled={!canScrollBack}
           onClick={() => scrollDates(-1)}
@@ -140,7 +140,7 @@ export function DayNavigation({ day, today }: { day: string; today: string }) {
           type="button"
           variant="ghost"
           size="icon"
-          className="hidden lg:inline-flex"
+          className="hidden bg-clip-border hover:bg-foreground/20 lg:inline-flex"
           aria-label="Следующие даты"
           disabled={!canScrollForward}
           onClick={() => scrollDates(1)}

@@ -7,11 +7,13 @@ import {
   type CompetitionCode,
 } from '@/lib/config/competitions';
 import {
+  championsLeagueClubModelVersion,
   championsLeagueDomesticModelVersion,
   championsLeagueDomesticStartSeason,
   predictionModelConfig,
 } from '@/lib/config/model-predictions';
 import { strengthModelOptions } from '@/lib/config/model-strengths';
+import { championsLeagueClubStrengthSettings } from '@/lib/model/champions-league/club-strengths';
 import { calculateExpectedGoals } from '@/lib/model/expected-goals';
 
 import { db } from '../db/client';
@@ -19,7 +21,7 @@ import { competitions, matches } from '../db/schema';
 import { loadCompetitionStrengths } from '../queries/strengths';
 import {
   calculateChampionsLeagueGoals,
-  loadChampionsLeagueDomesticStrengths,
+  loadChampionsLeagueDomesticInputs,
 } from './cl-domestic';
 import { publishPrediction } from './publish';
 
@@ -123,7 +125,7 @@ export async function publishUpcomingPredictions(
         ? { ...modelOptions.strengths, allowLowData: true }
         : modelOptions.strengths,
     ),
-    loadChampionsLeagueDomesticStrengths(season, domesticTeamIds, dataCutoff),
+    loadChampionsLeagueDomesticInputs(season, domesticTeamIds, dataCutoff),
   ]);
   signal?.throwIfAborted();
 
@@ -141,38 +143,53 @@ export async function publishUpcomingPredictions(
       championsLeague &&
       season >= championsLeagueDomesticStartSeason &&
       stage === 'LEAGUE_STAGE';
+    const nationalHome =
+      useDomestic && fixture.homeTeamId !== null
+        ? national?.byTeam.get(fixture.homeTeamId)
+        : undefined;
+    const nationalAway =
+      useDomestic && fixture.awayTeamId !== null
+        ? national?.byTeam.get(fixture.awayTeamId)
+        : undefined;
+    const clubRates =
+      nationalHome &&
+      nationalAway &&
+      fixture.homeTeamId !== null &&
+      fixture.awayTeamId !== null
+        ? national?.clubRates?.(fixture.homeTeamId, fixture.awayTeamId)
+        : null;
     const cl = championsLeague
       ? calculateChampionsLeagueGoals({
           league: strengths?.league ?? null,
           home: home ?? null,
           away: away ?? null,
-          nationalHome:
-            useDomestic && fixture.homeTeamId !== null
-              ? national.get(fixture.homeTeamId)
-              : undefined,
-          nationalAway:
-            useDomestic && fixture.awayTeamId !== null
-              ? national.get(fixture.awayTeamId)
-              : undefined,
+          nationalHome,
+          nationalAway,
         })
       : null;
-    const expectedGoals = cl
-      ? (cl.adjusted ?? cl.baseline)
-      : calculateExpectedGoals(
-          strengths?.league ?? null,
-          home ?? null,
-          away ?? null,
-        );
+    const expectedGoals = clubRates
+      ? { ...clubRates, lowData: cl?.adjusted?.lowData ?? true }
+      : cl
+        ? (cl.adjusted ?? cl.baseline)
+        : calculateExpectedGoals(
+            strengths?.league ?? null,
+            home ?? null,
+            away ?? null,
+          );
     if (expectedGoals === null) continue;
 
     const id = await publishPrediction({
       fixture,
-      modelVersion: cl?.adjusted
-        ? championsLeagueDomesticModelVersion
-        : predictionModelConfig.version,
+      modelVersion: clubRates
+        ? championsLeagueClubModelVersion
+        : cl?.adjusted
+          ? championsLeagueDomesticModelVersion
+          : predictionModelConfig.version,
       dataCutoff,
       expectedGoals,
-      modelOptions,
+      modelOptions: clubRates
+        ? { ...modelOptions, clubStrengths: championsLeagueClubStrengthSettings }
+        : modelOptions,
     });
     if (id !== null) publishedCount += 1;
   }

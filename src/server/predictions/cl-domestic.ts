@@ -2,6 +2,10 @@ import 'server-only';
 import { and, eq, inArray, lt } from 'drizzle-orm';
 import { strengthModelOptions } from '@/lib/config/model-strengths';
 import {
+  fitChampionsLeagueClubStrengths,
+  type ClubStrengthMatch,
+} from '@/lib/model/champions-league/club-strengths';
+import {
   calculateExpectedGoals,
   type ExpectedGoals,
 } from '@/lib/model/expected-goals';
@@ -97,14 +101,14 @@ function adjustGoalRate(
   return rate * Math.exp(Math.max(-1, Math.min(1, adjustment)));
 }
 
-export async function loadChampionsLeagueDomesticStrengths(
+export async function loadChampionsLeagueDomesticInputs(
   season: number,
   teamIds: readonly number[],
   cutoff: Date,
 ) {
-  if (teamIds.length === 0) return new Map<number, DomesticStrength>();
+  if (teamIds.length === 0) return null;
   try {
-    const [memberships, matchesByLeague] = await db.batch([
+    const [memberships, matchesByLeague, europeanRows] = await db.batch([
       db
         .select({ code: competitions.code, teamId: teamCompetitions.teamId })
         .from(teamCompetitions)
@@ -129,14 +133,37 @@ export async function loadChampionsLeagueDomesticStrengths(
             lt(matches.utcDate, cutoff),
           ),
         ),
+      db
+        .select({ match: matches })
+        .from(matches)
+        .innerJoin(competitions, eq(matches.competitionId, competitions.id))
+        .where(
+          and(
+            eq(competitions.code, 'CL'),
+            inArray(matches.season, [season - 1, season]),
+            inArray(matches.stage, [
+              'LEAGUE_STAGE',
+              'PLAYOFFS',
+              'LAST_16',
+              'QUARTER_FINALS',
+              'SEMI_FINALS',
+            ]),
+            eq(matches.status, 'FINISHED'),
+            lt(matches.utcDate, cutoff),
+          ),
+        ),
     ]);
 
     const domesticByTeam = new Map<number, DomesticStrength>();
+    const training: ClubStrengthMatch[] = [];
     for (const code of domesticCodes) {
       const history = selectTrainingMatches(
         matchesByLeague.filter((row) => row.code === code).map((row) => row.match),
         cutoff,
       );
+      for (const match of history) {
+        training.push({ ...match, competitionCode: code });
+      }
       const league = calculateLeagueAverages(
         history,
         cutoff,
@@ -164,7 +191,29 @@ export async function loadChampionsLeagueDomesticStrengths(
       }
     }
 
-    return domesticByTeam;
+    const europeanMatches = europeanRows.map(({ match }) => match);
+    const priorSeason = selectTrainingMatches(
+      europeanMatches.filter(
+        (match) => match.season === season - 1 && match.stage === 'LEAGUE_STAGE',
+      ),
+      cutoff,
+    );
+    // The club model was checked with a previous season of Champions League results.
+    const clubRates =
+      domesticByTeam.size >= 2 && priorSeason.length > 0
+        ? fitChampionsLeagueClubStrengths(
+            [
+              ...training,
+              ...selectTrainingMatches(europeanMatches, cutoff).map((match) => ({
+                ...match,
+                competitionCode: 'CL',
+              })),
+            ],
+            cutoff,
+          )
+        : null;
+
+    return { byTeam: domesticByTeam, clubRates };
   } catch {
     throw new Error('Champions League domestic strengths could not be loaded');
   }

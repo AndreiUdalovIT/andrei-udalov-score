@@ -42,6 +42,17 @@ export const predictionInputSchema = z.object({
       minEffectiveMatchCount: z.number().min(1),
       minTeamCount: z.int().positive(),
     }),
+    clubStrengths: z
+      .strictObject({
+        longHalfLifeDays: z.number().positive(),
+        recentHalfLifeDays: z.number().positive(),
+        recentWindowDays: z.number().positive(),
+        clubPenalty: z.number().positive(),
+        recentPriorGoals: z.number().positive(),
+        recentFormWeight: z.number().positive(),
+        championsLeagueWeight: z.number().positive(),
+      })
+      .optional(),
     distribution: z.strictObject({
       tailTolerance: z.number().gt(0).lt(1),
       maxGoals: z

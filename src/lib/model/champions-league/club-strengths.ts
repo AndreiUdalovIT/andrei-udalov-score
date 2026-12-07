@@ -30,13 +30,25 @@ type GoalObservation = {
 };
 
 const millisecondsPerDay = 86_400_000;
-const longHalfLifeDays = 365;
-const recentHalfLifeDays = 90;
-const recentWindowDays = 180;
-const clubPenalty = 1;
-const recentPriorGoals = 15;
-const recentFormWeight = 1.5;
-const championsLeagueWeight = 3;
+export const championsLeagueClubStrengthSettings = {
+  longHalfLifeDays: 365,
+  recentHalfLifeDays: 90,
+  recentWindowDays: 180,
+  clubPenalty: 1,
+  recentPriorGoals: 15,
+  recentFormWeight: 1.5,
+  championsLeagueWeight: 3,
+};
+
+const {
+  longHalfLifeDays,
+  recentHalfLifeDays,
+  recentWindowDays,
+  clubPenalty,
+  recentPriorGoals,
+  recentFormWeight,
+  championsLeagueWeight,
+} = championsLeagueClubStrengthSettings;
 const maxFittingIterations = 60;
 const fittingTolerance = 1e-5;
 

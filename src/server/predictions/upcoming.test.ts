@@ -13,8 +13,12 @@ import {
   vi,
 } from 'vitest';
 
-import { championsLeagueDomesticModelVersion } from '@/lib/config/model-predictions';
+import {
+  championsLeagueClubModelVersion,
+  championsLeagueDomesticModelVersion,
+} from '@/lib/config/model-predictions';
 import { strengthModelOptions } from '@/lib/config/model-strengths';
+import { championsLeagueClubStrengthSettings } from '@/lib/model/champions-league/club-strengths';
 import { MATCH_STATUSES } from '@/lib/types/football';
 
 import * as schema from '../db/schema';
@@ -338,6 +342,73 @@ describe('upcoming prediction publication', () => {
         expect(adjusted?.expectedGoals.home).toBeGreaterThan(2);
         expect(adjusted?.expectedGoals.away).toBeLessThan(1);
       }
+    },
+  );
+
+  it.each([false, true])(
+    'uses the club model for supported league fixtures with previous-season CL history set to %s',
+    async (hasPriorSeason) => {
+      const european = { competitionId: 2001, stage: 'LEAGUE_STAGE' };
+      const finished = (
+        id: number,
+        age: number,
+        overrides: Partial<typeof schema.matches.$inferInsert> = {},
+      ) =>
+        fixture(id, {
+          status: 'FINISHED',
+          utcDate: new Date(window.dataCutoff.getTime() - age * 86_400_000),
+          lastUpdated: new Date(
+            window.dataCutoff.getTime() - (age - 1) * 86_400_000,
+          ),
+          homeGoals90: 2,
+          awayGoals90: 1,
+          ...overrides,
+        });
+      await database
+        .insert(schema.teamCompetitions)
+        .values([
+          ...[1, 4].map((teamId) => ({ competitionId: 2001, season: 2026, teamId })),
+          { competitionId: 2021, season: 2026, teamId: 4 },
+        ]);
+      await database.insert(schema.matches).values([
+        ...Array.from({ length: 6 }, (_, index) =>
+          finished(1000 + index, 10 + 3 * index),
+        ),
+        ...Array.from({ length: 6 }, (_, index) =>
+          finished(1100 + index, 11 + 3 * index, {
+            competitionId: 2021,
+            homeTeamId: 4,
+            awayTeamId: 3,
+          }),
+        ),
+        finished(1200, 3, { ...european, awayTeamId: 4 }),
+        ...(hasPriorSeason
+          ? [
+              finished(1201, 365, {
+                ...european,
+                season: 2025,
+                awayTeamId: 4,
+              }),
+            ]
+          : []),
+        fixture(1300, { ...european, awayTeamId: 4 }),
+      ]);
+
+      expect(await publishUpcomingPredictions('CL', 2026, window)).toEqual({
+        fixtureCount: 1,
+        publishedCount: 1,
+        skippedCount: 0,
+      });
+      const [saved] = await database.select().from(schema.predictions);
+      expect(saved?.matchId).toBe(1300);
+      expect(saved?.modelVersion).toBe(
+        hasPriorSeason
+          ? championsLeagueClubModelVersion
+          : championsLeagueDomesticModelVersion,
+      );
+      expect(saved?.modelOptions.clubStrengths).toEqual(
+        hasPriorSeason ? championsLeagueClubStrengthSettings : undefined,
+      );
     },
   );
 

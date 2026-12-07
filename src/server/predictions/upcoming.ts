@@ -8,6 +8,7 @@ import {
 } from '@/lib/config/competitions';
 import {
   championsLeagueDomesticModelVersion,
+  championsLeagueDomesticStartSeason,
   predictionModelConfig,
 } from '@/lib/config/model-predictions';
 import { strengthModelOptions } from '@/lib/config/model-strengths';
@@ -103,7 +104,7 @@ export async function publishUpcomingPredictions(
 
   const championsLeague = competitionCode === 'CL';
   const domesticTeamIds =
-    championsLeague && season >= 2026
+    championsLeague && season >= championsLeagueDomesticStartSeason
       ? [
           ...new Set(
             fixtures
@@ -137,7 +138,9 @@ export async function publishUpcomingPredictions(
     )?.away;
 
     const useDomestic =
-      championsLeague && season >= 2026 && stage === 'LEAGUE_STAGE';
+      championsLeague &&
+      season >= championsLeagueDomesticStartSeason &&
+      stage === 'LEAGUE_STAGE';
     const cl = championsLeague
       ? calculateChampionsLeagueGoals({
           league: strengths?.league ?? null,

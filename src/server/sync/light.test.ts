@@ -221,6 +221,61 @@ describe('light competition sync', () => {
     );
   });
 
+  it('waits for domestic matches and keeps publishing after one source fails', async () => {
+    mocks.syncCompetitionTeams.mockResolvedValueOnce({
+      ...premierLeague,
+      competitionCode: 'CL',
+    });
+    const dutchMatches =
+      Promise.withResolvers<Awaited<ReturnType<typeof syncCompetitionMatches>>>();
+    const loadingDutchMatches = Promise.withResolvers<void>();
+    mocks.syncCompetitionMatches
+      .mockResolvedValueOnce({ competitionCode: 'CL', matchCount: 2 })
+      .mockRejectedValueOnce(new Error('PPL unavailable'))
+      .mockImplementationOnce(() => {
+        loadingDutchMatches.resolve();
+        return dutchMatches.promise;
+      });
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const options = {
+        signal: new AbortController().signal,
+        requestCounter: { count: 0 },
+      };
+      const result = syncLightCompetitions(['CL'], options);
+      await loadingDutchMatches.promise;
+      expect(mocks.publishSyncedPredictions).not.toHaveBeenCalled();
+      dutchMatches.resolve({ competitionCode: 'DED', matchCount: 3 });
+
+      await result;
+      for (const code of ['PPL', 'DED']) {
+        expect(mocks.syncCompetitionTeams).toHaveBeenCalledWith(code, {
+          season: 2026,
+          ...options,
+        });
+        expect(mocks.syncCompetitionMatches).toHaveBeenCalledWith(code, {
+          season: 2026,
+          ...options,
+          dateFrom: '2026-12-24',
+          dateTo: '2027-01-07',
+        });
+      }
+      expect(mocks.syncCompetitionStandings).toHaveBeenCalledOnce();
+      expect(mocks.syncCompetitionScorers).toHaveBeenCalledOnce();
+      expect(mocks.publishSyncedPredictions).toHaveBeenCalledExactlyOnceWith(
+        [expect.objectContaining({ competitionCode: 'CL', season: 2026 })],
+        { signal: options.signal },
+      );
+      expect(warn).toHaveBeenCalledExactlyOnceWith(
+        'Could not update PPL 2026 for Champions League forecasts. Using available results.',
+      );
+    } finally {
+      log.mockRestore();
+      warn.mockRestore();
+    }
+  });
+
   it('propagates publication failure after completing all datasets', async () => {
     const error = new Error('prediction publication failed');
     mocks.publishSyncedPredictions.mockRejectedValueOnce(error);

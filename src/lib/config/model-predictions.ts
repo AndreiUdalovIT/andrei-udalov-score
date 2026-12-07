@@ -10,3 +10,4 @@ export const predictionModelConfig = {
 };
 
 export const championsLeagueDomesticModelVersion = 'poisson-cl-domestic-v1';
+export const championsLeagueDomesticStartSeason = 2026;

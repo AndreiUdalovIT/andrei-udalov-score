@@ -154,6 +154,53 @@ describe('full competition sync', () => {
     }
   });
 
+  it('loads the whole auxiliary season before publishing and skips already synced competitions', async () => {
+    mocks.syncCompetitionTeams
+      .mockResolvedValueOnce({ ...premierLeague, competitionCode: 'CL' })
+      .mockResolvedValueOnce({ ...premierLeague, competitionCode: 'PPL' })
+      .mockResolvedValueOnce({
+        ...premierLeague,
+        competitionCode: 'DED',
+        teamIds: [999],
+      });
+    const options = {
+      signal: new AbortController().signal,
+      requestCounter: { count: 0 },
+    };
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      await syncFullCompetitions(['CL', 'PPL'], options);
+      expect(mocks.syncCompetitionTeams.mock.calls.map(([code]) => code)).toEqual([
+        'CL',
+        'PPL',
+        'DED',
+      ]);
+      expect(mocks.syncCompetitionMatches.mock.calls.map(([code]) => code)).toEqual([
+        'CL',
+        'PPL',
+        'DED',
+      ]);
+      expect(mocks.syncCompetitionTeams).toHaveBeenLastCalledWith('DED', {
+        season: 2026,
+        ...options,
+      });
+      expect(mocks.syncCompetitionMatches).toHaveBeenLastCalledWith('DED', {
+        season: 2026,
+        ...options,
+      });
+      expect(mocks.syncCompetitionStandings).toHaveBeenCalledTimes(2);
+      expect(mocks.syncCompetitionScorers).toHaveBeenCalledTimes(2);
+      expect(mocks.syncTeamSquad).toHaveBeenCalledTimes(2);
+      expect(
+        mocks.publishSyncedPredictions.mock.invocationCallOrder[0],
+      ).toBeGreaterThan(
+        mocks.syncCompetitionMatches.mock.invocationCallOrder.at(-1)!,
+      );
+    } finally {
+      log.mockRestore();
+    }
+  });
+
   it('stops the run when a required dataset fails', async () => {
     const error = new Error('API unavailable');
     mocks.syncCompetitionMatches.mockRejectedValueOnce(error);

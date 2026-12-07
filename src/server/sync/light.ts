@@ -4,6 +4,7 @@ import type { ClientOptions } from '@/lib/football-data/client';
 
 import { publishSyncedPredictions } from '../predictions/upcoming';
 
+import { syncChampionsLeagueDomesticMatches } from './champions-league-domestic';
 import { parseCompetitionOptions } from './command-options';
 import { syncCompetitionMatches } from './matches';
 import { syncCompetitionScorers } from './scorers';
@@ -64,6 +65,11 @@ export async function syncLightCompetitions(
     });
   }
 
+  await syncChampionsLeagueDomesticMatches(competitions, {
+    signal,
+    requestCounter,
+    dates: { dateFrom, dateTo },
+  });
   await publishSyncedPredictions(competitions, { signal });
 
   return { dateFrom, dateTo, competitions };

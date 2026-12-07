@@ -15,6 +15,7 @@ import {
 } from 'vitest';
 
 import {
+  championsLeagueClubModelVersion,
   championsLeagueDomesticModelVersion,
   predictionModelConfig,
 } from '@/lib/config/model-predictions';
@@ -507,49 +508,52 @@ describe('published match prediction lookup', () => {
 });
 
 describe('match feed', () => {
-  it('shows the latest domestic CL prediction and still reads legacy forecasts', async () => {
-    await database
-      .insert(schema.competitions)
-      .values({ id: 2001, code: 'CL', name: 'Champions League' });
-    await database
-      .update(schema.matches)
-      .set({ competitionId: 2001, stage: 'LEAGUE_STAGE' })
-      .where(eq(schema.matches.id, 100));
-    const newer = calculateMatchProbabilities(
-      1,
-      2,
-      predictionModelConfig.distribution,
-    )!;
-    const cutoff = new Date(now.getTime() - 70_000);
-    await database.insert(schema.predictions).values([
-      prediction(),
-      prediction({
-        modelVersion: championsLeagueDomesticModelVersion,
-        dataCutoff: cutoff,
-        probabilities: newer,
-      }),
-      prediction({ matchId: 101 }),
-      prediction({
-        matchId: 101,
-        modelVersion: championsLeagueDomesticModelVersion,
-        dataCutoff: cutoff,
-        probabilities: newer,
-      }),
-    ]);
-    const rows = await getMatchFeed(
-      kickoffAt,
-      new Date(kickoffAt.getTime() + 60_000),
-    );
-    expect(rows.map((row) => [row.id, row.prediction?.favorite])).toEqual([
-      [100, 'away'],
-      [101, 'home'],
-    ]);
-    expect(await getCompetitionMatchFeed('CL', 2026)).toEqual([rows[0]]);
-    expect(
-      (await loadMatchPrediction(100, predictionModelConfig.version))?.probabilities
-        .favorite,
-    ).toBe('home');
-  });
+  it.each([championsLeagueDomesticModelVersion, championsLeagueClubModelVersion])(
+    'shows the latest CL prediction for %s and still reads legacy forecasts',
+    async (modelVersion) => {
+      await database
+        .insert(schema.competitions)
+        .values({ id: 2001, code: 'CL', name: 'Champions League' });
+      await database
+        .update(schema.matches)
+        .set({ competitionId: 2001, stage: 'LEAGUE_STAGE' })
+        .where(eq(schema.matches.id, 100));
+      const newer = calculateMatchProbabilities(
+        1,
+        2,
+        predictionModelConfig.distribution,
+      )!;
+      const cutoff = new Date(now.getTime() - 70_000);
+      await database.insert(schema.predictions).values([
+        prediction(),
+        prediction({
+          modelVersion,
+          dataCutoff: cutoff,
+          probabilities: newer,
+        }),
+        prediction({ matchId: 101 }),
+        prediction({
+          matchId: 101,
+          modelVersion,
+          dataCutoff: cutoff,
+          probabilities: newer,
+        }),
+      ]);
+      const rows = await getMatchFeed(
+        kickoffAt,
+        new Date(kickoffAt.getTime() + 60_000),
+      );
+      expect(rows.map((row) => [row.id, row.prediction?.favorite])).toEqual([
+        [100, 'away'],
+        [101, 'home'],
+      ]);
+      expect(await getCompetitionMatchFeed('CL', 2026)).toEqual([rows[0]]);
+      expect(
+        (await loadMatchPrediction(100, predictionModelConfig.version))
+          ?.probabilities.favorite,
+      ).toBe('home');
+    },
+  );
 
   it('includes the opening instant, excludes the end and keeps unknown opponents', async () => {
     const until = new Date(kickoffAt.getTime() + 60_000);

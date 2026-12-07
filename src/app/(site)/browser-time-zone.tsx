@@ -1,13 +1,12 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import { useEffect } from 'react';
+import { startTransition, useEffect } from 'react';
 
 import { browserTimeZoneCookie } from '@/lib/football/calendar-day';
 
-export function BrowserTimeZone({ stored }: { stored: string | undefined }) {
-  const router = useRouter();
+import { refreshBrowserTimeZone } from './refresh-browser-time-zone';
 
+export function BrowserTimeZone({ stored }: { stored: string | undefined }) {
   useEffect(() => {
     const timeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
     if (!timeZone || timeZone === (stored ?? 'UTC')) return;
@@ -18,8 +17,14 @@ export function BrowserTimeZone({ stored }: { stored: string | undefined }) {
 
     const secure = location.protocol === 'https:' ? '; secure' : '';
     document.cookie = `${cookie}; path=/; max-age=31536000; samesite=lax${secure}`;
-    if (canReadCookie()) router.refresh();
-  }, [router, stored]);
+    if (canReadCookie()) {
+      startTransition(() => {
+        void refreshBrowserTimeZone().catch(() => {
+          // Navigation can cancel the refresh. The next request will have the cookie.
+        });
+      });
+    }
+  }, [stored]);
 
   return null;
 }

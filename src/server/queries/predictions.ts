@@ -5,6 +5,7 @@ import { cacheLife, cacheTag } from 'next/cache';
 import { z } from 'zod';
 
 import {
+  championsLeagueClubModelVersion,
   championsLeagueDomesticModelVersion,
   predictionModelConfig,
 } from '@/lib/config/model-predictions';
@@ -30,7 +31,10 @@ export function publicPredictionVersions() {
     eq(predictions.modelVersion, predictionModelConfig.version),
     and(
       eq(competitions.code, 'CL'),
-      eq(predictions.modelVersion, championsLeagueDomesticModelVersion),
+      inArray(predictions.modelVersion, [
+        championsLeagueDomesticModelVersion,
+        championsLeagueClubModelVersion,
+      ]),
     ),
   );
 }

@@ -37,11 +37,14 @@ export default defineConfig({
   ],
   webServer: {
     // Build once for all projects; never reuse a server with a stale build.
-    command: 'pnpm build && pnpm start --hostname 127.0.0.1 --port 3100',
+    command: [
+      'pnpm build',
+      'node --import ./e2e/fixtures/match-database.mts node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3100',
+    ].join(' && '),
     url: baseURL,
     reuseExistingServer: false,
     timeout: 180_000,
     // Keep the component showcase available; time tests use a different browser zone.
-    env: { VERCEL_ENV: 'preview', TZ: 'UTC' },
+    env: { DATABASE_URL: '', VERCEL_ENV: 'preview', TZ: 'UTC' },
   },
 });

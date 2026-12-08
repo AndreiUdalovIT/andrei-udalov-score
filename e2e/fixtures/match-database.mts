@@ -1,0 +1,67 @@
+import { PGlite, types } from '@electric-sql/pglite';
+import { drizzle } from 'drizzle-orm/pglite';
+import { migrate } from 'drizzle-orm/pglite/migrator';
+
+const database = await PGlite.create();
+await migrate(drizzle(database), { migrationsFolder: 'src/server/db/migrations' });
+await database.exec(`
+  INSERT INTO competitions (id, code, name, current_matchday)
+  VALUES (2021, 'PL', 'Premier League', 4);
+
+  INSERT INTO teams (id, name, short_name, tla) VALUES
+    (901, 'Northbridge Athletic Football Club', 'Northbridge', 'NOR'),
+    (902, 'Westfield United Football Club', 'Westfield', 'WES');
+
+  INSERT INTO team_competitions (competition_id, season, team_id) VALUES
+    (2021, 2026, 901), (2021, 2026, 902);
+
+  INSERT INTO matches (
+    id, competition_id, season, matchday, stage, utc_date, status, home_team_id,
+    away_team_id, home_goals, away_goals, home_goals90, away_goals90, duration,
+    last_updated
+  ) VALUES (
+    900001, 2021, 2026, 4, 'REGULAR_SEASON', '2026-09-10 18:30+00', 'FINISHED',
+    901, 902, 2, 1, 2, 1, 'REGULAR', '2026-09-10 20:30+00'
+  );
+`);
+
+// Route the app's Neon HTTP queries to a real, in-memory PostgreSQL database.
+// Only this test process uses the fixture connection.
+process.env.DATABASE_URL = 'postgresql://test:test@ep-e2e.fixture.invalid/test';
+const fetchOutsideFixture = globalThis.fetch;
+const rawTextParsers = Object.fromEntries(
+  Object.keys(types.parsers).map((oid) => [oid, (value: string) => value]),
+);
+
+type FixtureQuery = { query: string; params: unknown[] };
+const queryOptions = { rowMode: 'array', parsers: rawTextParsers } as const;
+
+globalThis.fetch = async (input, init) => {
+  const url = input instanceof Request ? input.url : String(input);
+  if (url !== 'https://api.fixture.invalid/sql')
+    return fetchOutsideFixture(input, init);
+
+  const body: FixtureQuery | { queries: FixtureQuery[] } = await new Request(
+    input,
+    init,
+  ).json();
+  try {
+    if ('queries' in body) {
+      const results = await database.transaction(async (transaction) => {
+        const responses = [];
+        for (const { query, params } of body.queries) {
+          responses.push(await transaction.query(query, params, queryOptions));
+        }
+        return responses;
+      });
+      return Response.json({ results });
+    }
+
+    return Response.json(
+      await database.query(body.query, body.params, queryOptions),
+    );
+  } catch (error) {
+    console.error('E2E database query failed', error);
+    return Response.json({ message: 'E2E database query failed' }, { status: 400 });
+  }
+};

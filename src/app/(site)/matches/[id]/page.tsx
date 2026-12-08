@@ -1,10 +1,113 @@
 import type { Metadata } from 'next';
-import { Swords } from 'lucide-react';
+import { notFound } from 'next/navigation';
+import { Suspense } from 'react';
 
-import { ComingSoon } from '@/app/(site)/coming-soon';
+import { EmptyState } from '@/components/common/empty-state';
+import { LocalTime } from '@/components/common/local-time';
+import { MatchStatus, statusKind } from '@/components/football/match-status';
+import { TeamLogo } from '@/components/football/team-logo';
+import { Skeleton } from '@/components/ui/skeleton';
+import { getMatch } from '@/server/queries/matches';
 
 export const metadata: Metadata = { title: 'Матч' };
 
-export default function MatchPage() {
-  return <ComingSoon title="Матч" icon={Swords} stage={3} />;
+const kickoffFormat: Intl.DateTimeFormatOptions = {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+};
+
+async function MatchContent({ params }: PageProps<'/matches/[id]'>) {
+  const { id } = await params;
+  const matchId = Number(id);
+  if (!/^[1-9]\d*$/.test(id) || matchId > 2_147_483_647) notFound();
+
+  if (!process.env.DATABASE_URL) {
+    return <EmptyState title="Данные матча недоступны" />;
+  }
+
+  const match = await getMatch(matchId);
+  if (!match) notFound();
+
+  const kickoff = match.utcDate.toISOString();
+  const kind = statusKind(match.status);
+  const hasScore =
+    (kind === 'live' || kind === 'suspended' || kind === 'finished') &&
+    match.homeGoals !== null &&
+    match.awayGoals !== null;
+  const score = hasScore ? `${match.homeGoals} : ${match.awayGoals}` : null;
+  const homeName = match.homeTeam?.name ?? 'Хозяева пока неизвестны';
+  const awayName = match.awayTeam?.name ?? 'Гости пока неизвестны';
+
+  return (
+    <header
+      className="space-y-4 rounded-lg border border-border bg-card p-4 text-center
+        sm:p-6"
+    >
+      <h1 className="sr-only">
+        {homeName} — {awayName}
+      </h1>
+      <div className="flex flex-col items-center gap-1">
+        <p className="text-body font-semibold">{match.competition.name}</p>
+        <LocalTime
+          value={kickoff}
+          options={kickoffFormat}
+          className="text-caption text-muted-foreground"
+        />
+        {kind === 'upcoming' ? (
+          <span className="text-caption text-muted-foreground">Запланирован</span>
+        ) : (
+          <MatchStatus status={match.status} kickoff={kickoff} />
+        )}
+      </div>
+      <div
+        className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start
+          gap-2 sm:gap-6"
+      >
+        <div className="flex min-w-0 flex-col items-center gap-2">
+          <TeamLogo
+            src={match.homeTeam?.crest}
+            name={homeName}
+            tla={match.homeTeam?.tla}
+            size={40}
+          />
+          <span className="text-body font-semibold wrap-anywhere">{homeName}</span>
+        </div>
+        <p
+          className="flex h-10 items-center justify-center gap-1 text-score
+            whitespace-nowrap tabular-nums sm:text-2xl"
+        >
+          <span className="sr-only">{score ? 'Счёт ' : 'Счёт пока недоступен'}</span>
+          {score ?? <span aria-hidden="true">—</span>}
+        </p>
+        <div className="flex min-w-0 flex-col items-center gap-2">
+          <TeamLogo
+            src={match.awayTeam?.crest}
+            name={awayName}
+            tla={match.awayTeam?.tla}
+            size={40}
+          />
+          <span className="text-body font-semibold wrap-anywhere">{awayName}</span>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+export default function MatchPage(props: PageProps<'/matches/[id]'>) {
+  return (
+    <Suspense
+      fallback={
+        <Skeleton
+          role="status"
+          aria-label="Загрузка матча"
+          className="h-52 rounded-lg"
+        />
+      }
+    >
+      <MatchContent {...props} />
+    </Suspense>
+  );
 }

@@ -5,7 +5,9 @@ import { cacheLife, cacheTag } from 'next/cache';
 
 import { getCompetitionSeasonConfig } from '@/lib/config/competition-seasons';
 import type { CompetitionCode } from '@/lib/config/competitions';
+import { domesticLeagueClubCompetitionCodes } from '@/lib/config/model-predictions';
 import { strengthModelOptions } from '@/lib/config/model-strengths';
+import { fitDomesticLeagueClubStrengths } from '@/lib/model/champions-league/club-strengths';
 import {
   calculateExpectedGoals,
   type ExpectedGoals,
@@ -274,6 +276,7 @@ function calculatePremierLeaguePromotionStrengths(
 type CompetitionStrengthOptions = PromotionAdjustmentOptions & {
   /** Keep regularized rates for venues with limited observed results. */
   allowLowData?: boolean;
+  includeDomesticClubRates?: boolean;
 };
 
 function calculateCompetitionStrengths(
@@ -286,6 +289,20 @@ function calculateCompetitionStrengths(
   const previousMatches = selectTrainingMatches(data.previousMatches, before);
   const trainingMatches = [...previousMatches, ...currentMatches];
   const previousTeamIds = new Set(data.previousTeamIds);
+  const domesticClubCode = options.includeDomesticClubRates
+    ? domesticLeagueClubCompetitionCodes.find((code) => code === competitionCode)
+    : undefined;
+  const fitDomesticRates =
+    domesticClubCode && previousMatches.length > 0
+      ? fitDomesticLeagueClubStrengths(
+          trainingMatches.map((match) => ({
+            ...match,
+            competitionCode: domesticClubCode,
+          })),
+          before,
+          domesticClubCode,
+        )
+      : null;
   const teamsWithoutPreviousMembership = data.teamIds.filter(
     (teamId) => !previousTeamIds.has(teamId),
   );
@@ -337,6 +354,12 @@ function calculateCompetitionStrengths(
       };
     }),
     promotion: promotion?.details ?? null,
+    domesticClubRates: fitDomesticRates
+      ? (homeTeamId: number, awayTeamId: number) =>
+          previousTeamIds.has(homeTeamId) && previousTeamIds.has(awayTeamId)
+            ? fitDomesticRates(homeTeamId, awayTeamId)
+            : null
+      : null,
   };
 }
 

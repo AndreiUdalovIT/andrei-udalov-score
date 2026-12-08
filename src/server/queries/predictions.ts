@@ -7,6 +7,8 @@ import { z } from 'zod';
 import {
   championsLeagueClubModelVersion,
   championsLeagueDomesticModelVersion,
+  domesticLeagueClubCompetitionCodes,
+  domesticLeagueClubModelVersion,
   predictionModelConfig,
 } from '@/lib/config/model-predictions';
 import { assessPredictionResult } from '@/lib/model/prediction-result';
@@ -29,6 +31,10 @@ export const publishedPredictionOrder = [
 export function publicPredictionVersions() {
   return or(
     eq(predictions.modelVersion, predictionModelConfig.version),
+    and(
+      inArray(competitions.code, domesticLeagueClubCompetitionCodes),
+      eq(predictions.modelVersion, domesticLeagueClubModelVersion),
+    ),
     and(
       eq(competitions.code, 'CL'),
       inArray(predictions.modelVersion, [

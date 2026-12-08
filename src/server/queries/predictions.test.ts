@@ -17,6 +17,7 @@ import {
 import {
   championsLeagueClubModelVersion,
   championsLeagueDomesticModelVersion,
+  domesticLeagueClubModelVersion,
   predictionModelConfig,
 } from '@/lib/config/model-predictions';
 import { strengthModelOptions } from '@/lib/config/model-strengths';
@@ -554,6 +555,45 @@ describe('match feed', () => {
       ).toBe('home');
     },
   );
+
+  it('shows the latest domestic club publication only for enabled leagues', async () => {
+    await database
+      .insert(schema.competitions)
+      .values({ id: 2002, code: 'BL1', name: 'Bundesliga' });
+    await database
+      .update(schema.matches)
+      .set({ competitionId: 2002 })
+      .where(eq(schema.matches.id, 101));
+    const newer = calculateMatchProbabilities(
+      1,
+      2,
+      predictionModelConfig.distribution,
+    )!;
+    const dataCutoff = new Date(now.getTime() - 70_000);
+    await database.insert(schema.predictions).values([
+      prediction(),
+      prediction({ matchId: 101 }),
+      ...[100, 101].map((matchId) =>
+        prediction({
+          matchId,
+          modelVersion: domesticLeagueClubModelVersion,
+          dataCutoff,
+          probabilities: newer,
+        }),
+      ),
+    ]);
+
+    const rows = await getMatchFeed(
+      kickoffAt,
+      new Date(kickoffAt.getTime() + 60_000),
+    );
+    expect(rows.map((row) => [row.id, row.prediction?.favorite])).toEqual([
+      [100, 'away'],
+      [101, 'home'],
+    ]);
+    expect(await getCompetitionMatchFeed('PL', 2026)).toEqual([rows[0]]);
+    expect(await getCompetitionMatchFeed('BL1', 2026)).toEqual([rows[1]]);
+  });
 
   it('includes the opening instant, excludes the end and keeps unknown opponents', async () => {
     const until = new Date(kickoffAt.getTime() + 60_000);

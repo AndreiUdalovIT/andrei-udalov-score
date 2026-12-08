@@ -16,7 +16,10 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
-import type { championsLeagueClubStrengthSettings } from '@/lib/model/champions-league/club-strengths';
+import type {
+  championsLeagueClubStrengthSettings,
+  domesticLeagueClubStrengthSettings,
+} from '@/lib/model/champions-league/club-strengths';
 import type { StoredChampionsLeagueForecast } from '@/lib/model/champions-league/knockout-snapshot';
 import type { ExpectedGoals } from '@/lib/model/expected-goals';
 import type { LeagueSimulationResult } from '@/lib/model/league-simulation';
@@ -184,6 +187,7 @@ export const predictions = pgTable(
         strengths: PromotionAdjustmentOptions;
         distribution: PoissonDistributionOptions;
         clubStrengths?: typeof championsLeagueClubStrengthSettings;
+        domesticClubStrengths?: typeof domesticLeagueClubStrengthSettings;
         /** Input availability recorded for observed retrospective forecasts. */
         resultAvailability?: { mode: 'observed'; delayHours: null };
       }>()

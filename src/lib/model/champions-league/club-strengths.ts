@@ -45,7 +45,6 @@ export const championsLeagueClubStrengthSettings = {
 const {
   recentHalfLifeDays,
   recentWindowDays,
-  clubPenalty,
   recentPriorGoals,
   championsLeagueWeight,
 } = championsLeagueClubStrengthSettings;
@@ -88,7 +87,7 @@ function getOrCreate<Key, Value>(
   return value;
 }
 
-function updateClubEffect(effect: ClubEffect) {
+function updateClubEffect(effect: ClubEffect, clubPenalty: number) {
   const step = boundedStep(
     (effect.goals - effect.expected - clubPenalty * effect.logRate) /
       (effect.expected + clubPenalty),
@@ -105,6 +104,7 @@ function goalRate(attack: ClubEffect, defence: ClubEffect, venue: VenueEffect) {
 export const domesticLeagueClubStrengthSettings = {
   longHalfLifeDays: 730,
   recentFormWeight: 0,
+  clubPenalty: 1,
 };
 
 type ClubStrengthForecast = (
@@ -115,7 +115,9 @@ type ClubStrengthForecast = (
 type ClubStrengthSettings = Readonly<{
   longHalfLifeDays: number;
   recentFormWeight: number;
+  clubPenalty: number;
 }>;
+
 export function fitChampionsLeagueClubStrengths(
   matches: readonly ClubStrengthMatch[],
   cutoff: Date,
@@ -146,7 +148,7 @@ function fitClubStrengths(
   matches: readonly ClubStrengthMatch[],
   cutoff: Date,
   competitionCode: SiteCompetitionCode,
-  { longHalfLifeDays, recentFormWeight }: ClubStrengthSettings,
+  { longHalfLifeDays, recentFormWeight, clubPenalty }: ClubStrengthSettings,
 ): ClubStrengthForecast {
   const teams = new Map<number, { attack: ClubEffect; defence: ClubEffect }>();
   const competitions = new Map<string, { home: VenueEffect; away: VenueEffect }>();
@@ -233,7 +235,7 @@ function fitClubStrengths(
 
     let largestStep = 0;
     for (const { attack } of teams.values()) {
-      largestStep = Math.max(largestStep, updateClubEffect(attack));
+      largestStep = Math.max(largestStep, updateClubEffect(attack, clubPenalty));
     }
 
     for (const row of observations) {
@@ -241,7 +243,7 @@ function fitClubStrengths(
       row.defence.expected += row.fitted;
     }
     for (const { defence } of teams.values()) {
-      largestStep = Math.max(largestStep, updateClubEffect(defence));
+      largestStep = Math.max(largestStep, updateClubEffect(defence, clubPenalty));
     }
 
     for (const row of observations) {

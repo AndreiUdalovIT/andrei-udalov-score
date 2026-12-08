@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { MatchForecast } from './match-forecast';
@@ -29,6 +29,10 @@ const published = {
       favorite: 'home',
       over25: 0.62,
       bothTeamsToScore: 0.48,
+      probabilities: [
+        [0.1, 0.05, 0, 0, 0, 0, 0.06],
+        [0.4, 0.39, 0, 0, 0, 0, 0],
+      ],
     },
   },
   assessment: null,
@@ -53,6 +57,20 @@ it('shows the saved forecast for the displayed fixture', async () => {
   expect(screen.getByText('Обе забьют')).toBeVisible();
   expect(screen.getByText(/^62\s*%$/)).toBeVisible();
   expect(screen.getByText(/^48\s*%$/)).toBeVisible();
+});
+
+it('shows score probabilities with the home team on rows and accounts for scores outside the matrix', async () => {
+  lookup.mockResolvedValue(published);
+
+  render(await MatchForecast({ match }));
+
+  const table = screen.getByRole('table', { name: 'Вероятности точного счёта' });
+  const rows = within(table).getAllByRole('row');
+  expect(rows).toHaveLength(8);
+  expect(within(rows[2]!).getAllByRole('cell')[1]).toHaveTextContent('5%');
+  expect(within(rows[3]!).getAllByRole('cell')[0]).toHaveTextContent('40%');
+  expect(within(rows[7]!).getAllByRole('cell')[5]).toHaveTextContent('0%');
+  expect(screen.getByText('6+ голов хотя бы у одной команды — 6%')).toBeVisible();
 });
 
 it('does not attach a forecast for a different kickoff or participants', async () => {

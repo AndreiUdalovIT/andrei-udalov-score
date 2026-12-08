@@ -8,6 +8,8 @@ import { roundOutcomePercentages } from '@/lib/model/outcome-percentages';
 import type { matches } from '@/server/db/schema';
 import { getMatchPredictionAssessment } from '@/server/queries/predictions';
 
+import { ScoreHeatmap } from './score-heatmap';
+
 type MatchForecastFixture = Pick<
   typeof matches.$inferSelect,
   'id' | 'homeTeamId' | 'awayTeamId' | 'status' | 'utcDate'
@@ -106,6 +108,7 @@ export async function MatchForecast({ match }: { match: MatchForecastFixture }) 
           </dd>
         </div>
       </dl>
+      <ScoreHeatmap probabilities={probabilities.probabilities} />
       {expectedGoals.lowData && (
         <p className="text-caption text-muted-foreground">Мало данных по командам</p>
       )}

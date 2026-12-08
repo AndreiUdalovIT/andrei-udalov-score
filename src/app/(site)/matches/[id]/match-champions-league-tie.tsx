@@ -39,6 +39,12 @@ export async function MatchChampionsLeagueTie({
     );
   }
 
+  const firstTeamProbability = tie?.advancement?.probabilities?.firstTeam;
+  const firstTeamPercent =
+    firstTeamProbability === undefined
+      ? undefined
+      : Math.round(firstTeamProbability * 100);
+
   return (
     <section
       aria-labelledby="champions-league-tie-title"
@@ -109,6 +115,44 @@ export async function MatchChampionsLeagueTie({
               </li>
             ))}
           </ol>
+          {tie.advancement && (
+            <div className="space-y-2 border-t border-border pt-3">
+              <h3 className="text-body-sm font-semibold">Вероятность прохода</h3>
+              {firstTeamPercent !== undefined ? (
+                <>
+                  <dl className="grid gap-2 sm:grid-cols-2">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <dt className="text-body-sm wrap-anywhere">
+                        {tie.legs[0].home}
+                      </dt>
+                      <dd className="shrink-0 font-semibold tabular-nums">
+                        {firstTeamPercent}%
+                      </dd>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <dt className="text-body-sm wrap-anywhere">
+                        {tie.legs[0].away}
+                      </dt>
+                      <dd className="shrink-0 font-semibold tabular-nums">
+                        {100 - firstTeamPercent}%
+                      </dd>
+                    </div>
+                  </dl>
+                  <p className="text-caption text-muted-foreground">
+                    {tie.advancement.firstLegPlayed
+                      ? 'По счёту первого матча и прогнозу на ответный.'
+                      : 'По предматчевым прогнозам на оба матча.'}{' '}
+                    Модель учитывает дополнительное время и даёт равные шансы в серии
+                    пенальти.
+                  </p>
+                </>
+              ) : (
+                <p className="text-caption text-muted-foreground">
+                  Пока нет прогноза на каждый из оставшихся матчей пары.
+                </p>
+              )}
+            </div>
+          )}
         </>
       ) : (
         <p className="text-body-sm text-muted-foreground">

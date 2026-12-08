@@ -676,6 +676,7 @@ describe('Champions League tie', () => {
       penalties: { home: 5, away: 4 },
     });
     expect(pair?.aggregate).toEqual({ firstTeam: 3, secondTeam: 3, complete: true });
+    expect(pair?.advancement).toBeNull();
 
     await database
       .update(schema.matches)
@@ -692,6 +693,69 @@ describe('Champions League tie', () => {
 
     await database.insert(schema.matches).values({ ...first, id: 404 });
     expect(await getChampionsLeagueTie(2026, 'LAST_16', 401, 57, 61)).toBeNull();
+  });
+
+  it('estimates advancement with the return venue and then uses the actual first-leg result', async () => {
+    await database
+      .insert(schema.competitions)
+      .values({ id: 2001, code: 'CL', name: 'Champions League' });
+    await database
+      .update(schema.matches)
+      .set({ competitionId: 2001, stage: 'LAST_16' })
+      .where(eq(schema.matches.id, 100));
+    const returnKickoff = new Date(kickoffAt.getTime() + 7 * 86_400_000);
+    await database
+      .update(schema.matches)
+      .set({
+        competitionId: 2001,
+        stage: 'LAST_16',
+        homeTeamId: 61,
+        awayTeamId: 57,
+        utcDate: returnKickoff,
+      })
+      .where(eq(schema.matches.id, 101));
+    const returnForecast = {
+      matchId: 101,
+      homeTeamId: 61,
+      awayTeamId: 57,
+      kickoffAt: returnKickoff,
+    };
+    await database.insert(schema.predictions).values([
+      prediction(),
+      prediction({
+        ...returnForecast,
+        source: 'backtest',
+        publishedAt: null,
+      }),
+    ]);
+    const pair = () => getChampionsLeagueTie(2026, 'LAST_16', 100, 57, 61);
+    expect((await pair())?.advancement).toEqual({
+      firstLegPlayed: false,
+      probabilities: null,
+    });
+
+    await database.insert(schema.predictions).values(prediction(returnForecast));
+    const before = (await pair())?.advancement;
+    expect(before?.firstLegPlayed).toBe(false);
+    // Regulation rates cancel across both venues. Extra time favors the return-leg host.
+    expect(before?.probabilities?.secondTeam).toBeGreaterThan(0.5);
+    expect(
+      (await getChampionsLeagueTie(2026, 'LAST_16', 101, 61, 57))?.advancement,
+    ).toEqual(before);
+
+    await database
+      .update(schema.matches)
+      .set({ status: 'FINISHED', homeGoals: 2, awayGoals: 0 })
+      .where(eq(schema.matches.id, 100));
+    const after = (await pair())?.advancement;
+    expect(after?.firstLegPlayed).toBe(true);
+    expect(after?.probabilities?.firstTeam).toBeGreaterThan(0.65);
+
+    await database
+      .update(schema.matches)
+      .set({ status: 'IN_PLAY' })
+      .where(eq(schema.matches.id, 101));
+    expect((await pair())?.advancement).toBeNull();
   });
 });
 

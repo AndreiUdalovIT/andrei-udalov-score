@@ -7,6 +7,7 @@ import { LocalTime } from '@/components/common/local-time';
 import { MatchStatus, statusKind } from '@/components/football/match-status';
 import { TeamLogo } from '@/components/football/team-logo';
 import { Skeleton } from '@/components/ui/skeleton';
+import { readScoreWithoutShootout } from '@/lib/football/match-score';
 import { isChampionsLeagueTwoLegStage } from '@/lib/model/champions-league/knockout-observation';
 import { getMatch } from '@/server/queries/matches';
 
@@ -40,11 +41,22 @@ async function MatchContent({ params }: PageProps<'/matches/[id]'>) {
 
   const kickoff = match.utcDate.toISOString();
   const kind = statusKind(match.status);
-  const hasScore =
-    (kind === 'live' || kind === 'suspended' || kind === 'finished') &&
-    match.homeGoals !== null &&
-    match.awayGoals !== null;
-  const score = hasScore ? `${match.homeGoals} : ${match.awayGoals}` : null;
+  const canShowScore =
+    kind === 'live' || kind === 'suspended' || kind === 'finished';
+  const score = canShowScore ? readScoreWithoutShootout(match) : null;
+  const hasAdditionalPeriods =
+    match.duration !== 'REGULAR' ||
+    match.status === 'EXTRA_TIME' ||
+    match.status === 'PENALTY_SHOOTOUT';
+  const regularScore =
+    canShowScore &&
+    hasAdditionalPeriods &&
+    match.homeGoals90 !== null &&
+    match.awayGoals90 !== null
+      ? `${match.homeGoals90} : ${match.awayGoals90}`
+      : null;
+  const finishedInExtraTime =
+    match.status === 'FINISHED' && match.duration === 'EXTRA_TIME' && score !== null;
   const homeName = match.homeTeam?.name ?? 'Хозяева пока неизвестны';
   const awayName = match.awayTeam?.name ?? 'Гости пока неизвестны';
 
@@ -67,7 +79,7 @@ async function MatchContent({ params }: PageProps<'/matches/[id]'>) {
           {kind === 'upcoming' ? (
             <span className="text-caption text-muted-foreground">Запланирован</span>
           ) : (
-            <MatchStatus status={match.status} kickoff={kickoff} />
+            <MatchStatus status={match.status} kickoff={kickoff} showPhase />
           )}
         </div>
         <div
@@ -90,7 +102,11 @@ async function MatchContent({ params }: PageProps<'/matches/[id]'>) {
             <span className="sr-only">
               {score ? 'Счёт ' : 'Счёт пока недоступен'}
             </span>
-            {score ?? <span aria-hidden="true">—</span>}
+            {score ? (
+              `${score.home} : ${score.away}`
+            ) : (
+              <span aria-hidden="true">—</span>
+            )}
           </p>
           <div className="flex min-w-0 flex-col items-center gap-2">
             <TeamLogo
@@ -102,6 +118,20 @@ async function MatchContent({ params }: PageProps<'/matches/[id]'>) {
             <span className="text-body font-semibold wrap-anywhere">{awayName}</span>
           </div>
         </div>
+        {(regularScore || score?.penalties || finishedInExtraTime) && (
+          <div
+            className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-caption
+              text-muted-foreground tabular-nums"
+          >
+            {finishedInExtraTime && <p>После дополнительного времени</p>}
+            {regularScore && <p>За 90 минут {regularScore}</p>}
+            {score?.penalties && (
+              <p>
+                По пенальти {score.penalties.home} : {score.penalties.away}
+              </p>
+            )}
+          </div>
+        )}
       </header>
       <Suspense
         fallback={

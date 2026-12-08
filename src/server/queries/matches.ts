@@ -21,6 +21,7 @@ import {
   type CompetitionCode,
 } from '@/lib/config/competitions';
 import { predictionModelConfig } from '@/lib/config/model-predictions';
+import { readScoreWithoutShootout } from '@/lib/football/match-score';
 import type { StandingsVenue } from '@/lib/football/venue-stats';
 import { orderTwoLegFixtures } from '@/lib/model/champions-league/knockout-fixtures';
 import { isChampionsLeagueTwoLegStage } from '@/lib/model/champions-league/knockout-observation';
@@ -257,45 +258,6 @@ export async function getHeadToHead(
   }
 }
 
-type TieScoreFields = Pick<
-  typeof matches.$inferSelect,
-  | 'status'
-  | 'duration'
-  | 'homeGoals'
-  | 'awayGoals'
-  | 'homePenalties'
-  | 'awayPenalties'
->;
-
-function readCompletedLegScore(row: TieScoreFields) {
-  const { status, duration, homeGoals, awayGoals, homePenalties, awayPenalties } =
-    row;
-  if (
-    (status !== 'FINISHED' && status !== 'AWARDED') ||
-    homeGoals === null ||
-    awayGoals === null
-  ) {
-    return null;
-  }
-  if (duration !== 'PENALTY_SHOOTOUT') {
-    return { home: homeGoals, away: awayGoals, penalties: null };
-  }
-  if (
-    homePenalties === null ||
-    awayPenalties === null ||
-    homePenalties > homeGoals ||
-    awayPenalties > awayGoals
-  ) {
-    return null;
-  }
-  // The provider's fullTime includes shootout goals. They are separate from the aggregate.
-  return {
-    home: homeGoals - homePenalties,
-    away: awayGoals - awayPenalties,
-    penalties: { home: homePenalties, away: awayPenalties },
-  };
-}
-
 type TieFixture = Pick<
   typeof matches.$inferSelect,
   'id' | 'status' | 'utcDate' | 'homeTeamId' | 'awayTeamId'
@@ -369,7 +331,10 @@ export async function getChampionsLeagueTie(
       status: row.status,
       home: row.homeTeam?.shortName ?? '—',
       away: row.awayTeam?.shortName ?? '—',
-      score: readCompletedLegScore(row),
+      score:
+        row.status === 'FINISHED' || row.status === 'AWARDED'
+          ? readScoreWithoutShootout(row)
+          : null,
     });
     const [firstFixture, secondFixture] = fixtures;
     const first = toLeg(firstFixture);

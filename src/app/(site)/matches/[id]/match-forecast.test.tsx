@@ -1,5 +1,8 @@
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
+
+import { domesticLeagueClubModelVersion } from '@/lib/config/model-predictions';
 
 import { MatchForecast } from './match-forecast';
 
@@ -10,6 +13,7 @@ vi.mock('@/server/queries/predictions', () => ({
 }));
 
 const kickoffAt = new Date('2026-12-10T20:00:00Z');
+const dataCutoff = new Date('2026-12-09T12:00:00Z');
 const match = {
   id: 100,
   homeTeamId: 57,
@@ -21,6 +25,8 @@ const match = {
 const published = {
   prediction: {
     kickoffAt,
+    dataCutoff,
+    modelVersion: domesticLeagueClubModelVersion,
     homeTeamId: 57,
     awayTeamId: 61,
     expectedGoals: { home: 1.7, away: 0.85, lowData: false },
@@ -29,6 +35,7 @@ const published = {
       favorite: 'home',
       over25: 0.62,
       bothTeamsToScore: 0.48,
+      topScores: [{ homeGoals: 1, awayGoals: 0, probability: 0.4 }],
       probabilities: [
         [0.1, 0.05, 0, 0, 0, 0, 0.06],
         [0.4, 0.39, 0, 0, 0, 0, 0],
@@ -71,6 +78,26 @@ it('shows score probabilities with the home team on rows and accounts for scores
   expect(within(rows[3]!).getAllByRole('cell')[0]).toHaveTextContent('40%');
   expect(within(rows[7]!).getAllByRole('cell')[5]).toHaveTextContent('0%');
   expect(screen.getByText('6+ голов хотя бы у одной команды — 6%')).toBeVisible();
+});
+
+it('explains the saved model, data cutoff, most likely outcome and exact score', async () => {
+  lookup.mockResolvedValue(published);
+
+  render(await MatchForecast({ match }));
+
+  const summary = screen.getByText('Как рассчитан прогноз');
+  const details = summary.closest('details')!;
+  expect(details).not.toHaveAttribute('open');
+  await userEvent.click(summary);
+  expect(details).toHaveAttribute('open');
+  expect(within(details).getByText(/с учётом силы соперников/)).toBeVisible();
+  expect(within(details).getByText('Победа хозяев · 54%')).toBeVisible();
+  expect(within(details).getByText(/^1 : 0 · 40\s*%$/)).toBeVisible();
+  expect(within(details).getByText(domesticLeagueClubModelVersion)).toBeVisible();
+  expect(details.querySelector('time')).toHaveAttribute(
+    'datetime',
+    dataCutoff.toISOString(),
+  );
 });
 
 it('does not attach a forecast for a different kickoff or participants', async () => {

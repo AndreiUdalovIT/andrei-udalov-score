@@ -3,11 +3,13 @@ import 'server-only';
 import {
   and,
   asc,
+  desc,
   eq,
   getTableColumns,
   gte,
   inArray,
   lt,
+  or,
   sql,
   type SQL,
 } from 'drizzle-orm';
@@ -18,9 +20,11 @@ import {
   siteCompetitionCodes,
   type CompetitionCode,
 } from '@/lib/config/competitions';
+import type { StandingsVenue } from '@/lib/football/venue-stats';
 import type { MatchProbabilities } from '@/lib/model/match-probabilities';
 import { roundOutcomePercentages } from '@/lib/model/outcome-percentages';
 import { assessPredictionResult } from '@/lib/model/prediction-result';
+import type { Result } from '@/lib/types/football';
 
 import { footballCacheTags } from '../cache-tags';
 import { db } from '../db/client';
@@ -91,6 +95,94 @@ export async function getCompetitionMatches(
     return rows;
   } catch {
     throw new Error('competition matches could not be loaded');
+  }
+}
+
+export type MatchFormGame = {
+  id: number;
+  kickoff: string;
+  opponent: string;
+  venue: Exclude<StandingsVenue, 'all'>;
+  goalsFor: number;
+  goalsAgainst: number;
+  result: Result;
+};
+
+export type MatchFormHistory = Readonly<
+  Record<StandingsVenue, readonly MatchFormGame[]>
+>;
+
+/** Up to five regulation-time results per venue in this tournament before kickoff. */
+export async function getMatchForm(
+  competitionId: number,
+  season: number,
+  before: Date,
+  homeTeamId: number,
+  awayTeamId: number,
+) {
+  'use cache';
+
+  cacheLife('minutes');
+  cacheTag(footballCacheTags.matches, footballCacheTags.teams);
+
+  try {
+    const teamIds = [homeTeamId, awayTeamId];
+    const rows = await selectMatches()
+      .where(
+        and(
+          eq(matches.competitionId, competitionId),
+          inArray(matches.season, [season - 1, season]),
+          eq(matches.status, 'FINISHED'),
+          lt(matches.utcDate, before),
+          or(
+            inArray(matches.homeTeamId, teamIds),
+            inArray(matches.awayTeamId, teamIds),
+          ),
+        ),
+      )
+      .orderBy(desc(matches.utcDate), desc(matches.id));
+
+    const forTeam = (teamId: number): MatchFormHistory => {
+      const games = rows.flatMap((row): MatchFormGame[] => {
+        const atHome = row.homeTeamId === teamId;
+        if (
+          (!atHome && row.awayTeamId !== teamId) ||
+          row.homeGoals90 === null ||
+          row.awayGoals90 === null
+        ) {
+          return [];
+        }
+
+        const opponent = atHome ? row.awayTeam : row.homeTeam;
+        if (!opponent || opponent.id === teamId) return [];
+        const goalsFor = atHome ? row.homeGoals90 : row.awayGoals90;
+        const goalsAgainst = atHome ? row.awayGoals90 : row.homeGoals90;
+
+        return [
+          {
+            id: row.id,
+            kickoff: row.utcDate.toISOString(),
+            opponent: opponent.shortName,
+            venue: atHome ? 'home' : 'away',
+            goalsFor,
+            goalsAgainst,
+            result:
+              goalsFor === goalsAgainst ? 'D' : goalsFor > goalsAgainst ? 'W' : 'L',
+          },
+        ];
+      });
+
+      return {
+        all: games.slice(0, 5),
+        home: games.filter(({ venue }) => venue === 'home').slice(0, 5),
+        away: games.filter(({ venue }) => venue === 'away').slice(0, 5),
+      };
+    };
+
+    return { home: forTeam(homeTeamId), away: forTeam(awayTeamId) };
+  } catch {
+    // Driver errors may contain connection details or query parameters.
+    throw new Error('match form could not be loaded');
   }
 }
 

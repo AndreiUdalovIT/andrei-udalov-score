@@ -25,7 +25,7 @@ import { calculateMatchProbabilities } from '@/lib/model/match-probabilities';
 import { MATCH_STATUSES } from '@/lib/types/football';
 
 import * as schema from '../db/schema';
-import { getCompetitionMatchFeed, getMatchFeed } from './matches';
+import { getCompetitionMatchFeed, getMatchFeed, getMatchForm } from './matches';
 import {
   getMatchPrediction,
   getMatchPredictionAssessment,
@@ -505,6 +505,61 @@ describe('published match prediction lookup', () => {
     });
     expect(cacheLife).toHaveBeenCalledExactlyOnceWith('minutes');
     expect(cacheTag).toHaveBeenCalledExactlyOnceWith('football:matches');
+  });
+});
+
+describe('match form', () => {
+  it('uses the last five prior results per venue from the same tournament', async () => {
+    const [opening] = await database
+      .select()
+      .from(schema.matches)
+      .where(eq(schema.matches.id, 100));
+    if (!opening) throw new Error('missing opening match fixture');
+    await database
+      .insert(schema.competitions)
+      .values({ id: 2014, code: 'PD', name: 'La Liga' });
+
+    const finished = {
+      ...opening,
+      status: 'FINISHED' as const,
+      homeTeamId: 57,
+      awayTeamId: 62,
+      homeGoals: 2,
+      awayGoals: 3,
+      homeGoals90: 1,
+      awayGoals90: 0,
+    };
+    const recent = new Date(kickoffAt.getTime() - 3_600_000);
+    await database.insert(schema.matches).values([
+      ...Array.from({ length: 6 }, (_, index) => ({
+        ...finished,
+        id: 200 + index,
+        utcDate: new Date(kickoffAt.getTime() - (index + 2) * 86_400_000),
+        season: index === 0 ? 2026 : 2025,
+      })),
+      { ...finished, id: 206, utcDate: recent, homeTeamId: 62, awayTeamId: 57 },
+      { ...finished, id: 207, utcDate: recent, competitionId: 2014 },
+      { ...finished, id: 208, utcDate: kickoffAt },
+      { ...finished, id: 209, utcDate: recent, season: 2024 },
+      { ...finished, id: 210, utcDate: recent, homeGoals90: null },
+      { ...finished, id: 211, utcDate: recent, status: 'POSTPONED' },
+    ]);
+
+    const result = await getMatchForm(2021, 2026, kickoffAt, 57, 61);
+    expect(result.home.all.map(({ id }) => id)).toEqual([206, 200, 201, 202, 203]);
+    expect(result.home.home.map(({ id }) => id)).toEqual([200, 201, 202, 203, 204]);
+    expect(result.home.away).toEqual([
+      {
+        id: 206,
+        kickoff: recent.toISOString(),
+        opponent: 'Liverpool',
+        venue: 'away',
+        goalsFor: 0,
+        goalsAgainst: 1,
+        result: 'L',
+      },
+    ]);
+    expect(result.away).toEqual({ all: [], home: [], away: [] });
   });
 });
 

@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { getMatch } from '@/server/queries/matches';
 
 import { MatchForecast } from './match-forecast';
+import { MatchForm } from './match-form';
 
 export const metadata: Metadata = { title: 'Матч' };
 
@@ -108,6 +109,17 @@ async function MatchContent({ params }: PageProps<'/matches/[id]'>) {
         }
       >
         <MatchForecast match={match} />
+      </Suspense>
+      <Suspense
+        fallback={
+          <Skeleton
+            role="status"
+            aria-label="Загрузка формы команд"
+            className="h-52 rounded-lg"
+          />
+        }
+      >
+        <MatchForm match={match} homeName={homeName} awayName={awayName} />
       </Suspense>
     </div>
   );

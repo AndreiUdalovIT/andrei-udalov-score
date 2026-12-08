@@ -550,6 +550,12 @@ describe('match feed', () => {
       ]);
       expect(await getCompetitionMatchFeed('CL', 2026)).toEqual([rows[0]]);
       expect(
+        (await loadMatchPredictionAssessment(100))?.prediction.modelVersion,
+      ).toBe(modelVersion);
+      expect(
+        (await loadMatchPredictionAssessment(101))?.prediction.modelVersion,
+      ).toBe(predictionModelConfig.version);
+      expect(
         (await loadMatchPrediction(100, predictionModelConfig.version))
           ?.probabilities.favorite,
       ).toBe('home');
@@ -593,6 +599,12 @@ describe('match feed', () => {
     ]);
     expect(await getCompetitionMatchFeed('PL', 2026)).toEqual([rows[0]]);
     expect(await getCompetitionMatchFeed('BL1', 2026)).toEqual([rows[1]]);
+    expect((await loadMatchPredictionAssessment(100))?.prediction.modelVersion).toBe(
+      domesticLeagueClubModelVersion,
+    );
+    expect((await loadMatchPredictionAssessment(101))?.prediction.modelVersion).toBe(
+      predictionModelConfig.version,
+    );
   });
 
   it('includes the opening instant, excludes the end and keeps unknown opponents', async () => {

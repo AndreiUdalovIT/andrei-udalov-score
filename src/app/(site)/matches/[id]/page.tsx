@@ -9,6 +9,8 @@ import { TeamLogo } from '@/components/football/team-logo';
 import { Skeleton } from '@/components/ui/skeleton';
 import { getMatch } from '@/server/queries/matches';
 
+import { MatchForecast } from './match-forecast';
+
 export const metadata: Metadata = { title: 'Матч' };
 
 const kickoffFormat: Intl.DateTimeFormatOptions = {
@@ -42,57 +44,72 @@ async function MatchContent({ params }: PageProps<'/matches/[id]'>) {
   const awayName = match.awayTeam?.name ?? 'Гости пока неизвестны';
 
   return (
-    <header
-      className="space-y-4 rounded-lg border border-border bg-card p-4 text-center
-        sm:p-6"
-    >
-      <h1 className="sr-only">
-        {homeName} — {awayName}
-      </h1>
-      <div className="flex flex-col items-center gap-1">
-        <p className="text-body font-semibold">{match.competition.name}</p>
-        <LocalTime
-          value={kickoff}
-          options={kickoffFormat}
-          className="text-caption text-muted-foreground"
-        />
-        {kind === 'upcoming' ? (
-          <span className="text-caption text-muted-foreground">Запланирован</span>
-        ) : (
-          <MatchStatus status={match.status} kickoff={kickoff} />
-        )}
-      </div>
-      <div
-        className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start
-          gap-2 sm:gap-6"
+    <div className="space-y-4">
+      <header
+        className="space-y-4 rounded-lg border border-border bg-card p-4 text-center
+          sm:p-6"
       >
-        <div className="flex min-w-0 flex-col items-center gap-2">
-          <TeamLogo
-            src={match.homeTeam?.crest}
-            name={homeName}
-            tla={match.homeTeam?.tla}
-            size={40}
+        <h1 className="sr-only">
+          {homeName} — {awayName}
+        </h1>
+        <div className="flex flex-col items-center gap-1">
+          <p className="text-body font-semibold">{match.competition.name}</p>
+          <LocalTime
+            value={kickoff}
+            options={kickoffFormat}
+            className="text-caption text-muted-foreground"
           />
-          <span className="text-body font-semibold wrap-anywhere">{homeName}</span>
+          {kind === 'upcoming' ? (
+            <span className="text-caption text-muted-foreground">Запланирован</span>
+          ) : (
+            <MatchStatus status={match.status} kickoff={kickoff} />
+          )}
         </div>
-        <p
-          className="flex h-10 items-center justify-center gap-1 text-score
-            whitespace-nowrap tabular-nums sm:text-2xl"
+        <div
+          className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start
+            gap-2 sm:gap-6"
         >
-          <span className="sr-only">{score ? 'Счёт ' : 'Счёт пока недоступен'}</span>
-          {score ?? <span aria-hidden="true">—</span>}
-        </p>
-        <div className="flex min-w-0 flex-col items-center gap-2">
-          <TeamLogo
-            src={match.awayTeam?.crest}
-            name={awayName}
-            tla={match.awayTeam?.tla}
-            size={40}
-          />
-          <span className="text-body font-semibold wrap-anywhere">{awayName}</span>
+          <div className="flex min-w-0 flex-col items-center gap-2">
+            <TeamLogo
+              src={match.homeTeam?.crest}
+              name={homeName}
+              tla={match.homeTeam?.tla}
+              size={40}
+            />
+            <span className="text-body font-semibold wrap-anywhere">{homeName}</span>
+          </div>
+          <p
+            className="flex h-10 items-center justify-center gap-1 text-score
+              whitespace-nowrap tabular-nums sm:text-2xl"
+          >
+            <span className="sr-only">
+              {score ? 'Счёт ' : 'Счёт пока недоступен'}
+            </span>
+            {score ?? <span aria-hidden="true">—</span>}
+          </p>
+          <div className="flex min-w-0 flex-col items-center gap-2">
+            <TeamLogo
+              src={match.awayTeam?.crest}
+              name={awayName}
+              tla={match.awayTeam?.tla}
+              size={40}
+            />
+            <span className="text-body font-semibold wrap-anywhere">{awayName}</span>
+          </div>
         </div>
-      </div>
-    </header>
+      </header>
+      <Suspense
+        fallback={
+          <Skeleton
+            role="status"
+            aria-label="Загрузка прогноза"
+            className="h-40 rounded-lg"
+          />
+        }
+      >
+        <MatchForecast match={match} />
+      </Suspense>
+    </div>
   );
 }
 

@@ -19,7 +19,10 @@ import { competitions, matches, predictions } from '../db/schema';
 
 const predictionLookupSchema = z.object({
   matchId: z.int32(),
-  modelVersion: z.string().refine((version) => version.trim().length > 0),
+  modelVersion: z
+    .string()
+    .refine((version) => version.trim().length > 0)
+    .optional(),
 });
 
 export const publishedPredictionOrder = [
@@ -80,7 +83,7 @@ export async function getMatchPrediction(matchId: number, modelVersion: string) 
 
 export async function getMatchPredictionAssessment(
   matchId: number,
-  modelVersion: string,
+  modelVersion?: string,
 ) {
   'use cache';
 
@@ -96,13 +99,14 @@ export async function loadMatchPrediction(matchId: number, modelVersion: string)
 
 /**
  * Read published forecasts for the current participants and exact kickoff.
+ * Omit the version to select the same public forecast as the match feed.
  * Prefer the newest input cutoff, then database receipt time and row ID.
  * The database clock limits visibility to publications already received.
  * The forecast and current 90-minute result share one SQL snapshot.
  */
 export async function loadMatchPredictionAssessment(
   matchId: number,
-  modelVersion: string,
+  modelVersion?: string,
 ) {
   const input = predictionLookupSchema.safeParse({ matchId, modelVersion });
   if (!input.success) {
@@ -121,9 +125,10 @@ export async function loadMatchPredictionAssessment(
           awayGoals90: matches.awayGoals90,
         },
       })
-      .from(predictions)
-      .innerJoin(matches, publishedPredictionForFixture(input.data.modelVersion))
-      .where(eq(predictions.matchId, input.data.matchId))
+      .from(matches)
+      .innerJoin(competitions, eq(competitions.id, matches.competitionId))
+      .innerJoin(predictions, publishedPredictionForFixture(input.data.modelVersion))
+      .where(eq(matches.id, input.data.matchId))
       .orderBy(...publishedPredictionOrder)
       .limit(1);
 

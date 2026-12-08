@@ -25,7 +25,12 @@ import { calculateMatchProbabilities } from '@/lib/model/match-probabilities';
 import { MATCH_STATUSES } from '@/lib/types/football';
 
 import * as schema from '../db/schema';
-import { getCompetitionMatchFeed, getMatchFeed, getMatchForm } from './matches';
+import {
+  getCompetitionMatchFeed,
+  getHeadToHead,
+  getMatchFeed,
+  getMatchForm,
+} from './matches';
 import {
   getMatchPrediction,
   getMatchPredictionAssessment,
@@ -560,6 +565,68 @@ describe('match form', () => {
       },
     ]);
     expect(result.away).toEqual({ all: [], home: [], away: [] });
+  });
+});
+
+describe('head-to-head meetings', () => {
+  it('orders and counts the last five prior meetings across venues and tournaments', async () => {
+    const [opening] = await database
+      .select()
+      .from(schema.matches)
+      .where(eq(schema.matches.id, 100));
+    if (!opening) throw new Error('missing opening match fixture');
+    await database
+      .insert(schema.competitions)
+      .values({ id: 2001, code: 'CL', name: 'Champions League' });
+    const earlier = (days: number) =>
+      new Date(kickoffAt.getTime() - days * 86_400_000);
+    const played = {
+      ...opening,
+      status: 'FINISHED' as const,
+      homeGoals: 1,
+      awayGoals: 3,
+      homeGoals90: 1,
+      awayGoals90: 0,
+    };
+    await database.insert(schema.matches).values([
+      { ...played, id: 301, utcDate: earlier(1) },
+      { ...played, id: 302, utcDate: earlier(2), homeTeamId: 61, awayTeamId: 57 },
+      {
+        ...played,
+        id: 303,
+        utcDate: earlier(3),
+        competitionId: 2001,
+        stage: 'LEAGUE_STAGE',
+        awayGoals90: 1,
+      },
+      {
+        ...played,
+        id: 304,
+        utcDate: earlier(4),
+        homeTeamId: 61,
+        awayTeamId: 57,
+        homeGoals90: 0,
+        awayGoals90: 2,
+      },
+      { ...played, id: 305, utcDate: earlier(5), season: 2025, homeGoals90: 0 },
+      { ...played, id: 306, utcDate: earlier(6), season: 2024 },
+      { ...played, id: 307, utcDate: kickoffAt },
+      { ...played, id: 308, utcDate: earlier(1), status: 'POSTPONED' },
+      { ...played, id: 309, utcDate: earlier(1), homeGoals90: null },
+      { ...played, id: 310, utcDate: earlier(1), awayTeamId: 62 },
+    ]);
+
+    const result = await getHeadToHead(57, 61, kickoffAt);
+    expect(result.summary).toEqual({ home: 2, draw: 2, away: 1 });
+    expect(result.games.map(({ id }) => id)).toEqual([301, 302, 303, 304, 305]);
+    expect(result.games[0]).toMatchObject({
+      home: 'Arsenal',
+      away: 'Chelsea',
+      homeGoals: 1,
+      awayGoals: 0,
+    });
+    expect(result.games[1]).toMatchObject({ home: 'Chelsea', away: 'Arsenal' });
+    expect(result.games[2]?.competition).toBe('Champions League');
   });
 });
 

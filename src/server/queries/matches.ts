@@ -186,6 +186,72 @@ export async function getMatchForm(
   }
 }
 
+/** Latest meetings in either venue, using regulation-time results before kickoff. */
+export async function getHeadToHead(
+  homeTeamId: number,
+  awayTeamId: number,
+  before: Date,
+) {
+  'use cache';
+
+  cacheLife('minutes');
+  cacheTag(footballCacheTags.matches, footballCacheTags.teams);
+
+  try {
+    const rows = await selectMatches()
+      .where(
+        and(
+          eq(matches.status, 'FINISHED'),
+          lt(matches.utcDate, before),
+          gte(matches.homeGoals90, 0),
+          gte(matches.awayGoals90, 0),
+          or(
+            and(
+              eq(matches.homeTeamId, homeTeamId),
+              eq(matches.awayTeamId, awayTeamId),
+            ),
+            and(
+              eq(matches.homeTeamId, awayTeamId),
+              eq(matches.awayTeamId, homeTeamId),
+            ),
+          ),
+        ),
+      )
+      .orderBy(desc(matches.utcDate), desc(matches.id))
+      .limit(5);
+
+    const summary = { home: 0, draw: 0, away: 0 };
+    const games = rows.flatMap((row) => {
+      const { homeTeam, awayTeam, homeGoals90, awayGoals90 } = row;
+      if (!homeTeam || !awayTeam || homeGoals90 === null || awayGoals90 === null)
+        return [];
+
+      if (homeGoals90 === awayGoals90) {
+        summary.draw++;
+      } else {
+        const winnerId = homeGoals90 > awayGoals90 ? homeTeam.id : awayTeam.id;
+        summary[winnerId === homeTeamId ? 'home' : 'away']++;
+      }
+
+      return [
+        {
+          id: row.id,
+          kickoff: row.utcDate.toISOString(),
+          competition: row.competition.name,
+          home: homeTeam.shortName,
+          away: awayTeam.shortName,
+          homeGoals: homeGoals90,
+          awayGoals: awayGoals90,
+        },
+      ];
+    });
+    return { games, summary };
+  } catch {
+    // Driver errors may contain connection details or query parameters.
+    throw new Error('head-to-head matches could not be loaded');
+  }
+}
+
 async function loadMatchFeed(filter: SQL | undefined) {
   const latest = db
     .select({

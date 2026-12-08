@@ -11,6 +11,7 @@ import { getMatch } from '@/server/queries/matches';
 
 import { MatchForecast } from './match-forecast';
 import { MatchForm } from './match-form';
+import { MatchHeadToHead } from './match-head-to-head';
 
 export const metadata: Metadata = { title: 'Матч' };
 
@@ -120,6 +121,17 @@ async function MatchContent({ params }: PageProps<'/matches/[id]'>) {
         }
       >
         <MatchForm match={match} homeName={homeName} awayName={awayName} />
+      </Suspense>
+      <Suspense
+        fallback={
+          <Skeleton
+            role="status"
+            aria-label="Загрузка личных встреч"
+            className="h-40 rounded-lg"
+          />
+        }
+      >
+        <MatchHeadToHead match={match} homeName={homeName} awayName={awayName} />
       </Suspense>
     </div>
   );

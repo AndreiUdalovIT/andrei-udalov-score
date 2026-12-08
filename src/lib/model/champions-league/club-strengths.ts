@@ -1,3 +1,5 @@
+import type { SiteCompetitionCode } from '@/lib/config/competitions';
+
 import type { ExpectedGoals } from '../expected-goals';
 import { selectTrainingMatches, type TrainingMatch } from '../matches';
 
@@ -41,12 +43,9 @@ export const championsLeagueClubStrengthSettings = {
 };
 
 const {
-  longHalfLifeDays,
   recentHalfLifeDays,
   recentWindowDays,
-  clubPenalty,
   recentPriorGoals,
-  recentFormWeight,
   championsLeagueWeight,
 } = championsLeagueClubStrengthSettings;
 const maxFittingIterations = 60;
@@ -88,7 +87,7 @@ function getOrCreate<Key, Value>(
   return value;
 }
 
-function updateClubEffect(effect: ClubEffect) {
+function updateClubEffect(effect: ClubEffect, clubPenalty: number) {
   const step = boundedStep(
     (effect.goals - effect.expected - clubPenalty * effect.logRate) /
       (effect.expected + clubPenalty),
@@ -102,14 +101,55 @@ function goalRate(attack: ClubEffect, defence: ClubEffect, venue: VenueEffect) {
   return Math.exp(venue.logRate + attack.logRate + defence.logRate);
 }
 
-/** Joint club attack and defence estimates with a goal average per competition and venue. */
+export const domesticLeagueClubStrengthSettings = {
+  longHalfLifeDays: 730,
+  recentFormWeight: 0,
+  clubPenalty: 1,
+};
+
+type ClubStrengthForecast = (
+  homeTeamId: number,
+  awayTeamId: number,
+) => Pick<ExpectedGoals, 'home' | 'away'> | null;
+
+type ClubStrengthSettings = Readonly<{
+  longHalfLifeDays: number;
+  recentFormWeight: number;
+  clubPenalty: number;
+}>;
+
 export function fitChampionsLeagueClubStrengths(
   matches: readonly ClubStrengthMatch[],
   cutoff: Date,
-): (
-  homeTeamId: number,
-  awayTeamId: number,
-) => Pick<ExpectedGoals, 'home' | 'away'> | null {
+): ClubStrengthForecast {
+  return fitClubStrengths(
+    matches,
+    cutoff,
+    'CL',
+    championsLeagueClubStrengthSettings,
+  );
+}
+
+/** Fit attack and defence against opponents from the same domestic league. */
+export function fitDomesticLeagueClubStrengths(
+  matches: readonly ClubStrengthMatch[],
+  cutoff: Date,
+  competitionCode: Exclude<SiteCompetitionCode, 'CL'>,
+): ClubStrengthForecast {
+  return fitClubStrengths(
+    matches.filter((match) => match.competitionCode === competitionCode),
+    cutoff,
+    competitionCode,
+    domesticLeagueClubStrengthSettings,
+  );
+}
+
+function fitClubStrengths(
+  matches: readonly ClubStrengthMatch[],
+  cutoff: Date,
+  competitionCode: SiteCompetitionCode,
+  { longHalfLifeDays, recentFormWeight, clubPenalty }: ClubStrengthSettings,
+): ClubStrengthForecast {
   const teams = new Map<number, { attack: ClubEffect; defence: ClubEffect }>();
   const competitions = new Map<string, { home: VenueEffect; away: VenueEffect }>();
   const observations: GoalObservation[] = [];
@@ -135,7 +175,7 @@ export function fitChampionsLeagueClubStrengths(
       weightByAge(ageDays, longHalfLifeDays) *
       (isChampionsLeague ? championsLeagueWeight : 1);
     const recentWeight =
-      !isChampionsLeague && ageDays <= recentWindowDays
+      recentFormWeight > 0 && !isChampionsLeague && ageDays <= recentWindowDays
         ? weightByAge(ageDays, recentHalfLifeDays)
         : 0;
 
@@ -161,8 +201,8 @@ export function fitChampionsLeagueClubStrengths(
     );
   }
 
-  const championsLeague = competitions.get('CL');
-  if (championsLeague === undefined) return () => null;
+  const targetLeague = competitions.get(competitionCode);
+  if (targetLeague === undefined) return () => null;
 
   const venues = Array.from(competitions.values()).flatMap(({ home, away }) => [
     home,
@@ -195,7 +235,7 @@ export function fitChampionsLeagueClubStrengths(
 
     let largestStep = 0;
     for (const { attack } of teams.values()) {
-      largestStep = Math.max(largestStep, updateClubEffect(attack));
+      largestStep = Math.max(largestStep, updateClubEffect(attack, clubPenalty));
     }
 
     for (const row of observations) {
@@ -203,7 +243,7 @@ export function fitChampionsLeagueClubStrengths(
       row.defence.expected += row.fitted;
     }
     for (const { defence } of teams.values()) {
-      largestStep = Math.max(largestStep, updateClubEffect(defence));
+      largestStep = Math.max(largestStep, updateClubEffect(defence, clubPenalty));
     }
 
     for (const row of observations) {
@@ -248,8 +288,8 @@ export function fitChampionsLeagueClubStrengths(
     if (home === undefined || away === undefined || home === away) return null;
 
     return {
-      home: forecastGoals(home.attack, away.defence, championsLeague.home),
-      away: forecastGoals(away.attack, home.defence, championsLeague.away),
+      home: forecastGoals(home.attack, away.defence, targetLeague.home),
+      away: forecastGoals(away.attack, home.defence, targetLeague.away),
     };
   };
 }

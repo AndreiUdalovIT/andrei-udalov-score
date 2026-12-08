@@ -10,10 +10,14 @@ import {
   championsLeagueClubModelVersion,
   championsLeagueDomesticModelVersion,
   championsLeagueDomesticStartSeason,
+  domesticLeagueClubModelVersion,
   predictionModelConfig,
 } from '@/lib/config/model-predictions';
 import { strengthModelOptions } from '@/lib/config/model-strengths';
-import { championsLeagueClubStrengthSettings } from '@/lib/model/champions-league/club-strengths';
+import {
+  championsLeagueClubStrengthSettings,
+  domesticLeagueClubStrengthSettings,
+} from '@/lib/model/champions-league/club-strengths';
 import { calculateExpectedGoals } from '@/lib/model/expected-goals';
 
 import { db } from '../db/client';
@@ -123,7 +127,12 @@ export async function publishUpcomingPredictions(
       dataCutoff,
       championsLeague
         ? { ...modelOptions.strengths, allowLowData: true }
-        : modelOptions.strengths,
+        : {
+            ...modelOptions.strengths,
+            includeDomesticClubRates: fixtures.some(
+              ({ stage }) => stage === 'REGULAR_SEASON',
+            ),
+          },
     ),
     loadChampionsLeagueDomesticInputs(season, domesticTeamIds, dataCutoff),
   ]);
@@ -167,15 +176,25 @@ export async function publishUpcomingPredictions(
           nationalAway,
         })
       : null;
+    const baseRates = cl
+      ? (cl.adjusted ?? cl.baseline)
+      : calculateExpectedGoals(
+          strengths?.league ?? null,
+          home ?? null,
+          away ?? null,
+        );
+    const leagueClubRates =
+      stage === 'REGULAR_SEASON' &&
+      baseRates?.lowData === false &&
+      fixture.homeTeamId !== null &&
+      fixture.awayTeamId !== null
+        ? strengths?.domesticClubRates?.(fixture.homeTeamId, fixture.awayTeamId)
+        : null;
     const expectedGoals = clubRates
       ? { ...clubRates, lowData: cl?.adjusted?.lowData ?? true }
-      : cl
-        ? (cl.adjusted ?? cl.baseline)
-        : calculateExpectedGoals(
-            strengths?.league ?? null,
-            home ?? null,
-            away ?? null,
-          );
+      : leagueClubRates
+        ? { ...leagueClubRates, lowData: false }
+        : baseRates;
     if (expectedGoals === null) continue;
 
     const id = await publishPrediction({
@@ -184,12 +203,19 @@ export async function publishUpcomingPredictions(
         ? championsLeagueClubModelVersion
         : cl?.adjusted
           ? championsLeagueDomesticModelVersion
-          : predictionModelConfig.version,
+          : leagueClubRates
+            ? domesticLeagueClubModelVersion
+            : predictionModelConfig.version,
       dataCutoff,
       expectedGoals,
       modelOptions: clubRates
         ? { ...modelOptions, clubStrengths: championsLeagueClubStrengthSettings }
-        : modelOptions,
+        : leagueClubRates
+          ? {
+              ...modelOptions,
+              domesticClubStrengths: domesticLeagueClubStrengthSettings,
+            }
+          : modelOptions,
     });
     if (id !== null) publishedCount += 1;
   }

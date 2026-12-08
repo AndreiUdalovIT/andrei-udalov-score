@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   fitChampionsLeagueClubStrengths,
+  fitDomesticLeagueClubStrengths,
   type ClubStrengthMatch,
 } from './club-strengths';
 
@@ -84,5 +85,33 @@ describe('fitChampionsLeagueClubStrengths', () => {
       cutoff,
     );
     expect(domesticOnly(1, 2)).toBeNull();
+  });
+});
+
+describe('fitDomesticLeagueClubStrengths', () => {
+  it('uses past results from the selected league that were available at the cutoff', () => {
+    const domestic = [
+      match(20, 'PL', 365, 1, 2, 4, 0),
+      match(21, 'PL', 350, 2, 1, 0, 3),
+      match(22, 'PL', 330, 1, 2, 3, 0),
+    ];
+    const discarded = [
+      match(23, 'CL', 10, 1, 2, 0, 8),
+      match(24, 'PL', -1, 1, 2, 0, 8),
+      { ...match(25, 'PL', 2, 1, 2, 0, 8), lastUpdated: cutoff },
+    ];
+
+    const baseline = fitDomesticLeagueClubStrengths(domestic, cutoff, 'PL');
+    const withDiscarded = fitDomesticLeagueClubStrengths(
+      [...domestic, ...discarded],
+      cutoff,
+      'PL',
+    );
+
+    const forecast = baseline(1, 2);
+    expect(forecast).not.toBeNull();
+    expect(forecast!.home).toBeGreaterThan(forecast!.away);
+    expect(withDiscarded(1, 2)).toEqual(forecast);
+    expect(fitDomesticLeagueClubStrengths(domestic, cutoff, 'PD')(1, 2)).toBeNull();
   });
 });

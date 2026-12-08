@@ -16,9 +16,14 @@ import {
 import {
   championsLeagueClubModelVersion,
   championsLeagueDomesticModelVersion,
+  domesticLeagueClubModelVersion,
+  predictionModelConfig,
 } from '@/lib/config/model-predictions';
 import { strengthModelOptions } from '@/lib/config/model-strengths';
-import { championsLeagueClubStrengthSettings } from '@/lib/model/champions-league/club-strengths';
+import {
+  championsLeagueClubStrengthSettings,
+  domesticLeagueClubStrengthSettings,
+} from '@/lib/model/champions-league/club-strengths';
 import { MATCH_STATUSES } from '@/lib/types/football';
 
 import * as schema from '../db/schema';
@@ -175,6 +180,63 @@ describe('upcoming prediction publication', () => {
       expect(row.publishedAt).toEqual(row.recordedAt);
       expect(row.recordedAt.getTime()).toBeLessThan(row.kickoffAt.getTime());
     }
+  });
+
+  it('uses previous-season scores for domestic publications and keeps the previous model for a newcomer', async () => {
+    await database.insert(schema.matches).values([
+      ...Array.from({ length: 4 }, (_, index) => {
+        const utcDate = new Date(Date.UTC(2026, 2, 1 + index));
+        return fixture(1000 + index, {
+          season: 2025,
+          status: 'FINISHED',
+          utcDate,
+          lastUpdated: new Date(utcDate.getTime() + 3_600_000),
+          homeGoals90: 3,
+          awayGoals90: 1,
+        });
+      }),
+      ...Array.from({ length: 4 }, (_, index) =>
+        fixture(1100 + index, {
+          status: 'FINISHED',
+          utcDate: new Date(window.dataCutoff.getTime() - (10 + index) * 86_400_000),
+          lastUpdated: new Date(
+            window.dataCutoff.getTime() - (9 + index) * 86_400_000,
+          ),
+          homeTeamId: 3,
+          homeGoals90: 2,
+          awayGoals90: 1,
+        }),
+      ),
+      fixture(12, { homeTeamId: 3 }),
+    ]);
+
+    await publishUpcomingPredictions('PD', 2026, window);
+    const rows = await database.select().from(schema.predictions);
+    const initial = rows.find((row) => row.matchId === 10);
+    expect(initial).toMatchObject({
+      modelVersion: domesticLeagueClubModelVersion,
+      modelOptions: { domesticClubStrengths: domesticLeagueClubStrengthSettings },
+    });
+    expect(rows.find((row) => row.matchId === 12)).toMatchObject({
+      modelVersion: predictionModelConfig.version,
+      expectedGoals: { lowData: false },
+    });
+
+    await database
+      .update(schema.matches)
+      .set({ homeGoals90: 9 })
+      .where(eq(schema.matches.id, 1000));
+    const dataCutoff = new Date(window.dataCutoff.getTime() + 1000);
+    await publishUpcomingPredictions('PD', 2026, { ...window, dataCutoff });
+    const forecasts = await database
+      .select()
+      .from(schema.predictions)
+      .where(eq(schema.predictions.matchId, 10));
+    const updated = forecasts.find(
+      (row) => row.dataCutoff.getTime() === dataCutoff.getTime(),
+    );
+    expect(updated?.modelVersion).toBe(domesticLeagueClubModelVersion);
+    expect(updated!.expectedGoals.home).toBeGreaterThan(initial!.expectedGoals.home);
   });
 
   it('filters competition, season, status, open window and known distinct teams in SQL', async () => {

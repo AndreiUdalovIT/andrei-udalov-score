@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
-import { Suspense } from 'react';
+import { notFound, unstable_rethrow } from 'next/navigation';
+import { cache, Suspense } from 'react';
 
 import { EmptyState } from '@/components/common/empty-state';
+import { ErrorState } from '@/components/common/error-state';
 import { LocalTime } from '@/components/common/local-time';
 import { MatchStatus, statusKind } from '@/components/football/match-status';
 import { TeamLogo } from '@/components/football/team-logo';
@@ -17,8 +18,6 @@ import { MatchForm } from './match-form';
 import { MatchHeadToHead } from './match-head-to-head';
 import { MatchStandings } from './match-standings';
 
-export const metadata: Metadata = { title: 'Матч' };
-
 const kickoffFormat: Intl.DateTimeFormatOptions = {
   day: 'numeric',
   month: 'long',
@@ -27,17 +26,57 @@ const kickoffFormat: Intl.DateTimeFormatOptions = {
   minute: '2-digit',
 };
 
-async function MatchContent({ params }: PageProps<'/matches/[id]'>) {
-  const { id } = await params;
+const loadMatchPage = cache(async (id: string) => {
   const matchId = Number(id);
   if (!/^[1-9]\d*$/.test(id) || matchId > 2_147_483_647) notFound();
 
-  if (!process.env.DATABASE_URL) {
-    return <EmptyState title="Данные матча недоступны" />;
+  if (!process.env.DATABASE_URL) return { status: 'unconfigured' } as const;
+
+  let match;
+  try {
+    match = await getMatch(matchId);
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error('match page could not be loaded');
+    return { status: 'error' } as const;
+  }
+  if (!match) notFound();
+
+  const homeName = match.homeTeam?.name ?? 'Хозяева пока неизвестны';
+  const awayName = match.awayTeam?.name ?? 'Гости пока неизвестны';
+  return { status: 'ready', match, homeName, awayName } as const;
+});
+
+export async function generateMetadata({
+  params,
+}: PageProps<'/matches/[id]'>): Promise<Metadata> {
+  const { id } = await params;
+  const result = await loadMatchPage(id);
+  if (
+    result.status !== 'ready' ||
+    (!result.match.homeTeam && !result.match.awayTeam)
+  ) {
+    return { title: 'Матч' };
   }
 
-  const match = await getMatch(matchId);
-  if (!match) notFound();
+  return { title: `${result.homeName} — ${result.awayName}` };
+}
+
+async function MatchContent({ params }: PageProps<'/matches/[id]'>) {
+  const { id } = await params;
+  const result = await loadMatchPage(id);
+  if (result.status === 'unconfigured') {
+    return <EmptyState title="Данные матча недоступны" />;
+  }
+  if (result.status === 'error') {
+    return (
+      <ErrorState
+        title="Не удалось загрузить матч"
+        text="Попробуйте обновить страницу позже."
+      />
+    );
+  }
+  const { match, homeName, awayName } = result;
 
   const kickoff = match.utcDate.toISOString();
   const kind = statusKind(match.status);
@@ -57,8 +96,6 @@ async function MatchContent({ params }: PageProps<'/matches/[id]'>) {
       : null;
   const finishedInExtraTime =
     match.status === 'FINISHED' && match.duration === 'EXTRA_TIME' && score !== null;
-  const homeName = match.homeTeam?.name ?? 'Хозяева пока неизвестны';
-  const awayName = match.awayTeam?.name ?? 'Гости пока неизвестны';
 
   return (
     <div className="space-y-4">

@@ -7,8 +7,10 @@ import { LocalTime } from '@/components/common/local-time';
 import { MatchStatus, statusKind } from '@/components/football/match-status';
 import { TeamLogo } from '@/components/football/team-logo';
 import { Skeleton } from '@/components/ui/skeleton';
+import { isChampionsLeagueTwoLegStage } from '@/lib/model/champions-league/knockout-observation';
 import { getMatch } from '@/server/queries/matches';
 
+import { MatchChampionsLeagueTie } from './match-champions-league-tie';
 import { MatchForecast } from './match-forecast';
 import { MatchForm } from './match-form';
 import { MatchHeadToHead } from './match-head-to-head';
@@ -112,6 +114,20 @@ async function MatchContent({ params }: PageProps<'/matches/[id]'>) {
       >
         <MatchForecast match={match} />
       </Suspense>
+      {match.competition.code === 'CL' &&
+        isChampionsLeagueTwoLegStage(match.stage) && (
+          <Suspense
+            fallback={
+              <Skeleton
+                role="status"
+                aria-label="Загрузка матчей пары"
+                className="h-40 rounded-lg"
+              />
+            }
+          >
+            <MatchChampionsLeagueTie match={match} />
+          </Suspense>
+        )}
       <Suspense
         fallback={
           <Skeleton

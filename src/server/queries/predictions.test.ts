@@ -26,6 +26,7 @@ import { MATCH_STATUSES } from '@/lib/types/football';
 
 import * as schema from '../db/schema';
 import {
+  getChampionsLeagueTie,
   getCompetitionMatchFeed,
   getHeadToHead,
   getMatchFeed,
@@ -627,6 +628,70 @@ describe('head-to-head meetings', () => {
     });
     expect(result.games[1]).toMatchObject({ home: 'Chelsea', away: 'Arsenal' });
     expect(result.games[2]?.competition).toBe('Champions League');
+  });
+});
+
+describe('Champions League tie', () => {
+  it('pairs reverse fixtures, excludes shootout goals and keeps the first-leg team order', async () => {
+    const [opening] = await database
+      .select()
+      .from(schema.matches)
+      .where(eq(schema.matches.id, 100));
+    if (!opening) throw new Error('missing opening match fixture');
+    const competitionId = 2001;
+    await database
+      .insert(schema.competitions)
+      .values({ id: competitionId, code: 'CL', name: 'Champions League' });
+    const first = {
+      ...opening,
+      id: 401,
+      competitionId,
+      stage: 'LAST_16',
+      status: 'FINISHED' as const,
+      utcDate: new Date(kickoffAt.getTime() - 7 * 86_400_000),
+      homeGoals: 2,
+      awayGoals: 1,
+    };
+    const second = {
+      ...first,
+      id: 402,
+      utcDate: kickoffAt,
+      homeTeamId: 61,
+      awayTeamId: 57,
+      duration: 'PENALTY_SHOOTOUT' as const,
+      homeGoals: 7,
+      awayGoals: 5,
+      homePenalties: 5,
+      awayPenalties: 4,
+    };
+    await database
+      .insert(schema.matches)
+      .values([second, first, { ...first, id: 403, stage: 'QUARTER_FINALS' }]);
+
+    const pair = await getChampionsLeagueTie(2026, 'LAST_16', 402, 61, 57);
+    expect(pair?.legs.map(({ id }) => id)).toEqual([401, 402]);
+    expect(pair?.legs[1]?.score).toEqual({
+      home: 2,
+      away: 1,
+      penalties: { home: 5, away: 4 },
+    });
+    expect(pair?.aggregate).toEqual({ firstTeam: 3, secondTeam: 3, complete: true });
+
+    await database
+      .update(schema.matches)
+      .set({ status: 'TIMED' })
+      .where(eq(schema.matches.id, 402));
+    expect(
+      (await getChampionsLeagueTie(2026, 'LAST_16', 401, 57, 61))?.aggregate,
+    ).toEqual({
+      firstTeam: 2,
+      secondTeam: 1,
+      complete: false,
+    });
+    expect(await getChampionsLeagueTie(2026, 'LAST_16', 100, 57, 61)).toBeNull();
+
+    await database.insert(schema.matches).values({ ...first, id: 404 });
+    expect(await getChampionsLeagueTie(2026, 'LAST_16', 401, 57, 61)).toBeNull();
   });
 });
 

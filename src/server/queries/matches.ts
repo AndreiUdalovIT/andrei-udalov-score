@@ -21,6 +21,8 @@ import {
   type CompetitionCode,
 } from '@/lib/config/competitions';
 import type { StandingsVenue } from '@/lib/football/venue-stats';
+import { orderTwoLegFixtures } from '@/lib/model/champions-league/knockout-fixtures';
+import { isChampionsLeagueTwoLegStage } from '@/lib/model/champions-league/knockout-observation';
 import type { MatchProbabilities } from '@/lib/model/match-probabilities';
 import { roundOutcomePercentages } from '@/lib/model/outcome-percentages';
 import { assessPredictionResult } from '@/lib/model/prediction-result';
@@ -249,6 +251,114 @@ export async function getHeadToHead(
   } catch {
     // Driver errors may contain connection details or query parameters.
     throw new Error('head-to-head matches could not be loaded');
+  }
+}
+
+type TieScoreFields = Pick<
+  typeof matches.$inferSelect,
+  | 'status'
+  | 'duration'
+  | 'homeGoals'
+  | 'awayGoals'
+  | 'homePenalties'
+  | 'awayPenalties'
+>;
+
+function readCompletedLegScore(row: TieScoreFields) {
+  const { status, duration, homeGoals, awayGoals, homePenalties, awayPenalties } =
+    row;
+  if (
+    (status !== 'FINISHED' && status !== 'AWARDED') ||
+    homeGoals === null ||
+    awayGoals === null
+  ) {
+    return null;
+  }
+  if (duration !== 'PENALTY_SHOOTOUT') {
+    return { home: homeGoals, away: awayGoals, penalties: null };
+  }
+  if (
+    homePenalties === null ||
+    awayPenalties === null ||
+    homePenalties > homeGoals ||
+    awayPenalties > awayGoals
+  ) {
+    return null;
+  }
+  // The provider's fullTime includes shootout goals. They are separate from the aggregate.
+  return {
+    home: homeGoals - homePenalties,
+    away: awayGoals - awayPenalties,
+    penalties: { home: homePenalties, away: awayPenalties },
+  };
+}
+
+/** Read the two confirmed fixtures in the same knockout round. */
+export async function getChampionsLeagueTie(
+  season: number,
+  stage: string,
+  matchId: number,
+  homeTeamId: number,
+  awayTeamId: number,
+) {
+  'use cache';
+
+  cacheLife('minutes');
+  cacheTag(footballCacheTags.matches, footballCacheTags.teams);
+
+  if (!isChampionsLeagueTwoLegStage(stage) || homeTeamId === awayTeamId) return null;
+
+  try {
+    const rows = await selectMatches()
+      .where(
+        and(
+          eq(competitions.code, 'CL'),
+          eq(matches.season, season),
+          eq(matches.stage, stage),
+          or(
+            and(
+              eq(matches.homeTeamId, homeTeamId),
+              eq(matches.awayTeamId, awayTeamId),
+            ),
+            and(
+              eq(matches.homeTeamId, awayTeamId),
+              eq(matches.awayTeamId, homeTeamId),
+            ),
+          ),
+        ),
+      )
+      .limit(3);
+
+    const fixtures = orderTwoLegFixtures(
+      rows.map((row) => ({ ...row, matchId: row.id })),
+    );
+    if (!fixtures || !fixtures.some((fixture) => fixture.id === matchId))
+      return null;
+
+    const toLeg = (row: (typeof fixtures)[number]) => ({
+      id: row.id,
+      kickoff: row.utcDate.toISOString(),
+      status: row.status,
+      home: row.homeTeam?.shortName ?? '—',
+      away: row.awayTeam?.shortName ?? '—',
+      score: readCompletedLegScore(row),
+    });
+    const first = toLeg(fixtures[0]);
+    const second = toLeg(fixtures[1]);
+    return {
+      legs: [first, second] as const,
+      aggregate:
+        first.score || second.score
+          ? {
+              firstTeam: (first.score?.home ?? 0) + (second.score?.away ?? 0),
+              secondTeam: (first.score?.away ?? 0) + (second.score?.home ?? 0),
+              complete: first.score !== null && second.score !== null,
+            }
+          : null,
+    };
+  } catch {
+    // Driver errors may contain connection details or query parameters.
+    throw new Error('Champions League tie could not be loaded');
   }
 }
 

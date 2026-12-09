@@ -91,7 +91,10 @@ export async function MatchForecast({ match }: { match: MatchForecastFixture }) 
 
   const { expectedGoals, probabilities } = prediction;
   const outcomePercentages = roundOutcomePercentages(probabilities.outcomes);
-  const mostLikelyScore = probabilities.topScores[0];
+  const topScore = probabilities.topScores[0];
+  const mostLikelyScoreLabel = topScore
+    ? `${topScore.homeGoals} : ${topScore.awayGoals} · ${percentFormat.format(topScore.probability)}`
+    : undefined;
   const inputs = modelInputs[prediction.modelVersion];
   const outcome =
     match.status === 'FINISHED' ? saved?.assessment?.outcome : undefined;
@@ -141,7 +144,10 @@ export async function MatchForecast({ match }: { match: MatchForecastFixture }) 
           </dd>
         </div>
       </dl>
-      <ScoreHeatmap probabilities={probabilities.probabilities} />
+      <ScoreHeatmap
+        probabilities={probabilities.probabilities}
+        mostLikelyScoreLabel={mostLikelyScoreLabel}
+      />
       {expectedGoals.lowData && (
         <p className="text-caption text-muted-foreground">Мало данных по командам</p>
       )}
@@ -168,15 +174,12 @@ export async function MatchForecast({ match }: { match: MatchForecastFixture }) 
                 {outcomePercentages[probabilities.favorite]}%
               </dd>
             </div>
-            {mostLikelyScore && (
+            {mostLikelyScoreLabel && (
               <div>
                 <dt className="text-caption text-muted-foreground">
                   Самый вероятный счёт
                 </dt>
-                <dd className="font-medium tabular-nums">
-                  {mostLikelyScore.homeGoals} : {mostLikelyScore.awayGoals} ·{' '}
-                  {percentFormat.format(mostLikelyScore.probability)}
-                </dd>
+                <dd className="font-medium tabular-nums">{mostLikelyScoreLabel}</dd>
               </div>
             )}
             <div>

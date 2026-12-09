@@ -88,11 +88,16 @@ it('explains the saved model, data cutoff, most likely outcome and exact score',
   const summary = screen.getByText('Как рассчитан прогноз');
   const details = summary.closest('details')!;
   expect(details).not.toHaveAttribute('open');
+  const heatmap = screen.getByRole('region', { name: 'Вероятности точного счёта' });
+  const score = /^1 : 0 · 40\s*%$/;
+  expect(within(heatmap).getByText('Самый вероятный счёт')).toBeVisible();
+  expect(within(heatmap).getByText(score)).toBeVisible();
+
   await userEvent.click(summary);
   expect(details).toHaveAttribute('open');
   expect(within(details).getByText(/с учётом силы соперников/)).toBeVisible();
   expect(within(details).getByText('Победа хозяев · 54%')).toBeVisible();
-  expect(within(details).getByText(/^1 : 0 · 40\s*%$/)).toBeVisible();
+  expect(within(details).getByText(score)).toBeVisible();
   expect(within(details).getByText(domesticLeagueClubModelVersion)).toBeVisible();
   expect(details.querySelector('time')).toHaveAttribute(
     'datetime',

@@ -14,7 +14,8 @@ function formatChance(probability: number) {
 
 export function ScoreHeatmap({
   probabilities,
-}: Pick<ScoreDistribution, 'probabilities'>) {
+  mostLikelyScoreLabel,
+}: Pick<ScoreDistribution, 'probabilities'> & { mostLikelyScoreLabel?: string }) {
   if (!probabilities?.[0]?.length) return null;
 
   const rows = goals.map((home) =>
@@ -30,9 +31,19 @@ export function ScoreHeatmap({
       aria-labelledby="score-heatmap-title"
       className="space-y-2 border-t border-border pt-3"
     >
-      <h3 id="score-heatmap-title" className="text-h3">
-        Вероятности точного счёта
-      </h3>
+      <div className="flex max-w-144 flex-wrap items-center justify-between gap-2">
+        <h3 id="score-heatmap-title" className="text-h3">
+          Вероятности точного счёта
+        </h3>
+        {mostLikelyScoreLabel && (
+          <dl className="rounded-md border border-border bg-muted/50 px-3 py-1.5">
+            <dt className="text-caption text-muted-foreground">
+              Самый вероятный счёт
+            </dt>
+            <dd className="text-score tabular-nums">{mostLikelyScoreLabel}</dd>
+          </dl>
+        )}
+      </div>
       <table
         aria-labelledby="score-heatmap-title"
         className="w-full max-w-144 table-fixed border-separate border-spacing-0.5

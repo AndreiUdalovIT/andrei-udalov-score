@@ -6,14 +6,28 @@ const database = await PGlite.create();
 await migrate(drizzle(database), { migrationsFolder: 'src/server/db/migrations' });
 await database.exec(`
   INSERT INTO competitions (id, code, name, current_matchday)
-  VALUES (2021, 'PL', 'Premier League', 4);
+  VALUES
+    (2021, 'PL', 'Premier League', 4),
+    (2001, 'CL', 'Champions League', 4),
+    (2015, 'FL1', 'Ligue 1', 4);
 
   INSERT INTO teams (id, name, short_name, tla) VALUES
     (901, 'Northbridge Athletic Football Club', 'Northbridge', 'NOR'),
     (902, 'Westfield United Football Club', 'Westfield', 'WES');
 
   INSERT INTO team_competitions (competition_id, season, team_id) VALUES
-    (2021, 2026, 901), (2021, 2026, 902);
+    (2021, 2026, 901), (2021, 2026, 902),
+    (2001, 2026, 901),
+    (2015, 2025, 901), (2015, 2026, 902);
+
+  INSERT INTO standings (
+    competition_id, season, team_id, position, played_games, won, draw, lost,
+    points, goals_for, goals_against, stage
+  ) VALUES (2021, 2026, 901, 3, 4, 3, 0, 1, 9, 8, 4, 'REGULAR_SEASON');
+
+  INSERT INTO squad_players (id, team_id, name, position, date_of_birth) VALUES
+    (90101, 901, 'Robin Carter', 'Goalkeeper', '2000-01-01'),
+    (90102, 901, 'Sam Morgan', null, null);
 
   INSERT INTO matches (
     id, competition_id, season, matchday, stage, utc_date, status, home_team_id,

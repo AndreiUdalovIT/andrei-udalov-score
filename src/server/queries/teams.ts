@@ -1,13 +1,16 @@
 import 'server-only';
 
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray, max } from 'drizzle-orm';
 import { cacheLife, cacheTag } from 'next/cache';
 
-import type { CompetitionCode } from '@/lib/config/competitions';
+import {
+  siteCompetitionCodes,
+  type CompetitionCode,
+} from '@/lib/config/competitions';
 
 import { footballCacheTags } from '../cache-tags';
 import { db } from '../db/client';
-import { competitions, teamCompetitions, teams } from '../db/schema';
+import { competitions, standings, teamCompetitions, teams } from '../db/schema';
 
 const teamFields = {
   id: teams.id,
@@ -68,5 +71,58 @@ export async function getCompetitionTeams(
     return rows;
   } catch {
     throw new Error('competition teams could not be loaded');
+  }
+}
+
+/** Team participation in the latest stored season of each site competition. */
+export async function getTeamCurrentCompetitions(teamId: number) {
+  'use cache';
+
+  cacheLife('minutes');
+  cacheTag(footballCacheTags.teams);
+
+  try {
+    const latestSeasons = db
+      .select({
+        competitionId: teamCompetitions.competitionId,
+        season: max(teamCompetitions.season).as('latest_season'),
+      })
+      .from(teamCompetitions)
+      .groupBy(teamCompetitions.competitionId)
+      .as('latest_seasons');
+
+    return await db
+      .select({
+        code: competitions.code,
+        season: teamCompetitions.season,
+        position: standings.position,
+        points: standings.points,
+        stage: standings.stage,
+      })
+      .from(teamCompetitions)
+      .innerJoin(
+        latestSeasons,
+        and(
+          eq(latestSeasons.competitionId, teamCompetitions.competitionId),
+          eq(latestSeasons.season, teamCompetitions.season),
+        ),
+      )
+      .innerJoin(competitions, eq(competitions.id, teamCompetitions.competitionId))
+      .leftJoin(
+        standings,
+        and(
+          eq(standings.competitionId, teamCompetitions.competitionId),
+          eq(standings.teamId, teamCompetitions.teamId),
+          eq(standings.season, teamCompetitions.season),
+        ),
+      )
+      .where(
+        and(
+          eq(teamCompetitions.teamId, teamId),
+          inArray(competitions.code, siteCompetitionCodes),
+        ),
+      );
+  } catch {
+    throw new Error('team competitions could not be loaded');
   }
 }

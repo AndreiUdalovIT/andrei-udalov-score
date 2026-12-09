@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound, unstable_rethrow } from 'next/navigation';
 import { cache, Suspense } from 'react';
 
@@ -7,6 +8,14 @@ import { ErrorState } from '@/components/common/error-state';
 import { TeamLogo } from '@/components/football/team-logo';
 import { Skeleton } from '@/components/ui/skeleton';
 import { getTeam } from '@/server/queries/teams';
+
+import { TeamOverview } from './team-overview';
+import { TeamSquad } from './team-squad';
+
+const teamTabs = [
+  { value: 'overview', label: 'Обзор' },
+  { value: 'squad', label: 'Состав' },
+] as const;
 
 const loadTeamPage = cache(async (id: string) => {
   const teamId = Number(id);
@@ -35,7 +44,7 @@ export async function generateMetadata({
   return { title: result.status === 'ready' ? result.team.name : 'Команда' };
 }
 
-async function TeamContent({ params }: PageProps<'/teams/[id]'>) {
+async function TeamContent({ params, searchParams }: PageProps<'/teams/[id]'>) {
   const { id } = await params;
   const result = await loadTeamPage(id);
   if (result.status === 'unconfigured') {
@@ -52,14 +61,56 @@ async function TeamContent({ params }: PageProps<'/teams/[id]'>) {
 
   const { team } = result;
 
+  const { tab } = await searchParams;
+  const activeTab = teamTabs.find(({ value }) => tab === value)?.value ?? 'overview';
+
   return (
-    <header
-      className="flex items-center gap-3 rounded-lg border border-border bg-card p-4
-        sm:gap-4 sm:p-6"
-    >
-      <TeamLogo src={team.crest} name={team.name} tla={team.tla} size={40} />
-      <h1 className="min-w-0 text-h1 font-semibold wrap-anywhere">{team.name}</h1>
-    </header>
+    <div className="space-y-4">
+      <header
+        className="flex items-center gap-3 rounded-lg border border-border bg-card
+          p-4 sm:gap-4 sm:p-6"
+      >
+        <TeamLogo src={team.crest} name={team.name} tla={team.tla} size={40} />
+        <h1 className="min-w-0 text-h1 font-semibold wrap-anywhere">{team.name}</h1>
+      </header>
+      <nav
+        aria-label="Вкладки команды"
+        className="flex flex-wrap gap-x-1 border-b border-border"
+      >
+        {teamTabs.map(({ value, label }) => (
+          <Link
+            key={value}
+            href={`/teams/${team.id}?tab=${value}`}
+            aria-current={activeTab === value ? 'page' : undefined}
+            prefetch={false}
+            scroll={false}
+            className="inline-flex min-h-11 items-center border-b-2
+              border-transparent px-2 text-body font-medium text-muted-foreground
+              hover:text-foreground focus-visible:outline-2
+              focus-visible:-outline-offset-2 focus-visible:outline-ring
+              aria-[current=page]:border-primary aria-[current=page]:text-foreground"
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
+      <Suspense
+        key={activeTab}
+        fallback={
+          <Skeleton
+            role="status"
+            aria-label="Загрузка раздела"
+            className="h-28 rounded-lg"
+          />
+        }
+      >
+        {activeTab === 'squad' ? (
+          <TeamSquad teamId={team.id} />
+        ) : (
+          <TeamOverview teamId={team.id} />
+        )}
+      </Suspense>
+    </div>
   );
 }
 

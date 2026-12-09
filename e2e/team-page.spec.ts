@@ -292,3 +292,32 @@ test('shows home and away results from the selected competition', async ({
     venue.getByText('Пока нет завершённых матчей для расчёта'),
   ).toBeVisible();
 });
+
+test('compares cumulative points with the selected pace at the same match count', async ({
+  page,
+}) => {
+  await page.goto('/teams/901?tab=stats&comp=pl');
+
+  const chart = page.getByRole('region', { name: 'Динамика по турам' });
+  await expect(chart.getByRole('radio', { name: 'Место' })).toBeVisible();
+  await expect(
+    chart.getByRole('radiogroup', { name: 'Ориентир темпа' }),
+  ).toHaveCount(0);
+
+  await chart.getByRole('radio', { name: 'Очки' }).click();
+  const references = chart.getByRole('radiogroup', { name: 'Ориентир темпа' });
+  await expect(
+    references.getByRole('radio', { name: 'Среднее по турниру' }),
+  ).toBeChecked();
+  const values = chart.getByLabel('Значения за тур 3');
+  await expect(values.getByText('4,10', { exact: true })).toBeVisible();
+
+  await references.getByRole('radio', { name: 'Темп 4-го места' }).click();
+  await expect(values.getByText('7,00', { exact: true })).toBeVisible();
+  await expect(values.getByText('7', { exact: true })).toBeVisible();
+
+  await chart.getByRole('button', { name: 'Предыдущий тур на графике' }).click();
+  const missing = chart.getByLabel('Значения за тур 2');
+  await expect(missing.getByText('Нет данных')).toBeVisible();
+  await expect(missing.getByText('—', { exact: true })).toBeVisible();
+});

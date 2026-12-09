@@ -36,14 +36,21 @@ await database.exec(`
       'group', null,
       'position', position,
       'playedGames', snapshot.matchday,
-      'won', snapshot.points / 3,
-      'draw', snapshot.points % 3,
-      'lost', snapshot.matchday - snapshot.points / 3 - snapshot.points % 3,
-      'points', snapshot.points,
+      'won', score.points / 3,
+      'draw', score.points % 3,
+      'lost', snapshot.matchday - score.points / 3 - score.points % 3,
+      'points', score.points,
       'goalsFor', snapshot.matchday * 2,
       'goalsAgainst', snapshot.matchday
     ) ORDER BY position)
     FROM generate_series(1, 20) AS members(position)
+    CROSS JOIN LATERAL (
+      SELECT CASE
+        WHEN position = snapshot.club_position THEN snapshot.points
+        WHEN position < snapshot.club_position THEN snapshot.matchday * 3
+        ELSE snapshot.matchday
+      END AS points
+    ) AS score
   )
   FROM (VALUES
     (1, 8, 3, '2026-08-25 20:00+00'::timestamptz),

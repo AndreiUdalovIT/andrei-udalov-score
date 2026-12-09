@@ -5,7 +5,10 @@ import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { getCompetitionSeasonConfig } from '@/lib/config/competition-seasons';
 import type { SiteCompetitionCode } from '@/lib/config/competitions';
-import { buildStandingsTrendSeries } from '@/lib/football/standings-trend';
+import {
+  buildStandingsPaceReferences,
+  buildStandingsTrendSeries,
+} from '@/lib/football/standings-trend';
 import { getCompetitionStandingsHistory } from '@/server/queries/standings-history';
 
 export async function TeamStandingsTrend({
@@ -39,12 +42,19 @@ export async function TeamStandingsTrend({
     return <EmptyState title="Для команды пока нет снимков таблицы по турам" />;
   }
 
+  const referencePlace = code === 'CL' ? 8 : 4;
+  const paceReferences = buildStandingsPaceReferences(
+    history.snapshots.at(-1)?.rows ?? [],
+    referencePlace,
+  );
+
   return (
     <LeagueTrendChart
       series={series}
       teamCount={config.teamCount}
       gaps={history.coverage?.gaps}
       showGoalMetrics={false}
+      paceReferences={paceReferences}
     />
   );
 }

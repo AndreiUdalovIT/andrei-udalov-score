@@ -60,3 +60,42 @@ export function buildStandingsTrendSeries(
     }),
   }));
 }
+
+export type StandingsPaceReference = {
+  value: 'average' | 'place';
+  label: string;
+  pointsPerMatch: number;
+};
+
+export function buildStandingsPaceReferences(
+  rows: readonly Pick<StandingsTrendPoint, 'position' | 'points' | 'playedGames'>[],
+  referencePlace: number,
+): StandingsPaceReference[] {
+  let totalPoints = 0;
+  let playedGames = 0;
+  for (const row of rows) {
+    if (row.playedGames === 0) continue;
+    totalPoints += row.points;
+    playedGames += row.playedGames;
+  }
+  if (playedGames === 0) return [];
+
+  const references: StandingsPaceReference[] = [
+    {
+      value: 'average',
+      label: 'Среднее по турниру',
+      pointsPerMatch: totalPoints / playedGames,
+    },
+  ];
+  const placed = rows.find(
+    (row) => row.position === referencePlace && row.playedGames > 0,
+  );
+  if (placed) {
+    references.push({
+      value: 'place',
+      label: `Темп ${referencePlace}-го места`,
+      pointsPerMatch: placed.points / placed.playedGames,
+    });
+  }
+  return references;
+}

@@ -221,3 +221,39 @@ test('shows home and away strengths and switches the tournament in the URL', asy
     strengths.getByText('Недостаточно данных для оценки силы'),
   ).toBeVisible();
 });
+
+test('charts the selected club standings and leaves missing rounds visible', async ({
+  page,
+}) => {
+  await page.goto('/teams/901?tab=stats&comp=pl');
+
+  const history = page.getByRole('region', { name: 'Место и очки по турам' });
+  const chart = history.getByRole('region', { name: 'Динамика по турам' });
+  const values = chart.getByLabel('Значения за тур 3');
+  await expect(values.getByText('Northbridge')).toBeVisible();
+  await expect(values.getByText('4', { exact: true })).toBeVisible();
+  await expect(chart.getByRole('radio', { name: 'Забито' })).toHaveCount(0);
+  await expect(
+    chart.getByText(/Расчётная история API.*очки до вычета штрафов/),
+  ).toBeVisible();
+
+  await chart.getByRole('radio', { name: 'Очки' }).click();
+  await expect(values.getByText('7', { exact: true })).toBeVisible();
+
+  await chart.getByRole('button', { name: 'Предыдущий тур на графике' }).click();
+  await expect(
+    chart.getByLabel('Значения за тур 2').getByText('Нет данных'),
+  ).toBeVisible();
+  await expect(
+    chart.getByText(/Не удалось подтвердить расписание тура/),
+  ).toBeVisible();
+
+  await page
+    .getByRole('navigation', { name: 'Турнир для статистики' })
+    .getByRole('link', { name: 'Лига чемпионов' })
+    .click();
+  await expect(page).toHaveURL('/teams/901?tab=stats&comp=cl');
+  await expect(
+    history.getByText('Для команды пока нет снимков таблицы по турам'),
+  ).toBeVisible();
+});

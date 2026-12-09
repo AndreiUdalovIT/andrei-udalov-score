@@ -113,7 +113,11 @@ async function TeamContent({ params, searchParams }: PageProps<'/teams/[id]'>) {
         ) : activeTab === 'matches' ? (
           <TeamMatches teamId={team.id} competition={comp} view={view} />
         ) : activeTab === 'stats' ? (
-          <TeamStats teamId={team.id} competition={comp} />
+          <TeamStats
+            teamId={team.id}
+            teamName={team.shortName || team.name}
+            competition={comp}
+          />
         ) : (
           <TeamOverview teamId={team.id} />
         )}

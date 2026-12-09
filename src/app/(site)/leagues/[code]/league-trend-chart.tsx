@@ -7,32 +7,16 @@ import { EmptyState } from '@/components/common/empty-state';
 import { SegmentedControl } from '@/components/common/segmented-control';
 import { Button } from '@/components/ui/button';
 
-import type { StandingsSnapshotSource } from '@/server/db/schema';
+import type { StandingsTrendSeries } from '@/lib/football/standings-trend';
 import type { StandingsHistoryGap } from '@/server/queries/standings-history';
 
-import {
-  standingsHistorySourceLabels,
-  type ChartTeam,
-} from './league-chart-selection';
+import { standingsHistorySourceLabels } from './league-chart-selection';
 import { LeagueRoundComparison } from './league-round-comparison';
 
-export type LeagueTrendPoint = {
-  position: number;
-  points: number;
-  playedGames: number;
-  won: number;
-  draw: number;
-  lost: number;
-  goalsFor: number;
-  goalsAgainst: number;
-  capturedAt: string;
-  source: StandingsSnapshotSource;
-};
-
-export type LeagueTrendSeries = {
-  team: ChartTeam;
-  rounds: readonly (LeagueTrendPoint | null)[];
-};
+export type {
+  StandingsTrendPoint as LeagueTrendPoint,
+  StandingsTrendSeries as LeagueTrendSeries,
+} from '@/lib/football/standings-trend';
 
 const metrics = [
   { value: 'position', label: 'Место' },
@@ -42,6 +26,10 @@ const metrics = [
 ] as const;
 
 type Metric = (typeof metrics)[number]['value'];
+
+const standingsMetrics = metrics.filter(
+  ({ value }) => value === 'position' || value === 'points',
+);
 
 const palette = [
   { color: 'var(--chart-1)', dash: undefined },
@@ -100,10 +88,12 @@ export function LeagueTrendChart({
   series,
   teamCount,
   gaps = [],
+  showGoalMetrics = true,
 }: {
-  series: readonly LeagueTrendSeries[];
+  series: readonly StandingsTrendSeries[];
   teamCount: number;
   gaps?: readonly StandingsHistoryGap[];
+  showGoalMetrics?: boolean;
 }) {
   const [metric, setMetric] = useState<Metric>('position');
   const [chosenRound, setChosenRound] = useState<number | null>(null);
@@ -155,7 +145,7 @@ export function LeagueTrendChart({
     >
       <SegmentedControl
         label="Показатель графика"
-        options={metrics}
+        options={showGoalMetrics ? metrics : standingsMetrics}
         value={metric}
         onChange={setMetric}
         className="max-w-full flex-wrap"

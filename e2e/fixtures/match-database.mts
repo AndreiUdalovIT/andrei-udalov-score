@@ -26,6 +26,30 @@ await database.exec(`
     points, goals_for, goals_against, stage
   ) VALUES (2021, 2026, 901, 3, 4, 3, 0, 1, 9, 8, 4, 'REGULAR_SEASON');
 
+  INSERT INTO standings_snapshots (
+    competition_id, season, source, matchday, captured_at, rows
+  )
+  SELECT 2021, 2026, 'reconstructed', snapshot.matchday, snapshot.captured_at, (
+    SELECT jsonb_agg(jsonb_build_object(
+      'teamId', CASE WHEN position = snapshot.club_position THEN 901 ELSE 1000 + position END,
+      'stage', 'REGULAR_SEASON',
+      'group', null,
+      'position', position,
+      'playedGames', snapshot.matchday,
+      'won', snapshot.points / 3,
+      'draw', snapshot.points % 3,
+      'lost', snapshot.matchday - snapshot.points / 3 - snapshot.points % 3,
+      'points', snapshot.points,
+      'goalsFor', snapshot.matchday * 2,
+      'goalsAgainst', snapshot.matchday
+    ) ORDER BY position)
+    FROM generate_series(1, 20) AS members(position)
+  )
+  FROM (VALUES
+    (1, 8, 3, '2026-08-25 20:00+00'::timestamptz),
+    (3, 4, 7, '2026-09-06 20:00+00'::timestamptz)
+  ) AS snapshot(matchday, club_position, points, captured_at);
+
   INSERT INTO squad_players (id, team_id, name, position, date_of_birth) VALUES
     (90101, 901, 'Robin Carter', 'Goalkeeper', '2000-01-01'),
     (90102, 901, 'Sam Morgan', null, null);

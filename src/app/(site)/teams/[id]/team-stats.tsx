@@ -16,6 +16,8 @@ import {
 import { getCompetitionStrengths } from '@/server/queries/strengths';
 import { getTeamCurrentCompetitions } from '@/server/queries/teams';
 
+import { TeamStandingsTrend } from './team-standings-trend';
+
 async function CurrentTeamStrengths({
   teamId,
   code,
@@ -45,9 +47,11 @@ async function CurrentTeamStrengths({
 
 export async function TeamStats({
   teamId,
+  teamName,
   competition,
 }: {
   teamId: number;
+  teamName: string;
   competition: string | string[] | undefined;
 }) {
   let current;
@@ -92,16 +96,16 @@ export async function TeamStats({
           ))}
         </nav>
       )}
-      <section aria-labelledby="team-strength-heading" className="space-y-3">
-        <h3 id="team-strength-heading" className="text-h3">
-          Сила атаки и обороны
-        </h3>
-        {selected ? (
-          <>
-            <p className="text-body-sm text-muted-foreground">
-              {selected.label} · Сезон {selected.season}/
-              {String(selected.season + 1).slice(-2)}
-            </p>
+      {selected ? (
+        <>
+          <p className="text-body-sm text-muted-foreground">
+            {selected.label} · Сезон {selected.season}/
+            {String(selected.season + 1).slice(-2)}
+          </p>
+          <section aria-labelledby="team-strength-heading" className="space-y-3">
+            <h3 id="team-strength-heading" className="text-h3">
+              Сила атаки и обороны
+            </h3>
             <Suspense
               key={`${selected.code}:${selected.season}`}
               fallback={
@@ -118,11 +122,33 @@ export async function TeamStats({
                 season={selected.season}
               />
             </Suspense>
-          </>
-        ) : (
-          <EmptyState title="Недостаточно данных для оценки силы" />
-        )}
-      </section>
+          </section>
+          <section aria-labelledby="team-trend-heading" className="space-y-3">
+            <h3 id="team-trend-heading" className="text-h3">
+              Место и очки по турам
+            </h3>
+            <Suspense
+              key={`${selected.code}:${selected.season}`}
+              fallback={
+                <Skeleton
+                  role="status"
+                  aria-label="Загрузка истории таблицы"
+                  className="h-28 rounded-lg"
+                />
+              }
+            >
+              <TeamStandingsTrend
+                teamId={teamId}
+                teamName={teamName}
+                code={selected.code}
+                season={selected.season}
+              />
+            </Suspense>
+          </section>
+        </>
+      ) : (
+        <EmptyState title="Пока нет данных о турнирах команды" />
+      )}
     </section>
   );
 }

@@ -257,3 +257,38 @@ test('charts the selected club standings and leaves missing rounds visible', asy
     history.getByText('Для команды пока нет снимков таблицы по турам'),
   ).toBeVisible();
 });
+
+test('shows home and away results from the selected competition', async ({
+  page,
+}) => {
+  await page.goto('/teams/901?tab=stats&comp=pl');
+
+  const venue = page.getByRole('region', { name: 'Дома и в гостях' });
+  const table = venue.getByRole('table', {
+    name: 'Результаты команды дома и в гостях',
+  });
+  await expect(
+    table.getByRole('columnheader', { name: 'Дома', exact: true }),
+  ).toBeVisible();
+  await expect(
+    table.getByRole('columnheader', { name: 'В гостях', exact: true }),
+  ).toBeVisible();
+  const cells = (label: string) =>
+    table
+      .getByRole('row')
+      .filter({ has: page.getByRole('rowheader', { name: label, exact: true }) })
+      .getByRole('cell');
+  await expect(cells('Матчи')).toHaveText(['6', '5']);
+  await expect(cells('Забитые голы')).toHaveText(['12', '0']);
+  await expect(cells('Очки')).toHaveText(['18', '0']);
+  await expect(cells('Очки за матч')).toHaveText(['3,00', '0,00']);
+
+  await page
+    .getByRole('navigation', { name: 'Турнир для статистики' })
+    .getByRole('link', { name: 'Лига чемпионов' })
+    .click();
+  await expect(page).toHaveURL('/teams/901?tab=stats&comp=cl');
+  await expect(
+    venue.getByText('Пока нет завершённых матчей для расчёта'),
+  ).toBeVisible();
+});

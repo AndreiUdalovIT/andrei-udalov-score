@@ -17,6 +17,7 @@ import { getCompetitionStrengths } from '@/server/queries/strengths';
 import { getTeamCurrentCompetitions } from '@/server/queries/teams';
 
 import { TeamStandingsTrend } from './team-standings-trend';
+import { TeamVenueStats } from './team-venue-stats';
 
 async function CurrentTeamStrengths({
   teamId,
@@ -117,6 +118,27 @@ export async function TeamStats({
               }
             >
               <CurrentTeamStrengths
+                teamId={teamId}
+                code={selected.code}
+                season={selected.season}
+              />
+            </Suspense>
+          </section>
+          <section aria-labelledby="team-venue-heading" className="space-y-3">
+            <h3 id="team-venue-heading" className="text-h3">
+              Дома и в гостях
+            </h3>
+            <Suspense
+              key={`${selected.code}:${selected.season}`}
+              fallback={
+                <Skeleton
+                  role="status"
+                  aria-label="Загрузка результатов дома и в гостях"
+                  className="h-28 rounded-lg"
+                />
+              }
+            >
+              <TeamVenueStats
                 teamId={teamId}
                 code={selected.code}
                 season={selected.season}

@@ -19,6 +19,7 @@ import { cacheLife, cacheTag } from 'next/cache';
 import {
   siteCompetitionCodes,
   type CompetitionCode,
+  type SiteCompetitionCode,
 } from '@/lib/config/competitions';
 import { predictionModelConfig } from '@/lib/config/model-predictions';
 import { readScoreWithoutShootout } from '@/lib/football/match-score';
@@ -464,5 +465,33 @@ export async function getCompetitionMatchFeed(
     );
   } catch {
     throw new Error('competition match feed could not be loaded');
+  }
+}
+
+/** Team fixtures in the selected current seasons, with published predictions. */
+export async function getTeamMatchFeed(
+  teamId: number,
+  seasons: readonly { code: SiteCompetitionCode; season: number }[],
+) {
+  'use cache';
+
+  cacheLife('minutes');
+  cacheTag(footballCacheTags.matches, footballCacheTags.teams);
+
+  if (seasons.length === 0) return [];
+
+  try {
+    return await loadMatchFeed(
+      and(
+        or(eq(matches.homeTeamId, teamId), eq(matches.awayTeamId, teamId)),
+        or(
+          ...seasons.map(({ code, season }) =>
+            and(eq(competitions.code, code), eq(matches.season, season)),
+          ),
+        ),
+      ),
+    );
+  } catch {
+    throw new Error('team match feed could not be loaded');
   }
 }

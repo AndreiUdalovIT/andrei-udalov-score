@@ -73,3 +73,50 @@ test('defaults to the overview for an unrecognized tab', async ({ page }) => {
   );
   await expect(page.getByRole('heading', { name: 'Турниры' })).toBeVisible();
 });
+
+test('shows only team fixtures and preserves the tournament when switching views', async ({
+  page,
+}) => {
+  await page.goto('/teams/901?tab=matches');
+
+  const tabs = page.getByRole('navigation', { name: 'Вкладки команды' });
+  await expect(tabs.getByRole('link', { name: 'Матчи' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  const matches = page.getByRole('region', { name: 'Матчи' });
+  await expect(matches.locator('a[href="/matches/900002"]')).toBeVisible();
+  await expect(matches.locator('a[href="/matches/900004"]')).toHaveCount(0);
+
+  const views = matches.getByRole('navigation', { name: 'Расписание и результаты' });
+  await views.getByRole('link', { name: 'Результаты' }).click();
+  await expect(page).toHaveURL('/teams/901?tab=matches&view=results');
+  await expect(matches.locator('a[href="/matches/900001"]')).toBeVisible();
+  await expect(matches.locator('a[href="/matches/900003"]')).toHaveCount(0);
+
+  const competitions = matches.getByRole('navigation', {
+    name: 'Турнир матчей команды',
+  });
+  await competitions.getByRole('link', { name: 'Лига чемпионов' }).click();
+  await expect(page).toHaveURL('/teams/901?tab=matches&comp=cl&view=results');
+  await expect(matches.getByText('Пока нет результатов матчей')).toBeVisible();
+
+  await views.getByRole('link', { name: 'Расписание' }).click();
+  await expect(page).toHaveURL('/teams/901?tab=matches&comp=cl');
+  await expect(
+    competitions.getByRole('link', { name: 'Лига чемпионов' }),
+  ).toHaveAttribute('aria-current', 'page');
+  await expect(matches.locator('a[href="/matches/900002"]')).toBeVisible();
+});
+
+test('opens a played match from a direct link to team results', async ({ page }) => {
+  await page.goto('/teams/901?tab=matches&comp=pl&view=results');
+
+  const result = page.locator('a[href="/matches/900001"]');
+  await expect(result.getByText('Счёт 2:1', { exact: true })).toBeVisible();
+  await result.click();
+  await expect(page).toHaveURL('/matches/900001');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    /Northbridge Athletic Football Club/,
+  );
+});

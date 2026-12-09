@@ -13,11 +13,12 @@ await database.exec(`
 
   INSERT INTO teams (id, name, short_name, tla) VALUES
     (901, 'Northbridge Athletic Football Club', 'Northbridge', 'NOR'),
-    (902, 'Westfield United Football Club', 'Westfield', 'WES');
+    (902, 'Westfield United Football Club', 'Westfield', 'WES'),
+    (903, 'Eastlake City Football Club', 'Eastlake', 'EAS');
 
   INSERT INTO team_competitions (competition_id, season, team_id) VALUES
     (2021, 2026, 901), (2021, 2026, 902),
-    (2001, 2026, 901),
+    (2001, 2026, 901), (2001, 2026, 902), (2001, 2026, 903),
     (2015, 2025, 901), (2015, 2026, 902);
 
   INSERT INTO standings (
@@ -36,6 +37,15 @@ await database.exec(`
   ) VALUES (
     900001, 2021, 2026, 4, 'REGULAR_SEASON', '2026-09-10 18:30+00', 'FINISHED',
     901, 902, 2, 1, 2, 1, 'REGULAR', '2026-09-10 20:30+00'
+  ), (
+    900002, 2001, 2026, 5, 'LEAGUE_STAGE', '2026-12-20 20:00+00', 'TIMED',
+    902, 901, null, null, null, null, 'REGULAR', '2026-09-10 20:30+00'
+  ), (
+    900003, 2015, 2025, 3, 'REGULAR_SEASON', '2025-09-03 12:00+00', 'FINISHED',
+    901, 902, 1, 1, 1, 1, 'REGULAR', '2025-09-03 14:00+00'
+  ), (
+    900004, 2001, 2026, 5, 'LEAGUE_STAGE', '2026-12-20 20:00+00', 'TIMED',
+    903, 902, null, null, null, null, 'REGULAR', '2026-09-10 20:30+00'
   );
 `);
 

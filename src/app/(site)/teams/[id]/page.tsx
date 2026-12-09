@@ -9,11 +9,13 @@ import { TeamLogo } from '@/components/football/team-logo';
 import { Skeleton } from '@/components/ui/skeleton';
 import { getTeam } from '@/server/queries/teams';
 
+import { TeamMatches } from './team-matches';
 import { TeamOverview } from './team-overview';
 import { TeamSquad } from './team-squad';
 
 const teamTabs = [
   { value: 'overview', label: 'Обзор' },
+  { value: 'matches', label: 'Матчи' },
   { value: 'squad', label: 'Состав' },
 ] as const;
 
@@ -61,7 +63,7 @@ async function TeamContent({ params, searchParams }: PageProps<'/teams/[id]'>) {
 
   const { team } = result;
 
-  const { tab } = await searchParams;
+  const { tab, comp, view } = await searchParams;
   const activeTab = teamTabs.find(({ value }) => tab === value)?.value ?? 'overview';
 
   return (
@@ -106,6 +108,8 @@ async function TeamContent({ params, searchParams }: PageProps<'/teams/[id]'>) {
       >
         {activeTab === 'squad' ? (
           <TeamSquad teamId={team.id} />
+        ) : activeTab === 'matches' ? (
+          <TeamMatches teamId={team.id} competition={comp} view={view} />
         ) : (
           <TeamOverview teamId={team.id} />
         )}

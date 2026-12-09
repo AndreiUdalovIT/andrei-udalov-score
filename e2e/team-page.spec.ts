@@ -157,3 +157,21 @@ test('shows recent form for five or ten games and filters by venue', async ({
     '/matches/900003',
   );
 });
+
+test('shows the next three future matches and links to the full schedule', async ({
+  page,
+}) => {
+  await page.goto('/teams/901');
+  const upcoming = page.getByRole('region', { name: 'Ближайшие матчи' });
+  const fixtures = upcoming.getByRole('listitem').getByRole('link');
+  await expect(fixtures).toHaveCount(3);
+  const links = await fixtures.evaluateAll((elements) =>
+    elements.map((element) => element.getAttribute('href')),
+  );
+  expect(links).toEqual(['/matches/900005', '/matches/900002', '/matches/900006']);
+  await expect(upcoming.getByText('Лига чемпионов')).toBeVisible();
+
+  await upcoming.getByRole('link', { name: 'Все матчи' }).click();
+  await expect(page).toHaveURL('/teams/901?tab=matches');
+  await expect(page.locator('a[href="/matches/900007"]')).toBeVisible();
+});

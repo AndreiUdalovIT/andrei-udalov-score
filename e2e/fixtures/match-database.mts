@@ -38,13 +38,13 @@ await database.exec(`
     900001, 2021, 2026, 4, 'REGULAR_SEASON', '2026-09-10 18:30+00', 'FINISHED',
     901, 902, 2, 1, 2, 1, 'REGULAR', '2026-09-10 20:30+00'
   ), (
-    900002, 2001, 2026, 5, 'LEAGUE_STAGE', '2026-12-20 20:00+00', 'TIMED',
+    900002, 2001, 2026, 5, 'LEAGUE_STAGE', now() + interval '2 days', 'TIMED',
     902, 901, null, null, null, null, 'REGULAR', '2026-09-10 20:30+00'
   ), (
     900003, 2015, 2025, 3, 'REGULAR_SEASON', '2025-09-03 12:00+00', 'FINISHED',
     901, 902, 1, 1, 1, 1, 'REGULAR', '2025-09-03 14:00+00'
   ), (
-    900004, 2001, 2026, 5, 'LEAGUE_STAGE', '2026-12-20 20:00+00', 'TIMED',
+    900004, 2001, 2026, 5, 'LEAGUE_STAGE', now() + interval '2 hours', 'TIMED',
     903, 902, null, null, null, null, 'REGULAR', '2026-09-10 20:30+00'
   );
 
@@ -60,6 +60,17 @@ await database.exec(`
     2, 0, 2, 0, 'REGULAR',
     '2026-08-20 20:30+00'::timestamptz + game * interval '1 day'
   FROM generate_series(1, 10) AS form_games(game);
+
+  INSERT INTO matches (
+    id, competition_id, season, stage, utc_date, status, home_team_id, away_team_id,
+    duration, last_updated
+  )
+  VALUES
+    (900005, 2021, 2026, 'REGULAR_SEASON', now() + interval '1 day', 'SCHEDULED', 901, 902, 'REGULAR', now()),
+    (900006, 2021, 2026, 'REGULAR_SEASON', now() + interval '3 days', 'TIMED', 901, 902, 'REGULAR', now()),
+    (900007, 2021, 2026, 'REGULAR_SEASON', now() + interval '4 days', 'TIMED', 901, 902, 'REGULAR', now()),
+    (900008, 2021, 2026, 'REGULAR_SEASON', now() - interval '1 day', 'TIMED', 901, 902, 'REGULAR', now()),
+    (900009, 2021, 2026, 'REGULAR_SEASON', now() + interval '4 hours', 'POSTPONED', 901, 902, 'REGULAR', now());
 `);
 
 // Route the app's Neon HTTP queries to a real, in-memory PostgreSQL database.

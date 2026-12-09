@@ -31,6 +31,7 @@ import {
   getHeadToHead,
   getMatchFeed,
   getMatchForm,
+  getTeamMatchFeed,
 } from './matches';
 import {
   getMatchPrediction,
@@ -765,6 +766,26 @@ describe('Champions League tie', () => {
 });
 
 describe('match feed', () => {
+  it('excludes past kickoffs and preserves published predictions in the upcoming team feed', async () => {
+    await database
+      .update(schema.matches)
+      .set({ utcDate: new Date(now.getTime() - 3_600_000) })
+      .where(eq(schema.matches.id, 101));
+    await database.insert(schema.predictions).values(prediction());
+
+    const season = [{ code: 'PL', season: 2026 }] as const;
+    const fixtures = await getTeamMatchFeed(57, season, { upcomingLimit: 3 });
+    expect(fixtures.map(({ id }) => id)).toEqual([100]);
+    expect(fixtures[0]?.prediction).toMatchObject({
+      favorite: 'home',
+      percentages: {
+        home: expect.any(Number),
+        draw: expect.any(Number),
+        away: expect.any(Number),
+      },
+    });
+  });
+
   it.each([championsLeagueDomesticModelVersion, championsLeagueClubModelVersion])(
     'shows the latest CL prediction for %s and still reads legacy forecasts',
     async (modelVersion) => {

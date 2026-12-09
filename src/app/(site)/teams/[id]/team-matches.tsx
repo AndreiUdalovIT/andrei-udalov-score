@@ -3,14 +3,13 @@ import { unstable_rethrow } from 'next/navigation';
 
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
-import { LocalTime } from '@/components/common/local-time';
-import { MatchRow } from '@/components/football/match-row';
 import { statusKind } from '@/components/football/match-status';
-import { PredictionLegend } from '@/components/football/prediction-legend';
 import { Button } from '@/components/ui/button';
 import { competitionConfig, siteCompetitionCodes } from '@/lib/config/competitions';
 import { getTeamMatchFeed } from '@/server/queries/matches';
 import { getTeamCurrentCompetitions } from '@/server/queries/teams';
+
+import { TeamFixtureList } from './team-fixture-list';
 
 const matchViews = [
   { value: 'schedule', label: 'Расписание' },
@@ -18,12 +17,6 @@ const matchViews = [
 ] as const;
 
 type MatchView = (typeof matchViews)[number]['value'];
-
-const matchDateOptions = {
-  weekday: 'short',
-  day: 'numeric',
-  month: 'long',
-} as const satisfies Intl.DateTimeFormatOptions;
 
 function matchesHref(teamId: number, view: MatchView, competition: string | null) {
   const params = new URLSearchParams({ tab: 'matches' });
@@ -142,50 +135,10 @@ export async function TeamMatches({
           }
         />
       ) : (
-        <>
-          {fixtures.some(({ prediction }) => prediction) && <PredictionLegend />}
-          <ul
-            className="divide-y divide-border overflow-hidden rounded-lg border
-              border-border bg-card"
-          >
-            {fixtures.map((match) => {
-              const kickoff = match.utcDate.toISOString();
-              const label = competitions.find(
-                ({ code }) => code === match.competition.code,
-              )?.label;
-              return (
-                <li key={match.id}>
-                  <div
-                    className="flex flex-wrap items-baseline gap-x-2 px-3 pt-2
-                      text-caption text-muted-foreground sm:px-4"
-                  >
-                    <LocalTime
-                      value={kickoff}
-                      options={matchDateOptions}
-                      className="capitalize"
-                    />
-                    {!selectedCompetition && label && (
-                      <span>
-                        <span aria-hidden="true">· </span>
-                        {label}
-                      </span>
-                    )}
-                  </div>
-                  <MatchRow
-                    id={match.id}
-                    status={match.status}
-                    kickoff={kickoff}
-                    homeTeam={match.homeTeam}
-                    awayTeam={match.awayTeam}
-                    homeGoals={match.homeGoals}
-                    awayGoals={match.awayGoals}
-                    prediction={match.prediction}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-        </>
+        <TeamFixtureList
+          fixtures={fixtures}
+          showCompetition={!selectedCompetition}
+        />
       )}
     </section>
   );

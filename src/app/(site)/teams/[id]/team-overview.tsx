@@ -12,11 +12,23 @@ import { getTeamForm } from '@/server/queries/matches';
 import { getTeamCurrentCompetitions } from '@/server/queries/teams';
 
 import { TeamFormPanel } from './team-form-panel';
+import { TeamUpcomingMatches } from './team-upcoming-matches';
 
 export function TeamOverview({ teamId }: { teamId: number }) {
   return (
     <div className="space-y-4">
       <TeamCompetitions teamId={teamId} />
+      <Suspense
+        fallback={
+          <Skeleton
+            role="status"
+            aria-label="Загрузка ближайших матчей"
+            className="h-28 rounded-lg"
+          />
+        }
+      >
+        <TeamUpcomingMatches teamId={teamId} />
+      </Suspense>
       <Suspense
         fallback={
           <Skeleton

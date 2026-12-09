@@ -436,7 +436,7 @@ export async function getChampionsLeagueTie(
   }
 }
 
-async function loadMatchFeed(filter: SQL | undefined) {
+async function loadMatchFeed(filter: SQL | undefined, limit?: number) {
   const latest = db
     .select({
       outcomeProbabilities: sql<Pick<
@@ -453,7 +453,7 @@ async function loadMatchFeed(filter: SQL | undefined) {
     .limit(1)
     .as('latest_prediction');
 
-  const rows = await db
+  const feed = db
     .select({ ...matchFields, outcomeProbabilities: latest.outcomeProbabilities })
     .from(matches)
     .innerJoin(competitions, eq(matches.competitionId, competitions.id))
@@ -463,6 +463,7 @@ async function loadMatchFeed(filter: SQL | undefined) {
     .where(filter)
     .orderBy(asc(matches.utcDate), asc(matches.id));
 
+  const rows = await (limit === undefined ? feed : feed.limit(limit));
   return rows.map(({ outcomeProbabilities, ...match }) => {
     const prediction = outcomeProbabilities && {
       percentages: roundOutcomePercentages(outcomeProbabilities.outcomes),
@@ -521,6 +522,7 @@ export async function getCompetitionMatchFeed(
 export async function getTeamMatchFeed(
   teamId: number,
   seasons: readonly { code: SiteCompetitionCode; season: number }[],
+  { upcomingLimit }: { upcomingLimit?: number } = {},
 ) {
   'use cache';
 
@@ -538,7 +540,14 @@ export async function getTeamMatchFeed(
             and(eq(competitions.code, code), eq(matches.season, season)),
           ),
         ),
+        upcomingLimit === undefined
+          ? undefined
+          : and(
+              inArray(matches.status, ['SCHEDULED', 'TIMED']),
+              gte(matches.utcDate, sql`now()`),
+            ),
       ),
+      upcomingLimit,
     );
   } catch {
     throw new Error('team match feed could not be loaded');

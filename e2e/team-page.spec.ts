@@ -120,3 +120,40 @@ test('opens a played match from a direct link to team results', async ({ page })
     /Northbridge Athletic Football Club/,
   );
 });
+
+test('shows recent form for five or ten games and filters by venue', async ({
+  page,
+}) => {
+  await page.goto('/teams/901');
+  const form = page.getByRole('region', { name: 'Форма команды' });
+  const fixtures = form.getByRole('listitem');
+
+  await expect(fixtures).toHaveCount(5);
+  await expect(fixtures.first().getByRole('link')).toHaveAttribute(
+    'href',
+    '/matches/900001',
+  );
+
+  await form.getByRole('radio', { name: '10 матчей' }).click();
+  await expect(fixtures).toHaveCount(10);
+  await expect(form.locator('a[href="/matches/900002"]')).toHaveCount(0);
+
+  await form.getByRole('radio', { name: 'В гостях' }).click();
+  await expect(fixtures).toHaveCount(5);
+  await expect(fixtures.first().getByRole('link')).toHaveAttribute(
+    'href',
+    '/matches/900109',
+  );
+  await expect(fixtures.first()).toContainText('0 : 2');
+
+  await form.getByRole('radio', { name: 'Дома' }).click();
+  await expect(fixtures).toHaveCount(7);
+  await expect(fixtures.first().getByRole('link')).toHaveAttribute(
+    'href',
+    '/matches/900001',
+  );
+  await expect(fixtures.last().getByRole('link')).toHaveAttribute(
+    'href',
+    '/matches/900003',
+  );
+});

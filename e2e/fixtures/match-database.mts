@@ -47,6 +47,19 @@ await database.exec(`
     900004, 2001, 2026, 5, 'LEAGUE_STAGE', '2026-12-20 20:00+00', 'TIMED',
     903, 902, null, null, null, null, 'REGULAR', '2026-09-10 20:30+00'
   );
+
+  INSERT INTO matches (
+    id, competition_id, season, stage, utc_date, status, home_team_id, away_team_id,
+    home_goals, away_goals, home_goals90, away_goals90, duration, last_updated
+  )
+  SELECT
+    900100 + game, 2021, 2026, 'REGULAR_SEASON',
+    '2026-08-20 18:30+00'::timestamptz + game * interval '1 day', 'FINISHED',
+    CASE WHEN game % 2 = 0 THEN 901 ELSE 902 END,
+    CASE WHEN game % 2 = 0 THEN 902 ELSE 901 END,
+    2, 0, 2, 0, 'REGULAR',
+    '2026-08-20 20:30+00'::timestamptz + game * interval '1 day'
+  FROM generate_series(1, 10) AS form_games(game);
 `);
 
 // Route the app's Neon HTTP queries to a real, in-memory PostgreSQL database.

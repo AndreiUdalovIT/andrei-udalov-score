@@ -1,14 +1,51 @@
 import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { unstable_rethrow } from 'next/navigation';
+import { Suspense } from 'react';
 
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
+import { Skeleton } from '@/components/ui/skeleton';
 import { getCompetitionSeasonConfig } from '@/lib/config/competition-seasons';
 import { competitionConfig, siteCompetitionCodes } from '@/lib/config/competitions';
+import { getTeamForm } from '@/server/queries/matches';
 import { getTeamCurrentCompetitions } from '@/server/queries/teams';
 
-export async function TeamOverview({ teamId }: { teamId: number }) {
+import { TeamFormPanel } from './team-form-panel';
+
+export function TeamOverview({ teamId }: { teamId: number }) {
+  return (
+    <div className="space-y-4">
+      <TeamCompetitions teamId={teamId} />
+      <Suspense
+        fallback={
+          <Skeleton
+            role="status"
+            aria-label="Загрузка формы команды"
+            className="h-28 rounded-lg"
+          />
+        }
+      >
+        <CurrentTeamForm teamId={teamId} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function CurrentTeamForm({ teamId }: { teamId: number }) {
+  let history;
+  try {
+    history = await getTeamForm(teamId);
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error('team form could not be loaded');
+    return <ErrorState title="Не удалось загрузить форму команды" />;
+  }
+
+  return <TeamFormPanel history={history} />;
+}
+
+async function TeamCompetitions({ teamId }: { teamId: number }) {
   let competitions;
   try {
     competitions = await getTeamCurrentCompetitions(teamId);

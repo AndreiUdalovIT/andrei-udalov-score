@@ -9,6 +9,7 @@ import {
   gte,
   inArray,
   lt,
+  ne,
   or,
   sql,
   type SQL,
@@ -119,6 +120,47 @@ export type MatchFormHistory = Readonly<
   Record<StandingsVenue, readonly MatchFormGame[]>
 >;
 
+function formHistoryForTeam(
+  rows: Awaited<ReturnType<typeof selectMatches>>,
+  teamId: number,
+  limit: number,
+): MatchFormHistory {
+  const games = rows.flatMap((row): MatchFormGame[] => {
+    const atHome = row.homeTeamId === teamId;
+    if (
+      (!atHome && row.awayTeamId !== teamId) ||
+      row.homeGoals90 === null ||
+      row.awayGoals90 === null
+    ) {
+      return [];
+    }
+
+    const opponent = atHome ? row.awayTeam : row.homeTeam;
+    if (!opponent || opponent.id === teamId) return [];
+    const goalsFor = atHome ? row.homeGoals90 : row.awayGoals90;
+    const goalsAgainst = atHome ? row.awayGoals90 : row.homeGoals90;
+
+    return [
+      {
+        id: row.id,
+        kickoff: row.utcDate.toISOString(),
+        opponent: { name: opponent.shortName, crest: opponent.crest },
+        venue: atHome ? 'home' : 'away',
+        goalsFor,
+        goalsAgainst,
+        result:
+          goalsFor === goalsAgainst ? 'D' : goalsFor > goalsAgainst ? 'W' : 'L',
+      },
+    ];
+  });
+
+  return {
+    all: games.slice(0, limit),
+    home: games.filter(({ venue }) => venue === 'home').slice(0, limit),
+    away: games.filter(({ venue }) => venue === 'away').slice(0, limit),
+  };
+}
+
 /** Up to five regulation-time results per venue in this tournament before kickoff. */
 export async function getMatchForm(
   competitionId: number,
@@ -149,47 +191,54 @@ export async function getMatchForm(
       )
       .orderBy(desc(matches.utcDate), desc(matches.id));
 
-    const forTeam = (teamId: number): MatchFormHistory => {
-      const games = rows.flatMap((row): MatchFormGame[] => {
-        const atHome = row.homeTeamId === teamId;
-        if (
-          (!atHome && row.awayTeamId !== teamId) ||
-          row.homeGoals90 === null ||
-          row.awayGoals90 === null
-        ) {
-          return [];
-        }
-
-        const opponent = atHome ? row.awayTeam : row.homeTeam;
-        if (!opponent || opponent.id === teamId) return [];
-        const goalsFor = atHome ? row.homeGoals90 : row.awayGoals90;
-        const goalsAgainst = atHome ? row.awayGoals90 : row.homeGoals90;
-
-        return [
-          {
-            id: row.id,
-            kickoff: row.utcDate.toISOString(),
-            opponent: { name: opponent.shortName, crest: opponent.crest },
-            venue: atHome ? 'home' : 'away',
-            goalsFor,
-            goalsAgainst,
-            result:
-              goalsFor === goalsAgainst ? 'D' : goalsFor > goalsAgainst ? 'W' : 'L',
-          },
-        ];
-      });
-
-      return {
-        all: games.slice(0, 5),
-        home: games.filter(({ venue }) => venue === 'home').slice(0, 5),
-        away: games.filter(({ venue }) => venue === 'away').slice(0, 5),
-      };
+    return {
+      home: formHistoryForTeam(rows, homeTeamId, 5),
+      away: formHistoryForTeam(rows, awayTeamId, 5),
     };
-
-    return { home: forTeam(homeTeamId), away: forTeam(awayTeamId) };
   } catch {
     // Driver errors may contain connection details or query parameters.
     throw new Error('match form could not be loaded');
+  }
+}
+
+/** Up to ten recent completed matches per venue across site competitions. */
+export async function getTeamForm(teamId: number) {
+  'use cache';
+
+  cacheLife('minutes');
+  cacheTag(footballCacheTags.matches, footballCacheTags.teams);
+
+  const limit = 10;
+  try {
+    const forVenue = (venue: 'home' | 'away') => {
+      const [team, opponent] =
+        venue === 'home'
+          ? [matches.homeTeamId, matches.awayTeamId]
+          : [matches.awayTeamId, matches.homeTeamId];
+
+      return selectMatches()
+        .where(
+          and(
+            eq(team, teamId),
+            ne(opponent, teamId),
+            inArray(competitions.code, siteCompetitionCodes),
+            eq(matches.status, 'FINISHED'),
+            gte(matches.homeGoals90, 0),
+            gte(matches.awayGoals90, 0),
+          ),
+        )
+        .orderBy(desc(matches.utcDate), desc(matches.id))
+        .limit(limit);
+    };
+
+    const [home, away] = await Promise.all([forVenue('home'), forVenue('away')]);
+    const rows = [...home, ...away].sort(
+      (left, right) =>
+        right.utcDate.getTime() - left.utcDate.getTime() || right.id - left.id,
+    );
+    return formHistoryForTeam(rows, teamId, limit);
+  } catch {
+    throw new Error('team form could not be loaded');
   }
 }
 

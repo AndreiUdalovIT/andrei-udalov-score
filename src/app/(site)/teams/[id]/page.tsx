@@ -12,10 +12,12 @@ import { getTeam } from '@/server/queries/teams';
 import { TeamMatches } from './team-matches';
 import { TeamOverview } from './team-overview';
 import { TeamSquad } from './team-squad';
+import { TeamStats } from './team-stats';
 
 const teamTabs = [
   { value: 'overview', label: 'Обзор' },
   { value: 'matches', label: 'Матчи' },
+  { value: 'stats', label: 'Статистика' },
   { value: 'squad', label: 'Состав' },
 ] as const;
 
@@ -110,6 +112,8 @@ async function TeamContent({ params, searchParams }: PageProps<'/teams/[id]'>) {
           <TeamSquad teamId={team.id} />
         ) : activeTab === 'matches' ? (
           <TeamMatches teamId={team.id} competition={comp} view={view} />
+        ) : activeTab === 'stats' ? (
+          <TeamStats teamId={team.id} competition={comp} />
         ) : (
           <TeamOverview teamId={team.id} />
         )}

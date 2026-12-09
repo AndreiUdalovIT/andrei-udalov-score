@@ -175,3 +175,49 @@ test('shows the next three future matches and links to the full schedule', async
   await expect(page).toHaveURL('/teams/901?tab=matches');
   await expect(page.locator('a[href="/matches/900007"]')).toBeVisible();
 });
+
+test('shows home and away strengths and switches the tournament in the URL', async ({
+  page,
+}) => {
+  await page.goto('/teams/901?tab=stats');
+
+  const tabs = page.getByRole('navigation', { name: 'Вкладки команды' });
+  await expect(tabs.getByRole('link', { name: 'Статистика' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  const tournaments = page.getByRole('navigation', {
+    name: 'Турнир для статистики',
+  });
+  await expect(tournaments.getByRole('link', { name: 'АПЛ' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+
+  const strengths = page.getByRole('region', { name: 'Сила атаки и обороны' });
+  await expect(strengths.getByRole('heading', { name: 'Дома' })).toBeVisible();
+  await expect(strengths.getByRole('heading', { name: 'В гостях' })).toBeVisible();
+  await expect(strengths.getByText('Атака', { exact: true })).toHaveCount(2);
+  await expect(strengths.getByText('Оборона', { exact: true })).toHaveCount(2);
+  await expect(strengths.getByText('1,00', { exact: true }).first()).toBeVisible();
+  await expect(
+    strengths.getByText(/оборона ниже 1,00 — меньше пропущенных/),
+  ).toBeVisible();
+
+  await tournaments.getByRole('link', { name: 'Лига чемпионов' }).click();
+  await expect(page).toHaveURL('/teams/901?tab=stats&comp=cl');
+  await expect(
+    tournaments.getByRole('link', { name: 'Лига чемпионов' }),
+  ).toHaveAttribute('aria-current', 'page');
+  await expect(
+    strengths.getByText('Недостаточно данных для оценки силы'),
+  ).toBeVisible();
+
+  await page.reload();
+  await expect(
+    tournaments.getByRole('link', { name: 'Лига чемпионов' }),
+  ).toHaveAttribute('aria-current', 'page');
+  await expect(
+    strengths.getByText('Недостаточно данных для оценки силы'),
+  ).toBeVisible();
+});

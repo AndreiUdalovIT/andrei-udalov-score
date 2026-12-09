@@ -11,6 +11,7 @@ vi.mock('@/server/queries/standings', () => ({
 }));
 
 const kickoff = new Date('2026-12-10T20:00:00Z');
+const arsenalCrest = 'https://crests.football-data.org/57.png';
 const props = {
   match: {
     competition: { code: 'PL' },
@@ -18,6 +19,8 @@ const props = {
     utcDate: kickoff,
     homeTeamId: 57,
     awayTeamId: 61,
+    homeTeam: { crest: arsenalCrest },
+    awayTeam: { crest: null },
   },
   homeName: 'Arsenal',
   awayName: 'Chelsea',
@@ -57,12 +60,26 @@ it('shows team positions and the capture time for an official prematch snapshot'
     'datetime',
     capturedAt.toISOString(),
   );
-  const arsenal = screen.getByRole('rowheader', { name: 'Arsenal' }).closest('tr')!;
+  const arsenal = screen.getByRole('rowheader', { name: 'Arsenal' });
+  const image = arsenal.querySelector('img');
+  expect(decodeURIComponent(image?.getAttribute('src') ?? '')).toContain(
+    arsenalCrest,
+  );
   expect(
-    within(arsenal)
-      .getAllByRole('cell')
-      .map((cell) => cell.textContent),
-  ).toEqual(['1', '12', '29']);
+    within(screen.getByRole('rowheader', { name: 'Chelsea' })).getByTitle('Chelsea'),
+  ).toHaveAttribute('data-slot', 'team-logo-fallback');
+
+  const cells = within(arsenal.closest('tr')!).getAllByRole('cell');
+  expect(cells.map((cell) => cell.textContent)).toEqual(['1', '12', '29']);
+  for (const [heading, cell] of [
+    ['Место', cells[0]],
+    ['Очки', cells[2]],
+  ] as const) {
+    expect(screen.getByRole('columnheader', { name: heading })).toHaveClass(
+      'text-center',
+    );
+    expect(cell).toHaveClass('text-center');
+  }
 });
 
 it('labels the same-season fallback and leaves missing standings blank', async () => {

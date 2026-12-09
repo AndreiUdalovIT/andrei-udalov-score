@@ -2,9 +2,10 @@ import { unstable_rethrow } from 'next/navigation';
 
 import { ErrorState } from '@/components/common/error-state';
 import { LocalTime } from '@/components/common/local-time';
+import { TeamLogo } from '@/components/football/team-logo';
 import { getCompetitionSeasonConfig } from '@/lib/config/competition-seasons';
 import { siteCompetitionCodes } from '@/lib/config/competitions';
-import type { matches } from '@/server/db/schema';
+import type { matches, teams } from '@/server/db/schema';
 import {
   getCompetitionStandings,
   getPrematchStandingsSnapshot,
@@ -15,6 +16,8 @@ type StandingsFixture = Pick<
   'season' | 'homeTeamId' | 'awayTeamId' | 'utcDate'
 > & {
   competition: { code: string };
+  homeTeam: Pick<typeof teams.$inferSelect, 'crest'> | null;
+  awayTeam: Pick<typeof teams.$inferSelect, 'crest'> | null;
 };
 
 const snapshotFormat: Intl.DateTimeFormatOptions = {
@@ -45,7 +48,10 @@ export async function MatchStandings({
   }
   const mainStage = getCompetitionSeasonConfig(code, season)?.mainStage;
   const teamIds = [homeTeamId, awayTeamId] as const;
-  const names = [homeName, awayName] as const;
+  const clubs = [
+    { teamId: homeTeamId, name: homeName, crest: match.homeTeam?.crest },
+    { teamId: awayTeamId, name: awayName, crest: match.awayTeam?.crest },
+  ];
 
   let snapshot;
   let standings;
@@ -67,10 +73,9 @@ export async function MatchStandings({
     );
   }
 
-  const rows = teamIds.map((teamId, index) => ({
-    teamId,
-    name: names[index],
-    standings: standings.find((row) => row.teamId === teamId),
+  const rows = clubs.map((club) => ({
+    ...club,
+    standings: standings.find((row) => row.teamId === club.teamId),
   }));
 
   return (
@@ -106,7 +111,7 @@ export async function MatchStandings({
           >
             <thead className="text-right text-caption text-muted-foreground">
               <tr className="border-b border-border">
-                <th scope="col" className="w-12 py-2 pr-2 font-medium">
+                <th scope="col" className="w-12 py-2 text-center font-medium">
                   Место
                 </th>
                 <th scope="col" className="py-2 text-left font-medium">
@@ -120,30 +125,36 @@ export async function MatchStandings({
                 >
                   И
                 </th>
-                <th scope="col" className="w-12 py-2 font-medium">
+                <th scope="col" className="w-12 py-2 text-center font-medium">
                   Очки
                 </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {rows.map(({ teamId, name, standings: row }) => (
+              {rows.map(({ teamId, name, crest, standings: row }) => (
                 <tr key={teamId} className="text-right">
-                  <td className="py-3 pr-2 text-muted-foreground">
+                  <td className="py-3 text-center text-muted-foreground">
                     {row?.position ?? '—'}
                   </td>
-                  <th
-                    scope="row"
-                    className="py-3 text-left font-medium wrap-anywhere"
-                  >
-                    {name}
-                    {row?.stage === 'GROUP_STAGE' && row.group && (
-                      <span className="block text-caption text-muted-foreground">
-                        Группа {row.group.replace(/^GROUP_/, '')}
+                  <th scope="row" className="py-3 text-left font-medium">
+                    <span className="flex items-center gap-2">
+                      <span aria-hidden="true" className="shrink-0">
+                        <TeamLogo src={crest} name={name} size={20} />
                       </span>
-                    )}
+                      <span className="min-w-0 wrap-anywhere">
+                        {name}
+                        {row?.stage === 'GROUP_STAGE' && row.group && (
+                          <span className="block text-caption text-muted-foreground">
+                            Группа {row.group.replace(/^GROUP_/, '')}
+                          </span>
+                        )}
+                      </span>
+                    </span>
                   </th>
                   <td className="py-3">{row?.playedGames ?? '—'}</td>
-                  <td className="py-3 font-semibold">{row?.points ?? '—'}</td>
+                  <td className="py-3 text-center font-semibold">
+                    {row?.points ?? '—'}
+                  </td>
                 </tr>
               ))}
             </tbody>

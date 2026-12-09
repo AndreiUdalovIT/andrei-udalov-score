@@ -107,7 +107,7 @@ export async function getCompetitionMatches(
 export type MatchFormGame = {
   id: number;
   kickoff: string;
-  opponent: string;
+  opponent: { name: string; crest: string | null };
   venue: Exclude<StandingsVenue, 'all'>;
   goalsFor: number;
   goalsAgainst: number;
@@ -168,7 +168,7 @@ export async function getMatchForm(
           {
             id: row.id,
             kickoff: row.utcDate.toISOString(),
-            opponent: opponent.shortName,
+            opponent: { name: opponent.shortName, crest: opponent.crest },
             venue: atHome ? 'home' : 'away',
             goalsFor,
             goalsAgainst,

@@ -9,6 +9,7 @@ import {
   type SegmentOption,
 } from '@/components/common/segmented-control';
 import { ResultBadge } from '@/components/football/result-badge';
+import { TeamLogo } from '@/components/football/team-logo';
 import type { StandingsVenue } from '@/lib/football/venue-stats';
 import type { MatchFormGame, MatchFormHistory } from '@/server/queries/matches';
 
@@ -19,7 +20,7 @@ const venueOptions: readonly SegmentOption<StandingsVenue>[] = [
 ];
 const dateFormat: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' };
 
-type TeamForm = { name: string; history: MatchFormHistory };
+type TeamForm = { name: string; crest: string | null; history: MatchFormHistory };
 
 export function MatchFormPanel({
   competition,
@@ -53,8 +54,16 @@ export function MatchFormPanel({
         команды указаны первыми.
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
-        <TeamFormList name={home.name} games={home.history[venue]} />
-        <TeamFormList name={away.name} games={away.history[venue]} />
+        <TeamFormList
+          name={home.name}
+          crest={home.crest}
+          games={home.history[venue]}
+        />
+        <TeamFormList
+          name={away.name}
+          crest={away.crest}
+          games={away.history[venue]}
+        />
       </div>
     </section>
   );
@@ -62,14 +71,17 @@ export function MatchFormPanel({
 
 function TeamFormList({
   name,
+  crest,
   games,
-}: {
-  name: string;
+}: Pick<TeamForm, 'name' | 'crest'> & {
   games: readonly MatchFormGame[];
 }) {
   return (
     <div className="min-w-0 overflow-hidden rounded-md border border-border">
-      <h3 className="border-b border-border p-3 text-h3 wrap-anywhere">{name}</h3>
+      <h3 className="flex items-center gap-2 border-b border-border p-3 text-h3">
+        <TeamLogo src={crest} name={name} size={24} />
+        <span className="min-w-0 wrap-anywhere">{name}</span>
+      </h3>
       {games.length === 0 ? (
         <p className="p-3 text-body-sm text-muted-foreground">
           Нет завершённых матчей
@@ -86,8 +98,15 @@ function TeamFormList({
                   focus-visible:ring-inset"
               >
                 <ResultBadge result={game.result} />
+                <TeamLogo
+                  src={game.opponent.crest}
+                  name={game.opponent.name}
+                  size={20}
+                />
                 <span className="flex min-w-0 flex-1 flex-col wrap-anywhere">
-                  <span className="text-body-sm font-medium">{game.opponent}</span>
+                  <span className="text-body-sm font-medium">
+                    {game.opponent.name}
+                  </span>
                   <span className="text-caption text-muted-foreground">
                     {game.venue === 'home' ? 'Дома' : 'В гостях'} ·{' '}
                     <LocalTime value={game.kickoff} options={dateFormat} />

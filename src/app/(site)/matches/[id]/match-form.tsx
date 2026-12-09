@@ -1,7 +1,7 @@
 import { unstable_rethrow } from 'next/navigation';
 
 import { ErrorState } from '@/components/common/error-state';
-import type { matches } from '@/server/db/schema';
+import type { matches, teams } from '@/server/db/schema';
 import { getMatchForm } from '@/server/queries/matches';
 
 import { MatchFormPanel } from './match-form-panel';
@@ -9,7 +9,11 @@ import { MatchFormPanel } from './match-form-panel';
 type FormFixture = Pick<
   typeof matches.$inferSelect,
   'competitionId' | 'season' | 'utcDate' | 'homeTeamId' | 'awayTeamId'
-> & { competition: { name: string } };
+> & {
+  competition: { name: string };
+  homeTeam: Pick<typeof teams.$inferSelect, 'crest'> | null;
+  awayTeam: Pick<typeof teams.$inferSelect, 'crest'> | null;
+};
 
 export async function MatchForm({
   match,
@@ -47,8 +51,16 @@ export async function MatchForm({
   return (
     <MatchFormPanel
       competition={match.competition.name}
-      home={{ name: homeName, history: form.home }}
-      away={{ name: awayName, history: form.away }}
+      home={{
+        name: homeName,
+        crest: match.homeTeam?.crest ?? null,
+        history: form.home,
+      }}
+      away={{
+        name: awayName,
+        crest: match.awayTeam?.crest ?? null,
+        history: form.away,
+      }}
     />
   );
 }

@@ -524,6 +524,11 @@ describe('match form', () => {
     await database
       .insert(schema.competitions)
       .values({ id: 2014, code: 'PD', name: 'La Liga' });
+    const crest = 'https://crests.football-data.org/64.png';
+    await database
+      .update(schema.teams)
+      .set({ crest })
+      .where(eq(schema.teams.id, 62));
 
     const finished = {
       ...opening,
@@ -558,7 +563,7 @@ describe('match form', () => {
       {
         id: 206,
         kickoff: recent.toISOString(),
-        opponent: 'Liverpool',
+        opponent: { name: 'Liverpool', crest },
         venue: 'away',
         goalsFor: 0,
         goalsAgainst: 1,

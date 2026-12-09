@@ -3,11 +3,13 @@ import 'server-only';
 import {
   and,
   asc,
+  desc,
   eq,
   getTableColumns,
   gte,
   inArray,
   lt,
+  or,
   sql,
   type SQL,
 } from 'drizzle-orm';
@@ -18,14 +20,22 @@ import {
   siteCompetitionCodes,
   type CompetitionCode,
 } from '@/lib/config/competitions';
+import { predictionModelConfig } from '@/lib/config/model-predictions';
+import { readScoreWithoutShootout } from '@/lib/football/match-score';
+import type { StandingsVenue } from '@/lib/football/venue-stats';
+import { orderTwoLegFixtures } from '@/lib/model/champions-league/knockout-fixtures';
+import { isChampionsLeagueTwoLegStage } from '@/lib/model/champions-league/knockout-observation';
+import { calculateTieAdvancement } from '@/lib/model/champions-league/tie-advancement';
 import type { MatchProbabilities } from '@/lib/model/match-probabilities';
 import { roundOutcomePercentages } from '@/lib/model/outcome-percentages';
 import { assessPredictionResult } from '@/lib/model/prediction-result';
+import type { Result } from '@/lib/types/football';
 
 import { footballCacheTags } from '../cache-tags';
 import { db } from '../db/client';
 import { competitions, matches, predictions, teams } from '../db/schema';
 import {
+  loadMatchPredictionAssessment,
   publishedPredictionForFixture,
   publishedPredictionOrder,
 } from './predictions';
@@ -91,6 +101,288 @@ export async function getCompetitionMatches(
     return rows;
   } catch {
     throw new Error('competition matches could not be loaded');
+  }
+}
+
+export type MatchFormGame = {
+  id: number;
+  kickoff: string;
+  opponent: { name: string; crest: string | null };
+  venue: Exclude<StandingsVenue, 'all'>;
+  goalsFor: number;
+  goalsAgainst: number;
+  result: Result;
+};
+
+export type MatchFormHistory = Readonly<
+  Record<StandingsVenue, readonly MatchFormGame[]>
+>;
+
+/** Up to five regulation-time results per venue in this tournament before kickoff. */
+export async function getMatchForm(
+  competitionId: number,
+  season: number,
+  before: Date,
+  homeTeamId: number,
+  awayTeamId: number,
+) {
+  'use cache';
+
+  cacheLife('minutes');
+  cacheTag(footballCacheTags.matches, footballCacheTags.teams);
+
+  try {
+    const teamIds = [homeTeamId, awayTeamId];
+    const rows = await selectMatches()
+      .where(
+        and(
+          eq(matches.competitionId, competitionId),
+          inArray(matches.season, [season - 1, season]),
+          eq(matches.status, 'FINISHED'),
+          lt(matches.utcDate, before),
+          or(
+            inArray(matches.homeTeamId, teamIds),
+            inArray(matches.awayTeamId, teamIds),
+          ),
+        ),
+      )
+      .orderBy(desc(matches.utcDate), desc(matches.id));
+
+    const forTeam = (teamId: number): MatchFormHistory => {
+      const games = rows.flatMap((row): MatchFormGame[] => {
+        const atHome = row.homeTeamId === teamId;
+        if (
+          (!atHome && row.awayTeamId !== teamId) ||
+          row.homeGoals90 === null ||
+          row.awayGoals90 === null
+        ) {
+          return [];
+        }
+
+        const opponent = atHome ? row.awayTeam : row.homeTeam;
+        if (!opponent || opponent.id === teamId) return [];
+        const goalsFor = atHome ? row.homeGoals90 : row.awayGoals90;
+        const goalsAgainst = atHome ? row.awayGoals90 : row.homeGoals90;
+
+        return [
+          {
+            id: row.id,
+            kickoff: row.utcDate.toISOString(),
+            opponent: { name: opponent.shortName, crest: opponent.crest },
+            venue: atHome ? 'home' : 'away',
+            goalsFor,
+            goalsAgainst,
+            result:
+              goalsFor === goalsAgainst ? 'D' : goalsFor > goalsAgainst ? 'W' : 'L',
+          },
+        ];
+      });
+
+      return {
+        all: games.slice(0, 5),
+        home: games.filter(({ venue }) => venue === 'home').slice(0, 5),
+        away: games.filter(({ venue }) => venue === 'away').slice(0, 5),
+      };
+    };
+
+    return { home: forTeam(homeTeamId), away: forTeam(awayTeamId) };
+  } catch {
+    // Driver errors may contain connection details or query parameters.
+    throw new Error('match form could not be loaded');
+  }
+}
+
+/** Latest meetings in either venue, using regulation-time results before kickoff. */
+export async function getHeadToHead(
+  homeTeamId: number,
+  awayTeamId: number,
+  before: Date,
+) {
+  'use cache';
+
+  cacheLife('minutes');
+  cacheTag(footballCacheTags.matches, footballCacheTags.teams);
+
+  try {
+    const rows = await selectMatches()
+      .where(
+        and(
+          eq(matches.status, 'FINISHED'),
+          lt(matches.utcDate, before),
+          gte(matches.homeGoals90, 0),
+          gte(matches.awayGoals90, 0),
+          or(
+            and(
+              eq(matches.homeTeamId, homeTeamId),
+              eq(matches.awayTeamId, awayTeamId),
+            ),
+            and(
+              eq(matches.homeTeamId, awayTeamId),
+              eq(matches.awayTeamId, homeTeamId),
+            ),
+          ),
+        ),
+      )
+      .orderBy(desc(matches.utcDate), desc(matches.id))
+      .limit(5);
+
+    const summary = { home: 0, draw: 0, away: 0 };
+    const games = rows.flatMap((row) => {
+      const { homeTeam, awayTeam, homeGoals90, awayGoals90 } = row;
+      if (!homeTeam || !awayTeam || homeGoals90 === null || awayGoals90 === null)
+        return [];
+
+      if (homeGoals90 === awayGoals90) {
+        summary.draw++;
+      } else {
+        const winnerId = homeGoals90 > awayGoals90 ? homeTeam.id : awayTeam.id;
+        summary[winnerId === homeTeamId ? 'home' : 'away']++;
+      }
+
+      return [
+        {
+          id: row.id,
+          kickoff: row.utcDate.toISOString(),
+          competition: row.competition.name,
+          home: homeTeam.shortName,
+          away: awayTeam.shortName,
+          homeGoals: homeGoals90,
+          awayGoals: awayGoals90,
+        },
+      ];
+    });
+    return { games, summary };
+  } catch {
+    // Driver errors may contain connection details or query parameters.
+    throw new Error('head-to-head matches could not be loaded');
+  }
+}
+
+type TieFixture = Pick<
+  typeof matches.$inferSelect,
+  'id' | 'status' | 'utcDate' | 'homeTeamId' | 'awayTeamId'
+>;
+
+function isFutureTieLeg(fixture: TieFixture) {
+  return (
+    (fixture.status === 'SCHEDULED' || fixture.status === 'TIMED') &&
+    fixture.utcDate.getTime() > Date.now()
+  );
+}
+
+async function loadTieLegRates(fixture: TieFixture) {
+  const saved = (await loadMatchPredictionAssessment(fixture.id))?.prediction;
+  if (
+    !saved ||
+    saved.kickoffAt.getTime() !== fixture.utcDate.getTime() ||
+    saved.homeTeamId !== fixture.homeTeamId ||
+    saved.awayTeamId !== fixture.awayTeamId
+  ) {
+    return null;
+  }
+  return saved.expectedGoals;
+}
+
+/** Read the two confirmed fixtures in the same knockout round. */
+export async function getChampionsLeagueTie(
+  season: number,
+  stage: string,
+  matchId: number,
+  homeTeamId: number,
+  awayTeamId: number,
+) {
+  'use cache';
+
+  cacheLife('minutes');
+  cacheTag(footballCacheTags.matches, footballCacheTags.teams);
+
+  if (!isChampionsLeagueTwoLegStage(stage) || homeTeamId === awayTeamId) return null;
+
+  try {
+    const rows = await selectMatches()
+      .where(
+        and(
+          eq(competitions.code, 'CL'),
+          eq(matches.season, season),
+          eq(matches.stage, stage),
+          or(
+            and(
+              eq(matches.homeTeamId, homeTeamId),
+              eq(matches.awayTeamId, awayTeamId),
+            ),
+            and(
+              eq(matches.homeTeamId, awayTeamId),
+              eq(matches.awayTeamId, homeTeamId),
+            ),
+          ),
+        ),
+      )
+      .limit(3);
+
+    const fixtures = orderTwoLegFixtures(
+      rows.map((row) => ({ ...row, matchId: row.id })),
+    );
+    if (!fixtures || !fixtures.some((fixture) => fixture.id === matchId))
+      return null;
+
+    const toLeg = (row: (typeof fixtures)[number]) => ({
+      id: row.id,
+      kickoff: row.utcDate.toISOString(),
+      status: row.status,
+      home: row.homeTeam?.shortName ?? '—',
+      away: row.awayTeam?.shortName ?? '—',
+      score:
+        row.status === 'FINISHED' || row.status === 'AWARDED'
+          ? readScoreWithoutShootout(row)
+          : null,
+    });
+    const [firstFixture, secondFixture] = fixtures;
+    const first = toLeg(firstFixture);
+    const second = toLeg(secondFixture);
+    const canForecast =
+      isFutureTieLeg(secondFixture) &&
+      (first.score !== null || isFutureTieLeg(firstFixture));
+    let probabilities: ReturnType<typeof calculateTieAdvancement> = null;
+
+    if (canForecast) {
+      try {
+        const [firstRates, returnRates] = await Promise.all([
+          first.score ? null : loadTieLegRates(firstFixture),
+          loadTieLegRates(secondFixture),
+        ]);
+        const firstLeg = first.score
+          ? { kind: 'result' as const, lead: first.score.home - first.score.away }
+          : firstRates && { kind: 'forecast' as const, ...firstRates };
+        if (firstLeg && returnRates) {
+          probabilities = calculateTieAdvancement(
+            firstLeg,
+            returnRates,
+            predictionModelConfig.distribution,
+          );
+        }
+      } catch {
+        // An unavailable forecast must not hide fixture scores.
+        console.error('Champions League advancement could not be calculated');
+      }
+    }
+
+    return {
+      legs: [first, second] as const,
+      advancement: canForecast
+        ? { probabilities, firstLegPlayed: first.score !== null }
+        : null,
+      aggregate:
+        first.score || second.score
+          ? {
+              firstTeam: (first.score?.home ?? 0) + (second.score?.away ?? 0),
+              secondTeam: (first.score?.away ?? 0) + (second.score?.home ?? 0),
+              complete: first.score !== null && second.score !== null,
+            }
+          : null,
+    };
+  } catch {
+    // Driver errors may contain connection details or query parameters.
+    throw new Error('Champions League tie could not be loaded');
   }
 }
 

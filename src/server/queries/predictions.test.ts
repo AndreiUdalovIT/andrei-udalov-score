@@ -25,7 +25,13 @@ import { calculateMatchProbabilities } from '@/lib/model/match-probabilities';
 import { MATCH_STATUSES } from '@/lib/types/football';
 
 import * as schema from '../db/schema';
-import { getCompetitionMatchFeed, getMatchFeed } from './matches';
+import {
+  getChampionsLeagueTie,
+  getCompetitionMatchFeed,
+  getHeadToHead,
+  getMatchFeed,
+  getMatchForm,
+} from './matches';
 import {
   getMatchPrediction,
   getMatchPredictionAssessment,
@@ -508,6 +514,256 @@ describe('published match prediction lookup', () => {
   });
 });
 
+describe('match form', () => {
+  it('uses the last five prior results per venue from the same tournament', async () => {
+    const [opening] = await database
+      .select()
+      .from(schema.matches)
+      .where(eq(schema.matches.id, 100));
+    if (!opening) throw new Error('missing opening match fixture');
+    await database
+      .insert(schema.competitions)
+      .values({ id: 2014, code: 'PD', name: 'La Liga' });
+    const crest = 'https://crests.football-data.org/64.png';
+    await database
+      .update(schema.teams)
+      .set({ crest })
+      .where(eq(schema.teams.id, 62));
+
+    const finished = {
+      ...opening,
+      status: 'FINISHED' as const,
+      homeTeamId: 57,
+      awayTeamId: 62,
+      homeGoals: 2,
+      awayGoals: 3,
+      homeGoals90: 1,
+      awayGoals90: 0,
+    };
+    const recent = new Date(kickoffAt.getTime() - 3_600_000);
+    await database.insert(schema.matches).values([
+      ...Array.from({ length: 6 }, (_, index) => ({
+        ...finished,
+        id: 200 + index,
+        utcDate: new Date(kickoffAt.getTime() - (index + 2) * 86_400_000),
+        season: index === 0 ? 2026 : 2025,
+      })),
+      { ...finished, id: 206, utcDate: recent, homeTeamId: 62, awayTeamId: 57 },
+      { ...finished, id: 207, utcDate: recent, competitionId: 2014 },
+      { ...finished, id: 208, utcDate: kickoffAt },
+      { ...finished, id: 209, utcDate: recent, season: 2024 },
+      { ...finished, id: 210, utcDate: recent, homeGoals90: null },
+      { ...finished, id: 211, utcDate: recent, status: 'POSTPONED' },
+    ]);
+
+    const result = await getMatchForm(2021, 2026, kickoffAt, 57, 61);
+    expect(result.home.all.map(({ id }) => id)).toEqual([206, 200, 201, 202, 203]);
+    expect(result.home.home.map(({ id }) => id)).toEqual([200, 201, 202, 203, 204]);
+    expect(result.home.away).toEqual([
+      {
+        id: 206,
+        kickoff: recent.toISOString(),
+        opponent: { name: 'Liverpool', crest },
+        venue: 'away',
+        goalsFor: 0,
+        goalsAgainst: 1,
+        result: 'L',
+      },
+    ]);
+    expect(result.away).toEqual({ all: [], home: [], away: [] });
+  });
+});
+
+describe('head-to-head meetings', () => {
+  it('orders and counts the last five prior meetings across venues and tournaments', async () => {
+    const [opening] = await database
+      .select()
+      .from(schema.matches)
+      .where(eq(schema.matches.id, 100));
+    if (!opening) throw new Error('missing opening match fixture');
+    await database
+      .insert(schema.competitions)
+      .values({ id: 2001, code: 'CL', name: 'Champions League' });
+    const earlier = (days: number) =>
+      new Date(kickoffAt.getTime() - days * 86_400_000);
+    const played = {
+      ...opening,
+      status: 'FINISHED' as const,
+      homeGoals: 1,
+      awayGoals: 3,
+      homeGoals90: 1,
+      awayGoals90: 0,
+    };
+    await database.insert(schema.matches).values([
+      { ...played, id: 301, utcDate: earlier(1) },
+      { ...played, id: 302, utcDate: earlier(2), homeTeamId: 61, awayTeamId: 57 },
+      {
+        ...played,
+        id: 303,
+        utcDate: earlier(3),
+        competitionId: 2001,
+        stage: 'LEAGUE_STAGE',
+        awayGoals90: 1,
+      },
+      {
+        ...played,
+        id: 304,
+        utcDate: earlier(4),
+        homeTeamId: 61,
+        awayTeamId: 57,
+        homeGoals90: 0,
+        awayGoals90: 2,
+      },
+      { ...played, id: 305, utcDate: earlier(5), season: 2025, homeGoals90: 0 },
+      { ...played, id: 306, utcDate: earlier(6), season: 2024 },
+      { ...played, id: 307, utcDate: kickoffAt },
+      { ...played, id: 308, utcDate: earlier(1), status: 'POSTPONED' },
+      { ...played, id: 309, utcDate: earlier(1), homeGoals90: null },
+      { ...played, id: 310, utcDate: earlier(1), awayTeamId: 62 },
+    ]);
+
+    const result = await getHeadToHead(57, 61, kickoffAt);
+    expect(result.summary).toEqual({ home: 2, draw: 2, away: 1 });
+    expect(result.games.map(({ id }) => id)).toEqual([301, 302, 303, 304, 305]);
+    expect(result.games[0]).toMatchObject({
+      home: 'Arsenal',
+      away: 'Chelsea',
+      homeGoals: 1,
+      awayGoals: 0,
+    });
+    expect(result.games[1]).toMatchObject({ home: 'Chelsea', away: 'Arsenal' });
+    expect(result.games[2]?.competition).toBe('Champions League');
+  });
+});
+
+describe('Champions League tie', () => {
+  it('pairs reverse fixtures, excludes shootout goals and keeps the first-leg team order', async () => {
+    const [opening] = await database
+      .select()
+      .from(schema.matches)
+      .where(eq(schema.matches.id, 100));
+    if (!opening) throw new Error('missing opening match fixture');
+    const competitionId = 2001;
+    await database
+      .insert(schema.competitions)
+      .values({ id: competitionId, code: 'CL', name: 'Champions League' });
+    const first = {
+      ...opening,
+      id: 401,
+      competitionId,
+      stage: 'LAST_16',
+      status: 'FINISHED' as const,
+      utcDate: new Date(kickoffAt.getTime() - 7 * 86_400_000),
+      homeGoals: 2,
+      awayGoals: 1,
+    };
+    const second = {
+      ...first,
+      id: 402,
+      utcDate: kickoffAt,
+      homeTeamId: 61,
+      awayTeamId: 57,
+      duration: 'PENALTY_SHOOTOUT' as const,
+      homeGoals: 7,
+      awayGoals: 5,
+      homePenalties: 5,
+      awayPenalties: 4,
+    };
+    await database
+      .insert(schema.matches)
+      .values([second, first, { ...first, id: 403, stage: 'QUARTER_FINALS' }]);
+
+    const pair = await getChampionsLeagueTie(2026, 'LAST_16', 402, 61, 57);
+    expect(pair?.legs.map(({ id }) => id)).toEqual([401, 402]);
+    expect(pair?.legs[1]?.score).toEqual({
+      home: 2,
+      away: 1,
+      penalties: { home: 5, away: 4 },
+    });
+    expect(pair?.aggregate).toEqual({ firstTeam: 3, secondTeam: 3, complete: true });
+    expect(pair?.advancement).toBeNull();
+
+    await database
+      .update(schema.matches)
+      .set({ status: 'TIMED' })
+      .where(eq(schema.matches.id, 402));
+    expect(
+      (await getChampionsLeagueTie(2026, 'LAST_16', 401, 57, 61))?.aggregate,
+    ).toEqual({
+      firstTeam: 2,
+      secondTeam: 1,
+      complete: false,
+    });
+    expect(await getChampionsLeagueTie(2026, 'LAST_16', 100, 57, 61)).toBeNull();
+
+    await database.insert(schema.matches).values({ ...first, id: 404 });
+    expect(await getChampionsLeagueTie(2026, 'LAST_16', 401, 57, 61)).toBeNull();
+  });
+
+  it('estimates advancement with the return venue and then uses the actual first-leg result', async () => {
+    await database
+      .insert(schema.competitions)
+      .values({ id: 2001, code: 'CL', name: 'Champions League' });
+    await database
+      .update(schema.matches)
+      .set({ competitionId: 2001, stage: 'LAST_16' })
+      .where(eq(schema.matches.id, 100));
+    const returnKickoff = new Date(kickoffAt.getTime() + 7 * 86_400_000);
+    await database
+      .update(schema.matches)
+      .set({
+        competitionId: 2001,
+        stage: 'LAST_16',
+        homeTeamId: 61,
+        awayTeamId: 57,
+        utcDate: returnKickoff,
+      })
+      .where(eq(schema.matches.id, 101));
+    const returnForecast = {
+      matchId: 101,
+      homeTeamId: 61,
+      awayTeamId: 57,
+      kickoffAt: returnKickoff,
+    };
+    await database.insert(schema.predictions).values([
+      prediction(),
+      prediction({
+        ...returnForecast,
+        source: 'backtest',
+        publishedAt: null,
+      }),
+    ]);
+    const pair = () => getChampionsLeagueTie(2026, 'LAST_16', 100, 57, 61);
+    expect((await pair())?.advancement).toEqual({
+      firstLegPlayed: false,
+      probabilities: null,
+    });
+
+    await database.insert(schema.predictions).values(prediction(returnForecast));
+    const before = (await pair())?.advancement;
+    expect(before?.firstLegPlayed).toBe(false);
+    // Regulation rates cancel across both venues. Extra time favors the return-leg host.
+    expect(before?.probabilities?.secondTeam).toBeGreaterThan(0.5);
+    expect(
+      (await getChampionsLeagueTie(2026, 'LAST_16', 101, 61, 57))?.advancement,
+    ).toEqual(before);
+
+    await database
+      .update(schema.matches)
+      .set({ status: 'FINISHED', homeGoals: 2, awayGoals: 0 })
+      .where(eq(schema.matches.id, 100));
+    const after = (await pair())?.advancement;
+    expect(after?.firstLegPlayed).toBe(true);
+    expect(after?.probabilities?.firstTeam).toBeGreaterThan(0.65);
+
+    await database
+      .update(schema.matches)
+      .set({ status: 'IN_PLAY' })
+      .where(eq(schema.matches.id, 101));
+    expect((await pair())?.advancement).toBeNull();
+  });
+});
+
 describe('match feed', () => {
   it.each([championsLeagueDomesticModelVersion, championsLeagueClubModelVersion])(
     'shows the latest CL prediction for %s and still reads legacy forecasts',
@@ -549,6 +805,12 @@ describe('match feed', () => {
         [101, 'home'],
       ]);
       expect(await getCompetitionMatchFeed('CL', 2026)).toEqual([rows[0]]);
+      expect(
+        (await loadMatchPredictionAssessment(100))?.prediction.modelVersion,
+      ).toBe(modelVersion);
+      expect(
+        (await loadMatchPredictionAssessment(101))?.prediction.modelVersion,
+      ).toBe(predictionModelConfig.version);
       expect(
         (await loadMatchPrediction(100, predictionModelConfig.version))
           ?.probabilities.favorite,
@@ -593,6 +855,12 @@ describe('match feed', () => {
     ]);
     expect(await getCompetitionMatchFeed('PL', 2026)).toEqual([rows[0]]);
     expect(await getCompetitionMatchFeed('BL1', 2026)).toEqual([rows[1]]);
+    expect((await loadMatchPredictionAssessment(100))?.prediction.modelVersion).toBe(
+      domesticLeagueClubModelVersion,
+    );
+    expect((await loadMatchPredictionAssessment(101))?.prediction.modelVersion).toBe(
+      predictionModelConfig.version,
+    );
   });
 
   it('includes the opening instant, excludes the end and keeps unknown opponents', async () => {

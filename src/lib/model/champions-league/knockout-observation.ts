@@ -14,6 +14,12 @@ export const championsLeagueKnockoutStages = [
   'FINAL',
 ] as const;
 
+export function isChampionsLeagueTwoLegStage(stage: string) {
+  return championsLeagueKnockoutStages.some(
+    (candidate) => candidate !== 'FINAL' && candidate === stage,
+  );
+}
+
 export type ChampionsLeagueKnockoutObservation = {
   matchId: number;
   utcDate: Date;

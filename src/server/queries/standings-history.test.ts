@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 
 import * as schema from '../db/schema';
+import { getPrematchStandingsSnapshot } from './standings';
 import { getCompetitionStandingsHistory } from './standings-history';
 
 const state = vi.hoisted(() => ({
@@ -146,4 +147,32 @@ it('uses a final official table or the newest complete reconstruction and leaves
       { matchday: 7, expectedMatches: 10, knownMatches: 0, completedMatches: 0 },
     ],
   });
+});
+
+it('selects only the latest complete official table strictly before kickoff', async () => {
+  const matchSeason = 2025;
+  const before = october(12);
+  const old = { ...roundSnapshot(3, 'official', 8), season: matchSeason };
+  const duplicate = { ...roundSnapshot(4, 'official', 9), season: matchSeason };
+  duplicate.rows[2]!.teamId = duplicate.rows[1]!.teamId;
+  await database
+    .insert(schema.standingsSnapshots)
+    .values([
+      { ...roundSnapshot(2, 'official', 7), season: matchSeason },
+      old,
+      duplicate,
+      { ...roundSnapshot(4, 'reconstructed', 11), season: matchSeason },
+      { ...roundSnapshot(4, 'official', 12), season: matchSeason },
+      { ...roundSnapshot(5, 'official', 14), season: matchSeason },
+    ]);
+
+  expect(
+    await getPrematchStandingsSnapshot('PL', matchSeason, [2, 1], before),
+  ).toEqual({
+    capturedAt: old.capturedAt,
+    rows: old.rows.slice(0, 2),
+  });
+  expect(
+    await getPrematchStandingsSnapshot('PL', matchSeason, [1, 21], before),
+  ).toBeNull();
 });

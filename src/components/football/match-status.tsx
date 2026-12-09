@@ -39,6 +39,13 @@ const VIEWS: Record<
   cancelled: { label: 'Отменён', short: 'Отменён', live: false, icon: 'cross' },
 };
 
+const phaseLabels: Partial<Record<Status, string>> = {
+  PAUSED: 'Перерыв',
+  EXTRA_TIME: 'Дополнительное время',
+  PENALTY_SHOOTOUT: 'Серия пенальти',
+  AWARDED: 'Присуждён результат',
+};
+
 const KICKOFF_FORMAT: Intl.DateTimeFormatOptions = {
   hour: '2-digit',
   minute: '2-digit',
@@ -52,6 +59,7 @@ type MatchStatusProps = {
   note?: ReactNode;
   /** Narrow mobile column: short labels, only the live dot and pause icons. */
   compact?: boolean;
+  showPhase?: boolean;
 };
 
 export function MatchStatus({
@@ -59,6 +67,7 @@ export function MatchStatus({
   kickoff,
   note,
   compact = false,
+  showPhase = false,
 }: MatchStatusProps) {
   const kind = KIND[status];
 
@@ -73,6 +82,7 @@ export function MatchStatus({
   }
 
   const view = VIEWS[kind];
+  const phaseLabel = showPhase ? phaseLabels[status] : undefined;
   const showIcon =
     view.icon && (!compact || view.icon === 'dot' || view.icon === 'pause');
 
@@ -88,13 +98,13 @@ export function MatchStatus({
         )}
       >
         {showIcon && view.icon && <StatusIcon icon={view.icon} compact={compact} />}
-        {compact && view.short !== view.label ? (
+        {compact && phaseLabel === undefined && view.short !== view.label ? (
           <>
             <span aria-hidden="true">{view.short}</span>
             <span className="sr-only">{view.label}</span>
           </>
         ) : (
-          view.label
+          (phaseLabel ?? view.label)
         )}
       </span>
       {note && (

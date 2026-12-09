@@ -44,6 +44,34 @@ function fixtureKey(stage: FixtureStage, firstTeamId: number, secondTeamId: numb
   );
 }
 
+/** Identify the leg order only when the two stored fixtures reverse venues. */
+export function orderTwoLegFixtures<
+  Fixture extends Pick<Match, 'matchId' | 'utcDate' | 'homeTeamId' | 'awayTeamId'>,
+>(
+  fixtures: readonly Fixture[],
+  firstLegHomeTeamId: number | null = null,
+): readonly [Fixture, Fixture] | null {
+  const [left, right] = fixtures;
+  if (fixtures.length !== 2 || !left || !right) return null;
+
+  const [first, second] =
+    left.utcDate < right.utcDate ? [left, right] : [right, left];
+  if (
+    !(first.utcDate < second.utcDate) ||
+    first.matchId === second.matchId ||
+    first.homeTeamId === null ||
+    first.awayTeamId === null ||
+    first.homeTeamId === first.awayTeamId ||
+    first.homeTeamId !== second.awayTeamId ||
+    first.awayTeamId !== second.homeTeamId ||
+    (firstLegHomeTeamId !== null && first.homeTeamId !== firstLegHomeTeamId)
+  ) {
+    return null;
+  }
+
+  return [first, second];
+}
+
 /**
  * Match confirmed draws to the stored fixture states from one season and cutoff.
  * The draw supplies the participants and, when known, the first leg's host.
@@ -90,20 +118,10 @@ export function createChampionsLeagueKnockoutFixtureLookup(
       const group = findFixtures(tie, tie.stage, tie, 2);
       if (group.status === 'unavailable') return group;
 
-      const [left, right] = group.fixtures;
-      const [first, second] =
-        left!.utcDate < right!.utcDate ? [left!, right!] : [right!, left!];
-      if (
-        !(first.utcDate < second.utcDate) ||
-        first.matchId === second.matchId ||
-        first.homeTeamId !== second.awayTeamId ||
-        first.awayTeamId !== second.homeTeamId ||
-        (tie.firstLegHomeTeamId !== null &&
-          first.homeTeamId !== tie.firstLegHomeTeamId)
-      )
-        return { status: 'unavailable', reason: 'conflicting-fixtures' };
-
-      return { status: 'matched', fixtures: structuredClone([first, second]) };
+      const fixtures = orderTwoLegFixtures(group.fixtures, tie.firstLegHomeTeamId);
+      return fixtures
+        ? { status: 'matched', fixtures: structuredClone(fixtures) }
+        : { status: 'unavailable', reason: 'conflicting-fixtures' };
     },
 
     final(fixture: FinalFixture): FixtureMatch<readonly [Match]> {

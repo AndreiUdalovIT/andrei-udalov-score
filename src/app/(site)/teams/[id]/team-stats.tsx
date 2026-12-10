@@ -16,6 +16,7 @@ import {
 import { getCompetitionStrengths } from '@/server/queries/strengths';
 import { getTeamCurrentCompetitions } from '@/server/queries/teams';
 
+import { TeamAccuracy } from './team-accuracy';
 import { TeamStandingsTrend } from './team-standings-trend';
 import { TeamVenueStats } from './team-venue-stats';
 
@@ -139,6 +140,27 @@ export async function TeamStats({
               }
             >
               <TeamVenueStats
+                teamId={teamId}
+                code={selected.code}
+                season={selected.season}
+              />
+            </Suspense>
+          </section>
+          <section aria-labelledby="team-accuracy-heading" className="space-y-3">
+            <h3 id="team-accuracy-heading" className="text-h3">
+              Точность модели
+            </h3>
+            <Suspense
+              key={`${selected.code}:${selected.season}`}
+              fallback={
+                <Skeleton
+                  role="status"
+                  aria-label="Загрузка точности прогнозов команды"
+                  className="h-28 rounded-lg"
+                />
+              }
+            >
+              <TeamAccuracy
                 teamId={teamId}
                 code={selected.code}
                 season={selected.season}

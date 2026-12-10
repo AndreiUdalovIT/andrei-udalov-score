@@ -92,6 +92,23 @@ await database.exec(`
     '2026-08-20 20:30+00'::timestamptz + game * interval '1 day'
   FROM generate_series(1, 10) AS form_games(game);
 
+  INSERT INTO predictions (
+    match_id, source, model_version, home_team_id, away_team_id, kickoff_at,
+    data_cutoff, calculated_at, recorded_at, published_at,
+    expected_goals, probabilities, model_options
+  )
+  SELECT id, 'published', 'poisson-v1', home_team_id, away_team_id, utc_date,
+    utc_date - interval '1 day', utc_date - interval '1 hour',
+    utc_date - interval '1 hour', utc_date - interval '1 hour',
+    '{"home":0.65,"away":0.35,"lowData":false}',
+    '{"outcomes":{"home":0.5,"draw":0.3,"away":0.2},
+      "percentages":{"home":50,"draw":30,"away":20},"favorite":"home",
+      "probabilities":[[0.15,0.2],[0.5,0.15]],"tailUpperBound":0,
+      "topScores":[{"homeGoals":1,"awayGoals":0,"probability":0.5}],
+      "over25":0,"bothTeamsToScore":0.15}',
+    '{}'
+  FROM matches WHERE id = 900110;
+
   INSERT INTO matches (
     id, competition_id, season, stage, utc_date, status, home_team_id, away_team_id,
     duration, last_updated

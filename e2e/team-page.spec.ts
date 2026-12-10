@@ -293,6 +293,33 @@ test('shows home and away results from the selected competition', async ({
   ).toBeVisible();
 });
 
+test('shows model accuracy for the selected tournament and links to the evaluated match', async ({
+  page,
+}) => {
+  await page.goto('/teams/901?tab=stats&comp=pl');
+
+  const accuracy = page.getByRole('region', { name: 'Точность модели' });
+  await expect(accuracy.getByText('Угадано исходов')).toBeVisible();
+  await expect(accuracy.getByText('из 1', { exact: true })).toBeVisible();
+  await expect(accuracy.getByText(/100\s*%/)).toBeVisible();
+  await expect(accuracy.getByText('0,380', { exact: true })).toBeVisible();
+  await expect(accuracy.getByText('По турниру — 0,380')).toBeVisible();
+  await expect(accuracy.getByRole('link', { name: /Исход угадан/ })).toHaveAttribute(
+    'href',
+    '/matches/900110',
+  );
+
+  await page
+    .getByRole('navigation', { name: 'Турнир для статистики' })
+    .getByRole('link', { name: 'Лига чемпионов' })
+    .click();
+  await expect(
+    accuracy.getByText(
+      'Пока нет завершённых матчей команды с опубликованным прогнозом',
+    ),
+  ).toBeVisible();
+});
+
 test('compares cumulative points with the selected pace at the same match count', async ({
   page,
 }) => {

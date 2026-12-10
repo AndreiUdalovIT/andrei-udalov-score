@@ -8,6 +8,38 @@ test('shows a stored club name in the page and browser title', async ({ page }) 
   await expect(page).toHaveTitle(`${name} · Udalov Score`);
 });
 
+test('opens a team from its crest in the league standings', async ({ page }) => {
+  await page.goto('/leagues/pl');
+
+  const club = page.getByRole('table').getByRole('link', {
+    name: 'Northbridge Athletic Football Club',
+  });
+  await club.locator('[data-slot="team-logo-fallback"]').click();
+  await expect(page).toHaveURL('/teams/901');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'Northbridge Athletic Football Club',
+  );
+});
+
+test('opens a team from the match header', async ({ page }) => {
+  await page.goto('/matches/900001');
+
+  const home = page.getByRole('link', {
+    name: 'Northbridge Athletic Football Club',
+    exact: true,
+  });
+  const away = page.getByRole('link', {
+    name: 'Westfield United Football Club',
+    exact: true,
+  });
+  await expect(home).toHaveAttribute('href', '/teams/901');
+  await away.getByText('Westfield United Football Club').click();
+  await expect(page).toHaveURL('/teams/902');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'Westfield United Football Club',
+  );
+});
+
 for (const id of ['invalid', '999999999']) {
   test(`shows a not-found page for team ID ${id}`, async ({ page }) => {
     await page.goto(`/teams/${id}`);

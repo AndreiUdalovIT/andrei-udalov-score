@@ -1,6 +1,7 @@
 'use client';
 
 import { ArrowDown, ArrowUp } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 
 import { SegmentedControl } from '@/components/common/segmented-control';
@@ -217,7 +218,14 @@ export function StandingsTable({
                     scope="row"
                     className={cn(bodyCell, clubColumn, 'text-left font-medium')}
                   >
-                    <span className="flex min-w-0 items-center gap-2">
+                    <Link
+                      href={`/teams/${row.teamId}`}
+                      prefetch={false}
+                      aria-label={row.team.name}
+                      className="flex min-w-0 items-center gap-2 rounded-sm
+                        hover:underline focus-visible:outline-2
+                        focus-visible:outline-ring"
+                    >
                       <TeamLogo
                         src={row.team.crest}
                         name={row.team.name}
@@ -229,7 +237,7 @@ export function StandingsTable({
                       >
                         {row.team.shortName}
                       </span>
-                    </span>
+                    </Link>
                   </th>
                   {statistics.map(({ key, compact }) => (
                     <td

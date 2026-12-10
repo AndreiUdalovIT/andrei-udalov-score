@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound, unstable_rethrow } from 'next/navigation';
 import { cache, Suspense } from 'react';
 
@@ -62,6 +63,36 @@ export async function generateMetadata({
   return { title: `${result.homeName} — ${result.awayName}` };
 }
 
+function MatchHeaderTeam({
+  team,
+  name,
+}: {
+  team: { id: number; crest: string | null; tla: string | null } | null;
+  name: string;
+}) {
+  const layout = 'flex min-w-0 flex-col items-center gap-2';
+  const content = (
+    <>
+      <TeamLogo src={team?.crest} name={name} tla={team?.tla} size={40} />
+      <span className="text-body font-semibold wrap-anywhere">{name}</span>
+    </>
+  );
+
+  return team ? (
+    <Link
+      href={`/teams/${team.id}`}
+      prefetch={false}
+      aria-label={name}
+      className={`${layout} rounded-md hover:underline focus-visible:outline-2
+        focus-visible:outline-ring`}
+    >
+      {content}
+    </Link>
+  ) : (
+    <div className={layout}>{content}</div>
+  );
+}
+
 async function MatchContent({ params }: PageProps<'/matches/[id]'>) {
   const { id } = await params;
   const result = await loadMatchPage(id);
@@ -123,15 +154,7 @@ async function MatchContent({ params }: PageProps<'/matches/[id]'>) {
           className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start
             gap-2 sm:gap-6"
         >
-          <div className="flex min-w-0 flex-col items-center gap-2">
-            <TeamLogo
-              src={match.homeTeam?.crest}
-              name={homeName}
-              tla={match.homeTeam?.tla}
-              size={40}
-            />
-            <span className="text-body font-semibold wrap-anywhere">{homeName}</span>
-          </div>
+          <MatchHeaderTeam team={match.homeTeam} name={homeName} />
           <p
             className="flex h-10 items-center justify-center gap-1 text-score
               whitespace-nowrap tabular-nums sm:text-2xl"
@@ -145,15 +168,7 @@ async function MatchContent({ params }: PageProps<'/matches/[id]'>) {
               <span aria-hidden="true">—</span>
             )}
           </p>
-          <div className="flex min-w-0 flex-col items-center gap-2">
-            <TeamLogo
-              src={match.awayTeam?.crest}
-              name={awayName}
-              tla={match.awayTeam?.tla}
-              size={40}
-            />
-            <span className="text-body font-semibold wrap-anywhere">{awayName}</span>
-          </div>
+          <MatchHeaderTeam team={match.awayTeam} name={awayName} />
         </div>
         {(regularScore || score?.penalties || finishedInExtraTime) && (
           <div

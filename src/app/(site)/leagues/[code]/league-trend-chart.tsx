@@ -7,32 +7,19 @@ import { EmptyState } from '@/components/common/empty-state';
 import { SegmentedControl } from '@/components/common/segmented-control';
 import { Button } from '@/components/ui/button';
 
-import type { StandingsSnapshotSource } from '@/server/db/schema';
+import type {
+  StandingsPaceReference,
+  StandingsTrendSeries,
+} from '@/lib/football/standings-trend';
 import type { StandingsHistoryGap } from '@/server/queries/standings-history';
 
-import {
-  standingsHistorySourceLabels,
-  type ChartTeam,
-} from './league-chart-selection';
+import { standingsHistorySourceLabels } from './league-chart-selection';
 import { LeagueRoundComparison } from './league-round-comparison';
 
-export type LeagueTrendPoint = {
-  position: number;
-  points: number;
-  playedGames: number;
-  won: number;
-  draw: number;
-  lost: number;
-  goalsFor: number;
-  goalsAgainst: number;
-  capturedAt: string;
-  source: StandingsSnapshotSource;
-};
-
-export type LeagueTrendSeries = {
-  team: ChartTeam;
-  rounds: readonly (LeagueTrendPoint | null)[];
-};
+export type {
+  StandingsTrendPoint as LeagueTrendPoint,
+  StandingsTrendSeries as LeagueTrendSeries,
+} from '@/lib/football/standings-trend';
 
 const metrics = [
   { value: 'position', label: 'Место' },
@@ -42,6 +29,15 @@ const metrics = [
 ] as const;
 
 type Metric = (typeof metrics)[number]['value'];
+
+const standingsMetrics = metrics.filter(
+  ({ value }) => value === 'position' || value === 'points',
+);
+
+const paceFormat = new Intl.NumberFormat('ru-RU', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
 
 const palette = [
   { color: 'var(--chart-1)', dash: undefined },
@@ -100,13 +96,19 @@ export function LeagueTrendChart({
   series,
   teamCount,
   gaps = [],
+  showGoalMetrics = true,
+  paceReferences = [],
 }: {
-  series: readonly LeagueTrendSeries[];
+  series: readonly StandingsTrendSeries[];
   teamCount: number;
   gaps?: readonly StandingsHistoryGap[];
+  showGoalMetrics?: boolean;
+  paceReferences?: readonly StandingsPaceReference[];
 }) {
   const [metric, setMetric] = useState<Metric>('position');
   const [chosenRound, setChosenRound] = useState<number | null>(null);
+  const [chosenPace, setChosenPace] =
+    useState<StandingsPaceReference['value']>('average');
   const roundCount = series[0]?.rounds.length ?? 0;
   const values = series.flatMap(({ rounds }) =>
     rounds.flatMap((point) => (point ? [point[metric]] : [])),
@@ -121,24 +123,42 @@ export function LeagueTrendChart({
   const activeSource = series
     .map(({ rounds }) => rounds[activeRound]?.source)
     .find((source) => source !== undefined);
-  const axis = valueAxis(metric, values, teamCount);
+  const pace =
+    metric === 'points'
+      ? (paceReferences.find(({ value }) => value === chosenPace) ??
+        paceReferences[0])
+      : undefined;
+  const pacePoints = pace
+    ? (series[0]?.rounds ?? []).map((point) =>
+        point ? point.playedGames * pace.pointsPerMatch : null,
+      )
+    : [];
+  const activePacePoints = pacePoints[activeRound] ?? null;
+  const axis = valueAxis(
+    metric,
+    [...values, ...pacePoints.filter((point) => point !== null)],
+    teamCount,
+  );
   const x = (index: number) =>
     roundCount === 1 ? 50 : (100 * index) / (roundCount - 1);
   const xStep = Math.max(1, Math.ceil(roundCount / 5));
   const xLabels = Array.from({ length: roundCount }, (_, index) => index).filter(
     (index) => index % xStep === 0 || index === roundCount - 1,
   );
+  const plotLine = (points: readonly (number | null)[]) =>
+    points
+      .map((value, index) => {
+        const previous = points[index - 1];
+        return value === null
+          ? ''
+          : `${previous != null ? 'L' : 'M'} ${x(index)} ${axis.y(value)}`;
+      })
+      .join(' ');
   const lines = series.map(({ team, rounds }, index) => ({
     team,
     rounds,
     paint: palette[index] ?? palette[0],
-    path: rounds
-      .map((point, index) =>
-        point
-          ? `${rounds[index - 1] ? 'L' : 'M'} ${x(index)} ${axis.y(point[metric])}`
-          : '',
-      )
-      .join(' '),
+    path: plotLine(rounds.map((point) => point?.[metric] ?? null)),
   }));
 
   function selectRound(event: PointerEvent<SVGSVGElement>) {
@@ -155,11 +175,28 @@ export function LeagueTrendChart({
     >
       <SegmentedControl
         label="Показатель графика"
-        options={metrics}
+        options={showGoalMetrics ? metrics : standingsMetrics}
         value={metric}
         onChange={setMetric}
         className="max-w-full flex-wrap"
       />
+      {pace && (
+        <div className="space-y-2">
+          {paceReferences.length > 1 && (
+            <SegmentedControl
+              label="Ориентир темпа"
+              options={paceReferences}
+              value={pace.value}
+              onChange={setChosenPace}
+              className="max-w-full flex-wrap"
+            />
+          )}
+          <p className="text-caption text-muted-foreground">
+            Темп по последнему снимку таблицы —{' '}
+            {paceFormat.format(pace.pointsPerMatch)} очка за матч.
+          </p>
+        </div>
+      )}
       <div className="grid grid-cols-[2rem_minmax(0,1fr)] gap-x-2 pt-2">
         <div
           aria-hidden="true"
@@ -225,6 +262,16 @@ export function LeagueTrendChart({
                 strokeDasharray="3 3"
                 vectorEffect="non-scaling-stroke"
               />
+              {pace && (
+                <path
+                  d={plotLine(pacePoints)}
+                  fill="none"
+                  stroke="var(--muted-foreground)"
+                  strokeWidth={2}
+                  strokeDasharray="5 4"
+                  vectorEffect="non-scaling-stroke"
+                />
+              )}
               {lines.map(({ team, path, paint }) => (
                 <path
                   key={team.id}
@@ -240,6 +287,19 @@ export function LeagueTrendChart({
                 />
               ))}
             </svg>
+            {pacePoints.map(
+              (value, index) =>
+                value !== null && (
+                  <span
+                    key={index}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute size-1.5 -translate-x-1/2
+                      -translate-y-1/2 rounded-full border border-muted-foreground
+                      bg-card"
+                    style={{ left: `${x(index)}%`, top: `${axis.y(value)}%` }}
+                  />
+                ),
+            )}
             {lines.flatMap(({ team, rounds, paint }) =>
               rounds.map(
                 (point, index) =>
@@ -355,6 +415,26 @@ export function LeagueTrendChart({
               </dd>
             </div>
           ))}
+          {pace && (
+            <div
+              className="flex min-w-0 items-center justify-between gap-2 rounded-md
+                bg-muted px-2.5 py-1.5 text-body-sm"
+            >
+              <dt className="flex min-w-0 items-center gap-2">
+                <span
+                  aria-hidden="true"
+                  className="w-4 shrink-0 border-t-2 border-dashed
+                    border-muted-foreground"
+                />
+                <span className="min-w-0 wrap-break-word">{pace.label}</span>
+              </dt>
+              <dd className="shrink-0 font-semibold tabular-nums">
+                {activePacePoints === null
+                  ? '—'
+                  : paceFormat.format(activePacePoints)}
+              </dd>
+            </div>
+          )}
         </dl>
         {activeSource && (
           <p className="text-caption text-muted-foreground">

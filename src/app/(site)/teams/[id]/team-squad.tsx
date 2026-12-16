@@ -68,7 +68,8 @@ export async function TeamSquad({ teamId }: { teamId: number }) {
                 <h3 className="text-body font-semibold">{label}</h3>
                 <span
                   aria-hidden="true"
-                  className="text-body-sm text-muted-foreground"
+                  className="w-14 shrink-0 text-center text-body-sm
+                    text-muted-foreground"
                 >
                   Возраст
                 </span>
@@ -83,8 +84,8 @@ export async function TeamSquad({ teamId }: { teamId: number }) {
                     >
                       <span className="min-w-0 text-body wrap-anywhere">{name}</span>
                       <span
-                        className="shrink-0 text-body-sm text-muted-foreground
-                          tabular-nums"
+                        className="w-14 shrink-0 text-center text-body-sm
+                          text-muted-foreground tabular-nums"
                       >
                         {age === null ? (
                           <>

@@ -249,16 +249,18 @@ async function MatchContent({ params }: PageProps<'/matches/[id]'>) {
 
 export default function MatchPage(props: PageProps<'/matches/[id]'>) {
   return (
-    <Suspense
-      fallback={
-        <Skeleton
-          role="status"
-          aria-label="Загрузка матча"
-          className="h-52 rounded-lg"
-        />
-      }
-    >
-      <MatchContent {...props} />
-    </Suspense>
+    <div className="py-6">
+      <Suspense
+        fallback={
+          <Skeleton
+            role="status"
+            aria-label="Загрузка матча"
+            className="h-52 rounded-lg"
+          />
+        }
+      >
+        <MatchContent {...props} />
+      </Suspense>
+    </div>
   );
 }

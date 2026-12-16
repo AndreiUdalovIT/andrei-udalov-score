@@ -128,16 +128,18 @@ async function TeamContent({ params, searchParams }: PageProps<'/teams/[id]'>) {
 
 export default function TeamPage(props: PageProps<'/teams/[id]'>) {
   return (
-    <Suspense
-      fallback={
-        <Skeleton
-          role="status"
-          aria-label="Загрузка команды"
-          className="h-20 rounded-lg sm:h-24"
-        />
-      }
-    >
-      <TeamContent {...props} />
-    </Suspense>
+    <div className="py-6">
+      <Suspense
+        fallback={
+          <Skeleton
+            role="status"
+            aria-label="Загрузка команды"
+            className="h-20 rounded-lg sm:h-24"
+          />
+        }
+      >
+        <TeamContent {...props} />
+      </Suspense>
+    </div>
   );
 }

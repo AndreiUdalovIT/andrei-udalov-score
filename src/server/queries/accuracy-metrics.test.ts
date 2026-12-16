@@ -6,12 +6,14 @@ import { cacheLife, cacheTag } from 'next/cache';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { strengthModelOptions } from '@/lib/config/model-strengths';
+import { domesticLeagueClubModelVersion } from '@/lib/config/model-predictions';
 import { summarizeMatchAccuracy } from '@/lib/model/accuracy-metrics';
 import { calculateMatchProbabilities } from '@/lib/model/match-probabilities';
 
 import * as schema from '../db/schema';
 import {
   getSiteWeeklyAccuracy,
+  getTeamSeasonAccuracy,
   loadMatchAccuracyReport,
   loadMatchAccuracyRows,
   type MatchAccuracyScope,
@@ -367,6 +369,84 @@ describe('match accuracy sample lookup', () => {
     await expect(loadMatchAccuracyRows(scope)).rejects.toThrow(
       'match accuracy rows could not be loaded',
     );
+  });
+});
+
+describe('team season accuracy', () => {
+  it('uses the latest public forecasts in the selected season and compares with the tournament sample', async () => {
+    const earlierKickoff = new Date(kickoff.getTime() - day);
+    const teamAway = { homeTeamId: 62, awayTeamId: 57 };
+    const otherMatch = { homeTeamId: 62, awayTeamId: 61 };
+    await database.insert(schema.matchObservations).values([
+      observation(100, { homeGoals90: 0, awayGoals90: 2 }),
+      observation(101, {
+        ...teamAway,
+        utcDate: earlierKickoff,
+        homeGoals90: 0,
+        awayGoals90: 1,
+      }),
+      observation(102, otherMatch),
+      observation(103, { season: 2019 }),
+      observation(104, { competitionId: 2001 }),
+      observation(105),
+      observation(106, { status: 'TIMED' }),
+    ]);
+    const awayProbabilities = calculateMatchProbabilities(1, 2, distribution)!;
+    await database.insert(schema.predictions).values([
+      prediction(100),
+      prediction(100, {
+        modelVersion: domesticLeagueClubModelVersion,
+        dataCutoff: new Date(kickoff.getTime() - 3_600_000),
+        probabilities: awayProbabilities,
+      }),
+      prediction(101, { ...teamAway, kickoffAt: earlierKickoff }),
+      prediction(102, otherMatch),
+      prediction(103),
+      prediction(104),
+      prediction(105, { source: 'backtest', publishedAt: null }),
+      prediction(105, { modelVersion: 'unreleased' }),
+      prediction(106),
+    ]);
+    state.queryCount = 0;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(before);
+    try {
+      const team = await getTeamSeasonAccuracy(57, 'PL', 2020);
+      expect(state.queryCount).toBe(1);
+      expect(team).toMatchObject({
+        sampleSize: 2,
+        correctCount: 1,
+        accuracy: 0.5,
+        outcomes: [
+          { matchId: 101, kickoffAt: earlierKickoff, correct: false },
+          { matchId: 100, kickoffAt: kickoff, correct: true },
+        ],
+      });
+      const { home, draw, away } = prediction(100).probabilities.outcomes;
+      const miss = home ** 2 + draw ** 2 + (away - 1) ** 2;
+      const hit =
+        awayProbabilities.outcomes.home ** 2 +
+        awayProbabilities.outcomes.draw ** 2 +
+        (awayProbabilities.outcomes.away - 1) ** 2;
+      expect(team.brierScore).toBeCloseTo((hit + miss) / 2);
+      expect(team.tournamentBrierScore).toBeCloseTo(
+        (hit + miss + home ** 2 + (draw - 1) ** 2 + away ** 2) / 3,
+      );
+      expect(cacheTag).toHaveBeenCalledWith(
+        'football:matches',
+        'football:competition:PL:season:2020',
+      );
+      expect(await getTeamSeasonAccuracy(57, 'PL', 2021)).toEqual({
+        sampleSize: 0,
+        correctCount: 0,
+        accuracy: null,
+        brierScore: null,
+        tournamentBrierScore: null,
+        outcomes: [],
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

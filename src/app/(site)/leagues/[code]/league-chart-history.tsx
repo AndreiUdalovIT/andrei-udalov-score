@@ -6,6 +6,7 @@ import {
   competitionConfig,
   type SiteCompetitionCode,
 } from '@/lib/config/competitions';
+import { buildStandingsTrendSeries } from '@/lib/football/standings-trend';
 
 import { LeagueChartControls } from './league-chart-controls';
 import {
@@ -13,7 +14,7 @@ import {
   standingsHistorySourceLabels,
   type ChartQuery,
 } from './league-chart-selection';
-import { LeagueTrendChart, type LeagueTrendSeries } from './league-trend-chart';
+import { LeagueTrendChart } from './league-trend-chart';
 
 const snapshotTime = new Intl.DateTimeFormat('ru-RU', {
   dateStyle: 'short',
@@ -70,51 +71,14 @@ export async function LeagueChartHistory({
   }
   if (!data) return <EmptyState title="История сезонов лиги пока недоступна" />;
 
-  const {
-    selection,
-    seasons,
-    teams,
-    history: { coverage, snapshots },
-  } = data;
-  const availableRounds = new Set(coverage?.availableMatchdays);
-  const snapshotsByRound = new Map(
-    snapshots.flatMap((snapshot) =>
-      snapshot.matchday !== null && availableRounds.has(snapshot.matchday)
-        ? [[snapshot.matchday, snapshot] as const]
-        : [],
-    ),
-  );
-  const rounds = Array.from(
-    { length: coverage?.throughMatchday ?? 0 },
-    (_, index) => index + 1,
-  );
-  const series: LeagueTrendSeries[] = selection.teamIds.flatMap((id) => {
+  const { selection, seasons, teams, history } = data;
+  const availableRoundCount = new Set(history.coverage?.availableMatchdays).size;
+  const throughMatchday = history.coverage?.throughMatchday ?? 0;
+  const selectedTeams = selection.teamIds.flatMap((id) => {
     const team = teams.find((team) => team.id === id);
-    if (!team) return [];
-    return [
-      {
-        team,
-        rounds: rounds.map((round) => {
-          const snapshot = snapshotsByRound.get(round);
-          const row = snapshot?.rows.find(({ teamId }) => teamId === id);
-          return snapshot && row
-            ? {
-                position: row.position,
-                points: row.points,
-                playedGames: row.playedGames,
-                won: row.won,
-                draw: row.draw,
-                lost: row.lost,
-                goalsFor: row.goalsFor,
-                goalsAgainst: row.goalsAgainst,
-                capturedAt: snapshot.capturedAt.toISOString(),
-                source: snapshot.source,
-              }
-            : null;
-        }),
-      },
-    ];
+    return team ? [team] : [];
   });
+  const series = buildStandingsTrendSeries(history, selectedTeams);
 
   return (
     <div className="min-w-0 space-y-3">
@@ -125,13 +89,13 @@ export async function LeagueChartHistory({
         selection={selection}
       />
 
-      {rounds.length > 0 && (
+      {throughMatchday > 0 && (
         <p className="text-body-sm text-muted-foreground">
-          Снимки доступны для {availableRounds.size} из {rounds.length} туров в
+          Снимки доступны для {availableRoundCount} из {throughMatchday} туров в
           сохранённом диапазоне.
         </p>
       )}
-      {availableRounds.size === 0 ? (
+      {availableRoundCount === 0 ? (
         <EmptyState title="Для этого сезона пока нет снимков по турам" />
       ) : series.length === 0 ? (
         <EmptyState title="Выбери до четырёх команд для сравнения" />
@@ -140,7 +104,7 @@ export async function LeagueChartHistory({
           <LeagueTrendChart
             series={series}
             teamCount={teams.length}
-            gaps={coverage?.gaps}
+            gaps={history.coverage?.gaps}
           />
           {series.map(({ team, rounds }) => (
             <details

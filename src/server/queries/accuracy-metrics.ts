@@ -8,16 +8,18 @@ import {
   competitionConfig,
   siteCompetitionCodes,
   type CompetitionCode,
+  type SiteCompetitionCode,
 } from '@/lib/config/competitions';
 import {
   summarizeMatchAccuracy,
   type MatchAccuracyRow,
 } from '@/lib/model/accuracy-metrics';
+import { assessPredictionResult } from '@/lib/model/prediction-result';
 
 import { footballCacheTags } from '../cache-tags';
 import { db } from '../db/client';
 import { competitions, matchObservations, predictions } from '../db/schema';
-import { publicPredictionVersions } from './predictions';
+import { publishedPredictionOrder, publicPredictionVersions } from './predictions';
 
 const competitionCodes = Object.keys(competitionConfig) as CompetitionCode[];
 const accuracyScopeSchema = z.object({
@@ -77,6 +79,56 @@ export async function getSiteWeeklyAccuracy() {
   };
 }
 
+async function getCompetitionSeasonAccuracy(
+  code: SiteCompetitionCode,
+  season: number,
+) {
+  'use cache';
+
+  cacheLife('minutes');
+  cacheTag(footballCacheTags.matches, footballCacheTags.season(code, season));
+
+  const until = new Date();
+  const rows = await selectMatchAccuracyRows({
+    competitionCodes: [code],
+    season,
+    source: 'published',
+    until,
+    resultsBefore: until,
+  });
+  const { metrics } = summarizeMatchAccuracy(rows);
+  return { rows, brierScore: metrics?.brierScore ?? null };
+}
+
+export async function getTeamSeasonAccuracy(
+  teamId: number,
+  code: SiteCompetitionCode,
+  season: number,
+) {
+  const { rows, brierScore: tournamentBrierScore } =
+    await getCompetitionSeasonAccuracy(code, season);
+  const teamRows = rows.filter(
+    ({ match }) => match.homeTeamId === teamId || match.awayTeamId === teamId,
+  );
+  const { sampleSize, correctCount, metrics } = summarizeMatchAccuracy(teamRows);
+  const outcomes = teamRows
+    .flatMap(({ matchId, kickoffAt, match, prediction }) => {
+      const assessment =
+        prediction && assessPredictionResult(match, prediction.favorite);
+      return assessment ? [{ matchId, kickoffAt, correct: assessment.correct }] : [];
+    })
+    .sort((a, b) => a.kickoffAt.getTime() - b.kickoffAt.getTime());
+
+  return {
+    sampleSize,
+    correctCount,
+    accuracy: metrics?.accuracy ?? null,
+    brierScore: metrics?.brierScore ?? null,
+    tournamentBrierScore,
+    outcomes,
+  };
+}
+
 async function loadMatchAccuracySample(
   scope: Readonly<MatchAccuracyScope>,
 ): Promise<{ scope: MatchAccuracyScope; rows: StoredMatchAccuracyRow[] }> {
@@ -98,7 +150,7 @@ async function loadMatchAccuracySample(
 }
 
 /**
- * Select one saved forecast per fixture in [from, until) for one source and version.
+ * Select one saved forecast per fixture before until, within the supplied scope.
  * Score against the latest observation strictly before resultsBefore. Select that
  * observation before checking its status and fixture identity so that a new state
  * can invalidate an older result. Retrospective forecasts may be recorded after
@@ -109,17 +161,20 @@ async function selectMatchAccuracyRows({
   source,
   modelVersion,
   teamId,
+  season,
   from,
   until,
   resultsBefore,
-}: Omit<MatchAccuracyScope, 'competitionCode' | 'modelVersion'> & {
-  modelVersion?: string;
-  competitionCodes: readonly CompetitionCode[];
-}): Promise<StoredMatchAccuracyRow[]> {
+}: Pick<MatchAccuracyScope, 'source' | 'until' | 'resultsBefore'> &
+  Partial<Pick<MatchAccuracyScope, 'modelVersion' | 'teamId' | 'from'>> & {
+    competitionCodes: readonly CompetitionCode[];
+    season?: number;
+  }): Promise<StoredMatchAccuracyRow[]> {
   try {
     const result = db
       .select({
         competitionId: matchObservations.competitionId,
+        season: matchObservations.season,
         kickoffAt: matchObservations.utcDate,
         status: matchObservations.status,
         homeTeamId: matchObservations.homeTeamId,
@@ -182,7 +237,8 @@ async function selectMatchAccuracyRows({
                 eq(predictions.homeTeamId, teamId),
                 eq(predictions.awayTeamId, teamId),
               ),
-          gte(predictions.kickoffAt, from),
+          season === undefined ? undefined : eq(result.season, season),
+          from === undefined ? undefined : gte(predictions.kickoffAt, from),
           lt(predictions.kickoffAt, until),
           lt(predictions.kickoffAt, resultsBefore),
           lte(predictions.recordedAt, sql`now()`),
@@ -191,12 +247,7 @@ async function selectMatchAccuracyRows({
           gte(result.awayGoals90, 0),
         ),
       )
-      .orderBy(
-        asc(predictions.matchId),
-        desc(predictions.dataCutoff),
-        desc(predictions.recordedAt),
-        desc(predictions.id),
-      );
+      .orderBy(asc(predictions.matchId), ...publishedPredictionOrder);
     return rows;
   } catch {
     // Driver errors may contain connection details or query parameters.

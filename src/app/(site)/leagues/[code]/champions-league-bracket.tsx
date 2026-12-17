@@ -36,38 +36,54 @@ const dateFormat = { day: 'numeric', month: 'short' } as const;
 
 type Fixture = Awaited<ReturnType<typeof getCompetitionMatches>>[number];
 
-function FixtureLink({ match, leg }: { match: Fixture; leg: string | undefined }) {
+const clubLinkClass = `flex min-w-0 items-center gap-2 rounded-sm hover:underline
+  focus-visible:outline-2 focus-visible:outline-ring`;
+
+function FixtureCard({ match, leg }: { match: Fixture; leg: string | undefined }) {
   const kickoff = match.utcDate.toISOString();
   const kind = statusKind(match.status);
   const score =
     kind === 'finished' || kind === 'live' || kind === 'suspended'
       ? readScoreWithoutShootout(match)
       : null;
+  const clubs = [
+    { team: match.homeTeam, goals: score?.home },
+    { team: match.awayTeam, goals: score?.away },
+  ].map(({ team, goals }) => ({
+    team,
+    goals,
+    name: team?.shortName || team?.name || 'Команда не определена',
+  }));
 
   return (
-    <Link
-      href={`/matches/${match.id}`}
-      prefetch={false}
-      className="block space-y-2 px-3 py-2.5 hover:bg-muted/50 focus-visible:ring-2
-        focus-visible:ring-ring focus-visible:ring-inset"
-    >
-      <div
+    <div className="relative space-y-2 px-3 py-2.5 hover:bg-muted/50">
+      <Link
+        href={`/matches/${match.id}`}
+        prefetch={false}
         className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1
-          text-caption text-muted-foreground"
+          text-caption text-muted-foreground after:absolute after:inset-0
+          focus-visible:after:ring-2 focus-visible:after:ring-ring
+          focus-visible:after:ring-inset"
       >
+        <span className="sr-only">{clubs.map(({ name }) => name).join(' — ')}</span>
         {leg && <span>{leg}</span>}
         <LocalTime value={kickoff} options={dateFormat} />
         <MatchStatus status={match.status} kickoff={kickoff} compact />
-      </div>
-      {[
-        { team: match.homeTeam, goals: score?.home },
-        { team: match.awayTeam, goals: score?.away },
-      ].map(({ team, goals }, side) => (
+      </Link>
+      {clubs.map(({ team, goals, name }, side) => (
         <div key={side} className="flex min-w-0 items-center gap-2 text-body-sm">
-          {team && <TeamLogo src={team.crest} name={team.name} size={20} />}
-          <span className="min-w-0 flex-1 wrap-anywhere">
-            {team?.shortName || team?.name || 'Команда не определена'}
-          </span>
+          {team ? (
+            <Link
+              href={`/teams/${team.id}`}
+              prefetch={false}
+              className={cn(clubLinkClass, 'relative z-10 flex-1')}
+            >
+              <TeamLogo src={team.crest} name={name} size={20} />
+              <span className="min-w-0 wrap-anywhere">{name}</span>
+            </Link>
+          ) : (
+            <span className="min-w-0 flex-1 wrap-anywhere">{name}</span>
+          )}
           <span className="font-semibold tabular-nums">{goals ?? '—'}</span>
         </div>
       ))}
@@ -76,7 +92,7 @@ function FixtureLink({ match, leg }: { match: Fixture; leg: string | undefined }
           По пенальти {score.penalties.home} : {score.penalties.away}
         </p>
       )}
-    </Link>
+    </div>
   );
 }
 
@@ -194,12 +210,14 @@ function ScenarioClub({
     probability === undefined ? null : probabilityFormat.format(probability);
   return (
     <li className="flex min-w-0 items-center gap-2 px-3 py-2 text-body-sm">
-      {team && <TeamLogo src={team.crest} name={name} size={20} />}
-      <span
-        className={cn('min-w-0 flex-1 wrap-anywhere', winner && 'font-semibold')}
+      <Link
+        href={`/teams/${teamId}`}
+        prefetch={false}
+        className={cn(clubLinkClass, 'flex-1', winner && 'font-semibold')}
       >
-        {name}
-      </span>
+        {team && <TeamLogo src={team.crest} name={name} size={20} />}
+        <span className="min-w-0 wrap-anywhere">{name}</span>
+      </Link>
       {winner && (
         <>
           <Check aria-hidden="true" className="size-3.5 shrink-0 text-win" />
@@ -392,11 +410,11 @@ async function ScheduledBracket({
                     className="divide-y divide-border overflow-hidden rounded-lg
                       border border-border bg-card"
                   >
-                    <FixtureLink
+                    <FixtureCard
                       match={first}
                       leg={second ? 'Первый матч' : undefined}
                     />
-                    {second && <FixtureLink match={second} leg="Ответный матч" />}
+                    {second && <FixtureCard match={second} leg="Ответный матч" />}
                     {probabilities && (
                       <PairAdvancement
                         first={first}

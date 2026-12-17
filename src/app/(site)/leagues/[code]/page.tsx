@@ -30,6 +30,7 @@ import {
 import { isCalendarDay } from '@/lib/football/calendar-day';
 
 import { RememberLeague } from '../remember-league';
+import { ChampionsLeagueBracket } from './champions-league-bracket';
 import { CurrentScorers } from './current-scorers';
 import { CurrentStandings } from './current-standings';
 import { LeagueChartHistory } from './league-chart-history';
@@ -88,7 +89,7 @@ async function LeagueContent({
   if (code === undefined) notFound();
 
   const query = await searchParams;
-  const { tab, venue, round, view, week, team } = query;
+  const { tab, venue, round, view, week, team, stage } = query;
   const matchView = view === 'dates' ? 'dates' : 'rounds';
   const matchesQuery =
     matchView === 'dates'
@@ -251,7 +252,15 @@ async function LeagueContent({
             <PublishedSeasonForecast code={code} />
           </Suspense>
         ) : (
-          <EmptyState title="Раздел в разработке" />
+          <Suspense
+            fallback={
+              <p className="text-body-sm text-muted-foreground">
+                Загружаем матчи плей-офф…
+              </p>
+            }
+          >
+            <ChampionsLeagueBracket stage={stage} />
+          </Suspense>
         )}
       </section>
     </div>

@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react';
 import Link from 'next/link';
 import { unstable_rethrow } from 'next/navigation';
+import { connection } from 'next/server';
 import type { ReactNode } from 'react';
 
 import { EmptyState } from '@/components/common/empty-state';
@@ -17,7 +18,10 @@ import { CHAMPIONS_LEAGUE_FORECAST_ALGORITHM } from '@/lib/model/champions-leagu
 import { replayPublishedChampionsLeagueScenario } from '@/lib/model/champions-league/knockout-snapshot';
 import { cn } from '@/lib/utils';
 import { getCompetitionSeasons } from '@/server/queries/competitions';
-import { getCompetitionMatches } from '@/server/queries/matches';
+import {
+  getChampionsLeagueTieAdvancements,
+  getCompetitionMatches,
+} from '@/server/queries/matches';
 import { getCurrentSeasonForecast } from '@/server/queries/season-forecasts';
 
 const labels = {
@@ -315,6 +319,99 @@ async function ScenarioBracket({
   );
 }
 
+function PairAdvancement({
+  first,
+  firstTeamProbability,
+  firstLegPlayed,
+}: {
+  first: Fixture;
+  firstTeamProbability: number;
+  firstLegPlayed: boolean;
+}) {
+  const firstPercent = Math.round(firstTeamProbability * 100);
+  return (
+    <div className="space-y-1 px-3 py-2 text-caption">
+      <p className="font-semibold">Вероятность прохода</p>
+      <dl className="space-y-1">
+        {[
+          {
+            name: first.homeTeam?.shortName ?? 'Хозяева первого матча',
+            percent: firstPercent,
+          },
+          {
+            name: first.awayTeam?.shortName ?? 'Гости первого матча',
+            percent: 100 - firstPercent,
+          },
+        ].map(({ name, percent }, index) => (
+          <div key={index} className="flex items-baseline justify-between gap-2">
+            <dt className="min-w-0 wrap-anywhere">{name}</dt>
+            <dd className="shrink-0 font-semibold tabular-nums">{percent} %</dd>
+          </div>
+        ))}
+      </dl>
+      {firstLegPlayed && (
+        <p className="text-muted-foreground">С учётом счёта первого матча</p>
+      )}
+    </div>
+  );
+}
+
+async function ScheduledBracket({
+  rounds,
+  selectedStage,
+}: {
+  rounds: NonNullable<Awaited<ReturnType<typeof loadBracket>>>['rounds'];
+  selectedStage: Stage;
+}) {
+  const pairs = rounds.flatMap(({ ties }) =>
+    ties.flatMap(([first, second]) => (second ? [[first, second] as const] : [])),
+  );
+  await connection();
+  const advancements = await getChampionsLeagueTieAdvancements(pairs);
+  return (
+    <BracketRounds
+      mode="schedule"
+      selectedStage={selectedStage}
+      rounds={rounds.map(({ stage, ties }) => ({
+        stage,
+        content:
+          ties.length === 0 ? (
+            <p className="text-caption text-muted-foreground">
+              Матчи пока не опубликованы
+            </p>
+          ) : (
+            <ol className="space-y-2">
+              {ties.map(([first, second]) => {
+                const advancement = advancements[first.id];
+                const probabilities = advancement?.probabilities;
+                return (
+                  <li
+                    key={first.id}
+                    className="divide-y divide-border overflow-hidden rounded-lg
+                      border border-border bg-card"
+                  >
+                    <FixtureLink
+                      match={first}
+                      leg={second ? 'Первый матч' : undefined}
+                    />
+                    {second && <FixtureLink match={second} leg="Ответный матч" />}
+                    {probabilities && (
+                      <PairAdvancement
+                        first={first}
+                        firstTeamProbability={probabilities.firstTeam}
+                        firstLegPlayed={advancement.firstLegPlayed}
+                      />
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          ),
+      }))}
+    />
+  );
+}
+
 export async function ChampionsLeagueBracket({
   stage,
   mode,
@@ -381,34 +478,9 @@ export async function ChampionsLeagueBracket({
       {showScenario ? (
         <ScenarioBracket season={season} requestedStage={requestedStage} />
       ) : firstPopulatedRound ? (
-        <BracketRounds
-          mode="schedule"
+        <ScheduledBracket
+          rounds={rounds}
           selectedStage={requestedStage ?? firstPopulatedRound.stage}
-          rounds={rounds.map(({ stage, ties }) => ({
-            stage,
-            content:
-              ties.length === 0 ? (
-                <p className="text-caption text-muted-foreground">
-                  Матчи пока не опубликованы
-                </p>
-              ) : (
-                <ol className="space-y-2">
-                  {ties.map(([first, second]) => (
-                    <li
-                      key={first.id}
-                      className="divide-y divide-border overflow-hidden rounded-lg
-                        border border-border bg-card"
-                    >
-                      <FixtureLink
-                        match={first}
-                        leg={second ? 'Первый матч' : undefined}
-                      />
-                      {second && <FixtureLink match={second} leg="Ответный матч" />}
-                    </li>
-                  ))}
-                </ol>
-              ),
-          }))}
         />
       ) : (
         <EmptyState title="Матчи плей-офф пока не опубликованы" />

@@ -37,7 +37,6 @@ import { footballCacheTags } from '../cache-tags';
 import { db } from '../db/client';
 import { competitions, matches, predictions, teams } from '../db/schema';
 import {
-  loadMatchPredictionAssessment,
   publishedPredictionForFixture,
   publishedPredictionOrder,
 } from './predictions';
@@ -310,27 +309,129 @@ export async function getHeadToHead(
 
 type TieFixture = Pick<
   typeof matches.$inferSelect,
-  'id' | 'status' | 'utcDate' | 'homeTeamId' | 'awayTeamId'
+  | 'id'
+  | 'season'
+  | 'stage'
+  | 'status'
+  | 'utcDate'
+  | 'homeTeamId'
+  | 'awayTeamId'
+  | 'duration'
+  | 'homeGoals'
+  | 'awayGoals'
+  | 'homePenalties'
+  | 'awayPenalties'
 >;
 
-function isFutureTieLeg(fixture: TieFixture) {
+function isFutureTieLeg(fixture: TieFixture, now: number) {
   return (
     (fixture.status === 'SCHEDULED' || fixture.status === 'TIMED') &&
-    fixture.utcDate.getTime() > Date.now()
+    fixture.utcDate.getTime() > now
   );
 }
 
-async function loadTieLegRates(fixture: TieFixture) {
-  const saved = (await loadMatchPredictionAssessment(fixture.id))?.prediction;
-  if (
-    !saved ||
-    saved.kickoffAt.getTime() !== fixture.utcDate.getTime() ||
-    saved.homeTeamId !== fixture.homeTeamId ||
-    saved.awayTeamId !== fixture.awayTeamId
-  ) {
-    return null;
+function finishedTieLegScore(fixture: TieFixture) {
+  return fixture.status === 'FINISHED' || fixture.status === 'AWARDED'
+    ? readScoreWithoutShootout(fixture)
+    : null;
+}
+
+async function loadTieLegRates(matchIds: readonly number[]) {
+  return db
+    .selectDistinctOn([matches.id], {
+      id: matches.id,
+      season: matches.season,
+      stage: matches.stage,
+      homeTeamId: predictions.homeTeamId,
+      awayTeamId: predictions.awayTeamId,
+      kickoffAt: predictions.kickoffAt,
+      rates: predictions.expectedGoals,
+    })
+    .from(matches)
+    .innerJoin(competitions, eq(competitions.id, matches.competitionId))
+    .innerJoin(predictions, publishedPredictionForFixture())
+    .where(
+      and(
+        eq(competitions.code, 'CL'),
+        inArray(matches.id, matchIds),
+        inArray(matches.status, ['SCHEDULED', 'TIMED']),
+      ),
+    )
+    .orderBy(asc(matches.id), ...publishedPredictionOrder);
+}
+
+type TieAdvancement = {
+  firstLegPlayed: boolean;
+  probabilities: ReturnType<typeof calculateTieAdvancement>;
+};
+
+/** Read public goal rates for chronological two-leg pairs in a single query. */
+export async function getChampionsLeagueTieAdvancements(
+  pairs: readonly (readonly [TieFixture, TieFixture])[],
+): Promise<Partial<Record<number, TieAdvancement>>> {
+  const now = Date.now();
+  const upcoming = pairs.flatMap(([first, second]) => {
+    const score = finishedTieLegScore(first);
+    return isFutureTieLeg(second, now) &&
+      (score !== null || isFutureTieLeg(first, now))
+      ? [{ first, second, score }]
+      : [];
+  });
+  if (upcoming.length === 0) return {};
+
+  const pendingIds = [
+    ...new Set(
+      upcoming.flatMap(({ first, second, score }) =>
+        score ? [second.id] : [first.id, second.id],
+      ),
+    ),
+  ];
+  const byId = new Map<
+    number,
+    Awaited<ReturnType<typeof loadTieLegRates>>[number]
+  >();
+  try {
+    for (const row of await loadTieLegRates(pendingIds)) byId.set(row.id, row);
+  } catch {
+    // Unavailable predictions must not hide the matches or their scores.
+    console.error('Champions League advancement forecasts could not be loaded');
   }
-  return saved.expectedGoals;
+
+  function ratesFor(fixture: TieFixture) {
+    const row = byId.get(fixture.id);
+    // The schedule may have changed since the fixture was loaded.
+    return row &&
+      row.season === fixture.season &&
+      row.stage === fixture.stage &&
+      row.homeTeamId === fixture.homeTeamId &&
+      row.awayTeamId === fixture.awayTeamId &&
+      row.kickoffAt.getTime() === fixture.utcDate.getTime()
+      ? row.rates
+      : null;
+  }
+
+  return Object.fromEntries(
+    upcoming.map(({ first, second, score }) => {
+      const firstRates = score ? null : ratesFor(first);
+      const returnRates = ratesFor(second);
+      const firstLeg = score
+        ? { kind: 'result' as const, lead: score.home - score.away }
+        : firstRates && { kind: 'forecast' as const, ...firstRates };
+      let probabilities: TieAdvancement['probabilities'] = null;
+      if (firstLeg && returnRates) {
+        try {
+          probabilities = calculateTieAdvancement(
+            firstLeg,
+            returnRates,
+            predictionModelConfig.distribution,
+          );
+        } catch {
+          console.error('Champions League advancement could not be calculated');
+        }
+      }
+      return [first.id, { probabilities, firstLegPlayed: score !== null }];
+    }),
+  );
 }
 
 /** Read the two confirmed fixtures in the same knockout round. */
@@ -381,46 +482,16 @@ export async function getChampionsLeagueTie(
       status: row.status,
       home: row.homeTeam?.shortName ?? '—',
       away: row.awayTeam?.shortName ?? '—',
-      score:
-        row.status === 'FINISHED' || row.status === 'AWARDED'
-          ? readScoreWithoutShootout(row)
-          : null,
+      score: finishedTieLegScore(row),
     });
     const [firstFixture, secondFixture] = fixtures;
     const first = toLeg(firstFixture);
     const second = toLeg(secondFixture);
-    const canForecast =
-      isFutureTieLeg(secondFixture) &&
-      (first.score !== null || isFutureTieLeg(firstFixture));
-    let probabilities: ReturnType<typeof calculateTieAdvancement> = null;
-
-    if (canForecast) {
-      try {
-        const [firstRates, returnRates] = await Promise.all([
-          first.score ? null : loadTieLegRates(firstFixture),
-          loadTieLegRates(secondFixture),
-        ]);
-        const firstLeg = first.score
-          ? { kind: 'result' as const, lead: first.score.home - first.score.away }
-          : firstRates && { kind: 'forecast' as const, ...firstRates };
-        if (firstLeg && returnRates) {
-          probabilities = calculateTieAdvancement(
-            firstLeg,
-            returnRates,
-            predictionModelConfig.distribution,
-          );
-        }
-      } catch {
-        // An unavailable forecast must not hide fixture scores.
-        console.error('Champions League advancement could not be calculated');
-      }
-    }
+    const advancements = await getChampionsLeagueTieAdvancements([fixtures]);
 
     return {
       legs: [first, second] as const,
-      advancement: canForecast
-        ? { probabilities, firstLegPlayed: first.score !== null }
-        : null,
+      advancement: advancements[firstFixture.id] ?? null,
       aggregate:
         first.score || second.score
           ? {

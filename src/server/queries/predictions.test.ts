@@ -27,6 +27,7 @@ import { MATCH_STATUSES } from '@/lib/types/football';
 import * as schema from '../db/schema';
 import {
   getChampionsLeagueTie,
+  getChampionsLeagueTieAdvancements,
   getCompetitionMatchFeed,
   getHeadToHead,
   getMatchFeed,
@@ -699,6 +700,77 @@ describe('Champions League tie', () => {
 
     await database.insert(schema.matches).values({ ...first, id: 404 });
     expect(await getChampionsLeagueTie(2026, 'LAST_16', 401, 57, 61)).toBeNull();
+  });
+
+  it('loads published rates in one query and rejects rates for a changed fixture', async () => {
+    const [opening] = await database
+      .select()
+      .from(schema.matches)
+      .where(eq(schema.matches.id, 100));
+    if (!opening) throw new Error('missing opening match fixture');
+    const competitionId = 2001;
+    await database
+      .insert(schema.competitions)
+      .values({ id: competitionId, code: 'CL', name: 'Champions League' });
+    const first = { ...opening, id: 401, competitionId, stage: 'LAST_16' };
+    const second = {
+      ...first,
+      id: 402,
+      homeTeamId: 61,
+      awayTeamId: 57,
+      utcDate: new Date(kickoffAt.getTime() + 7 * 86_400_000),
+    };
+    const quarterFirst = { ...first, id: 403, stage: 'QUARTER_FINALS' };
+    const quarterSecond = { ...second, id: 404, stage: quarterFirst.stage };
+    const pairs = [
+      [first, second],
+      [quarterFirst, quarterSecond],
+    ] as const;
+    await database.insert(schema.matches).values(pairs.flat());
+    const forFixture = ({ id, utcDate, homeTeamId, awayTeamId }: typeof first) =>
+      prediction({
+        matchId: id,
+        kickoffAt: utcDate,
+        homeTeamId: homeTeamId!,
+        awayTeamId: awayTeamId!,
+      });
+    await database
+      .insert(schema.predictions)
+      .values([
+        forFixture(first),
+        forFixture(second),
+        forFixture(quarterFirst),
+        { ...forFixture(quarterSecond), source: 'backtest', publishedAt: null },
+      ]);
+
+    const countQuery = vi.fn();
+    databaseState.beforeQuery = countQuery;
+    const chances = await getChampionsLeagueTieAdvancements(pairs);
+    databaseState.beforeQuery = undefined;
+
+    expect(countQuery).toHaveBeenCalledOnce();
+    expect(chances[401]?.probabilities?.secondTeam).toBeGreaterThan(0.5);
+    expect(chances[403]).toEqual({ firstLegPlayed: false, probabilities: null });
+    expect(
+      (await getChampionsLeagueTie(2026, 'LAST_16', 402, 61, 57))?.advancement,
+    ).toEqual(chances[401]);
+
+    const moved = {
+      ...second,
+      utcDate: new Date(second.utcDate.getTime() + 86_400_000),
+    };
+    await database
+      .update(schema.matches)
+      .set({ utcDate: moved.utcDate })
+      .where(eq(schema.matches.id, second.id));
+    await database.insert(schema.predictions).values(forFixture(moved));
+    expect(
+      (await getChampionsLeagueTieAdvancements(pairs))[401]?.probabilities,
+    ).toBeNull();
+    expect(
+      (await getChampionsLeagueTieAdvancements([[first, moved]]))[401]
+        ?.probabilities,
+    ).toEqual(chances[401]?.probabilities);
   });
 
   it('estimates advancement with the return venue and then uses the actual first-leg result', async () => {

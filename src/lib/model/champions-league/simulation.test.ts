@@ -535,6 +535,43 @@ describe('Champions League multi-run forecast', () => {
     expect(batches.result()).toEqual(all.result());
   });
 
+  it('selects a later run when it has both title favorites in the final', () => {
+    const data = forecastInput(input(2026, true), 6);
+    const forecast = createChampionsLeagueForecast(data)!;
+    forecast.advance(data.runs);
+
+    const scenario = complete(
+      createChampionsLeagueSimulation(data).sample(forecast.result()!.scenarioSeed!),
+    );
+    expect(scenario.final.result).toMatchObject({ winnerTeamId: 1, loserTeamId: 2 });
+  });
+
+  it('preserves an earlier meeting when the two title favorites miss the final together', () => {
+    const base = input(2026, true);
+    const data: ChampionsLeagueForecastInput = {
+      ...forecastInput(base, 4),
+      seed: [5, 2, 3, 4] as const,
+      matches: {
+        ...base.matches,
+        semiFinals: (draw) =>
+          base.matches.semiFinals(draw).map((tie) => ({
+            ...tie,
+            penalties: { kind: 'forecast', firstTeamWinProbability: 0.5 },
+          })),
+      },
+    };
+    const forecast = createChampionsLeagueForecast(data)!;
+    forecast.advance(data.runs);
+
+    const scenario = complete(
+      createChampionsLeagueSimulation(data).sample(forecast.result()!.scenarioSeed!),
+    );
+    expect(scenario.final.result).toMatchObject({ winnerTeamId: 2, loserTeamId: 3 });
+    expect(scenario.semiFinals.ties.map(({ result }) => result)).toContainEqual(
+      expect.objectContaining({ winnerTeamId: 2, loserTeamId: 4 }),
+    );
+  });
+
   it('counts observed titles and keeps irrelevant ties among eliminated teams', () => {
     const base = input(2024);
     const data = {

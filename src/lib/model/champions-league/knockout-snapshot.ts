@@ -1,7 +1,13 @@
-import type {
-  ChampionsLeagueForecastInput,
-  ChampionsLeagueForecastResult,
+import {
+  sampleFirstChampionsLeagueForecastRun,
+  type ChampionsLeagueForecastInput,
+  type ChampionsLeagueForecastResult,
 } from './forecast';
+import {
+  CHAMPIONS_LEAGUE_SIMULATION_ALGORITHM,
+  createChampionsLeagueSimulation,
+} from './simulation';
+import { SEEDED_RANDOM_ALGORITHM } from '../seeded-random';
 
 import {
   createChampionsLeagueKnockoutForecasts,
@@ -77,4 +83,27 @@ export function restoreChampionsLeagueForecastInput({
       forecasts: createChampionsLeagueKnockoutForecasts(knockoutSnapshot.strengths),
     }),
   };
+}
+
+/** Replay one outcome only when the published inputs and engine versions match. */
+export function replayPublishedChampionsLeagueScenario(
+  forecast: StoredChampionsLeagueForecast,
+) {
+  const { knockoutSnapshot, inputSnapshot, versions } = forecast;
+  if (
+    knockoutSnapshot?.version !== knockoutSnapshotVersion ||
+    versions?.simulation !== CHAMPIONS_LEAGUE_SIMULATION_ALGORITHM ||
+    versions.random !== SEEDED_RANDOM_ALGORITHM
+  ) {
+    return null;
+  }
+
+  const input = restoreChampionsLeagueForecastInput({
+    ...inputSnapshot,
+    knockoutSnapshot,
+  });
+  const sample = forecast.scenarioSeed
+    ? createChampionsLeagueSimulation(input).sample(forecast.scenarioSeed)
+    : sampleFirstChampionsLeagueForecastRun(input);
+  return sample.status === 'complete' ? sample : null;
 }

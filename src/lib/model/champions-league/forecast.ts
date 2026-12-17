@@ -42,6 +42,8 @@ export type ChampionsLeagueForecastResult = {
   /** Truncated Poisson mass bounds, excluding numeric/RNG resolution and model error. */
   samplingBounds: { perRun: number; allRuns: number };
   teams: { teamId: number; events: Frequencies }[];
+  /** Older published forecasts only support replaying the first run. */
+  scenarioSeed?: RandomSeed;
 };
 
 export type ChampionsLeagueForecastUnavailability =
@@ -70,6 +72,14 @@ function nextRunSeed(random: () => number): RandomSeed {
     ];
   } while (seed.every((word) => word === 0));
   return seed;
+}
+
+/** Reproduce the first run with the same seed stream used by the forecast. */
+export function sampleFirstChampionsLeagueForecastRun(
+  input: ChampionsLeagueForecastInput,
+) {
+  const random = createSeededRandom(input.seed);
+  return createChampionsLeagueSimulation(input).sample(nextRunSeed(random));
 }
 
 /**
@@ -125,6 +135,10 @@ export function createChampionsLeagueForecast(
       Object.fromEntries(events.map((event) => [event, 0])) as Record<Event, number>,
     ]),
   );
+  const finalScenarios = new Map<
+    string,
+    { seed: RandomSeed; earlierWins: Map<number, RandomSeed> }
+  >();
   let status: ChampionsLeagueForecast['status'] = 'ready';
   let completedRuns = 0;
   let unavailability: ChampionsLeagueForecastUnavailability | null = null;
@@ -138,6 +152,31 @@ export function createChampionsLeagueForecast(
 
   function count(event: Event, ...teamIds: number[]) {
     for (const id of teamIds) counts.get(id)![event] += 1;
+  }
+
+  function selectScenarioSeed() {
+    const ranked = teamIds.toSorted(
+      (left, right) =>
+        counts.get(right)!.champion - counts.get(left)!.champion ||
+        counts.get(right)!.final - counts.get(left)!.final ||
+        left - right,
+    );
+    const favorite = ranked[0]!;
+    const second = ranked[1]!;
+    const opponents = ranked.slice(2);
+    const winAgainst = (opponent: number) =>
+      finalScenarios.get(`${favorite}:${opponent}`);
+    const finalAgainst = (opponent: number) =>
+      winAgainst(opponent)?.seed ??
+      finalScenarios.get(`${opponent}:${favorite}`)?.seed;
+
+    return (
+      finalAgainst(second) ??
+      opponents
+        .map((opponent) => winAgainst(opponent)?.earlierWins.get(second))
+        .find((seed) => seed !== undefined) ??
+      opponents.map(finalAgainst).find((seed) => seed !== undefined)
+    );
   }
 
   function record(sample: ChampionsLeagueSimulationSample) {
@@ -156,7 +195,26 @@ export function createChampionsLeagueForecast(
       sample.final.fixture.silver.club.teamId,
       sample.final.fixture.blue.club.teamId,
     );
-    count('champion', sample.final.result.winnerTeamId);
+    const { winnerTeamId, loserTeamId } = sample.final.result;
+    count('champion', winnerTeamId);
+
+    const finalKey = `${winnerTeamId}:${loserTeamId}`;
+    const scenario = finalScenarios.get(finalKey) ?? {
+      seed: sample.seed,
+      earlierWins: new Map<number, RandomSeed>(),
+    };
+    finalScenarios.set(finalKey, scenario);
+    for (const { ties } of [
+      sample.playOff,
+      sample.roundOf16,
+      sample.quarterFinals,
+      sample.semiFinals,
+    ]) {
+      const win = ties.find(({ result }) => result.winnerTeamId === winnerTeamId);
+      if (win && !scenario.earlierWins.has(win.result.loserTeamId))
+        scenario.earlierWins.set(win.result.loserTeamId, sample.seed);
+    }
+
     perRun = Math.max(perRun, sample.tailUpperBound);
     allRuns = Math.min(1, allRuns + sample.tailUpperBound);
     completedRuns += 1;
@@ -207,6 +265,7 @@ export function createChampionsLeagueForecast(
     },
     result() {
       if (status !== 'complete') return null;
+      const scenarioSeed = selectScenarioSeed();
       return {
         algorithm: CHAMPIONS_LEAGUE_FORECAST_ALGORITHM,
         inputSnapshot: structuredClone(snapshot),
@@ -215,6 +274,7 @@ export function createChampionsLeagueForecast(
           simulation: CHAMPIONS_LEAGUE_SIMULATION_ALGORITHM,
         },
         samplingBounds: { perRun, allRuns },
+        scenarioSeed: scenarioSeed && [...scenarioSeed],
         teams: Array.from(counts, ([teamId, teamCounts]) => ({
           teamId,
           events: Object.fromEntries(

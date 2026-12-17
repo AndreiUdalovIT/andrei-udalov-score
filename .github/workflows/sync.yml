@@ -141,19 +141,41 @@ jobs:
             bypass_headers+=(--header "x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET")
           fi
           payload=$(node -e 'process.stdout.write(JSON.stringify({mode: process.env.SYNC_MODE, competitions: process.env.SYNC_COMPETITIONS.split(" ")}))')
-          if ! status=$(curl --silent --show-error --fail \
+          response_file=$(mktemp)
+          trap 'rm -f -- "$response_file"' EXIT
+          if ! status=$(curl --silent --show-error \
             --retry 2 --retry-delay 3 --retry-max-time 60 \
             --connect-timeout 10 --max-time 20 --proto '=https' \
             --header "Authorization: Bearer $REVALIDATE_SECRET" \
             "${bypass_headers[@]}" \
             --header 'Content-Type: application/json' \
-            --data-binary "$payload" --output /dev/null \
+            --data-binary "$payload" --output "$response_file" \
             --write-out '%{http_code}' "$REVALIDATE_URL"); then
             echo 'Cache revalidation failed. Previously synced data remains saved.' >&2
             exit 1
           fi
+          if [[ "$status" == 401 ]]; then
+            node - "$response_file" <<'NODE'
+          const { readFileSync } = require('node:fs');
+          let response;
+          try {
+            response = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+          } catch {
+            // The upstream response may not be JSON.
+          }
+          if (response?.error === 'unauthorized') {
+            console.error('The application rejected REVALIDATE_SECRET.');
+          } else if (response?.error?.message === 'Protected deployment') {
+            const bypassSent = process.env.VERCEL_AUTOMATION_BYPASS_SECRET ? 'yes' : 'no';
+            console.error(`Vercel blocked the request. Automation bypass header sent: ${bypassSent}.`);
+          } else {
+            console.error('Cache revalidation returned HTTP 401.');
+          }
+          NODE
+            exit 1
+          fi
           if [[ "$status" != 200 ]]; then
-            echo "Cache revalidation returned HTTP $status. Check REVALIDATE_URL." >&2
+            echo "Cache revalidation returned HTTP $status. Previously synced data remains saved." >&2
             exit 1
           fi
           echo 'Application cache revalidated.'

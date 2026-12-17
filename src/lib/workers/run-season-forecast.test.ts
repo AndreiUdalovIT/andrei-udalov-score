@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createChampionsLeagueForecast } from '../model/champions-league/forecast';
 import {
+  replayPublishedChampionsLeagueScenario,
   restoreChampionsLeagueForecastInput,
   snapshotChampionsLeagueKnockout,
   type ReplayableChampionsLeagueInput,
@@ -201,6 +202,35 @@ describe('runSeasonForecastInWorker', () => {
       [0, 100, 200, 215].map((completedRuns) => [{ completedRuns, totalRuns: 215 }]),
     );
     expect(workers[0]?.terminate).toHaveBeenCalledOnce();
+  });
+
+  it('replays the same first Champions League scenario as a saved forecast', () => {
+    const input = { ...championsLeagueInput(), runs: 1 };
+    const calculation = createChampionsLeagueForecast(
+      restoreChampionsLeagueForecastInput(input),
+    );
+    calculation?.advance();
+    const result = calculation?.result();
+    if (!result) throw new Error('expected a completed forecast');
+
+    expect(replayPublishedChampionsLeagueScenario(result)).toBeNull();
+
+    const saved = JSON.parse(
+      JSON.stringify({
+        ...result,
+        knockoutSnapshot: input.knockoutSnapshot,
+      }),
+    );
+    const scenario = replayPublishedChampionsLeagueScenario(saved);
+    expect(scenario).not.toBeNull();
+    expect(replayPublishedChampionsLeagueScenario(saved)).toEqual(scenario);
+    expect(scenario?.final.result.winnerTeamId).toBe(
+      result.teams.find((team) => team.events.champion.count === 1)?.teamId,
+    );
+    expect(scenario?.playOff.ties).toHaveLength(8);
+    expect(scenario?.roundOf16.ties).toHaveLength(8);
+    expect(scenario?.quarterFinals.ties).toHaveLength(4);
+    expect(scenario?.semiFinals.ties).toHaveLength(2);
   });
 
   it('replays a serialized Champions League forecast through the same Worker', async () => {

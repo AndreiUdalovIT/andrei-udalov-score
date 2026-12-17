@@ -89,7 +89,7 @@ async function LeagueContent({
   if (code === undefined) notFound();
 
   const query = await searchParams;
-  const { tab, venue, round, view, week, team, stage } = query;
+  const { tab, venue, round, view, week, team, stage, bracket } = query;
   const matchView = view === 'dates' ? 'dates' : 'rounds';
   const matchesQuery =
     matchView === 'dates'
@@ -259,7 +259,7 @@ async function LeagueContent({
               </p>
             }
           >
-            <ChampionsLeagueBracket stage={stage} />
+            <ChampionsLeagueBracket stage={stage} mode={bracket} />
           </Suspense>
         )}
       </section>

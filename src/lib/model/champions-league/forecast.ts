@@ -72,6 +72,14 @@ function nextRunSeed(random: () => number): RandomSeed {
   return seed;
 }
 
+/** Reproduce the first run with the same seed stream used by the forecast. */
+export function sampleFirstChampionsLeagueForecastRun(
+  input: ChampionsLeagueForecastInput,
+) {
+  const random = createSeededRandom(input.seed);
+  return createChampionsLeagueSimulation(input).sample(nextRunSeed(random));
+}
+
 /**
  * Accumulate stage reach as frequencies over a fixed number of complete runs.
  * The same seed, snapshot and deterministic match providers reproduce the

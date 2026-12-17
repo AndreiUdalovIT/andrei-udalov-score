@@ -1,18 +1,24 @@
+import { Check } from 'lucide-react';
 import Link from 'next/link';
 import { unstable_rethrow } from 'next/navigation';
+import type { ReactNode } from 'react';
 
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { LocalTime } from '@/components/common/local-time';
 import { MatchStatus, statusKind } from '@/components/football/match-status';
+import { SeasonForecastUpdateNotice } from '@/components/football/season-forecast-unavailable';
 import { TeamLogo } from '@/components/football/team-logo';
 import { Button } from '@/components/ui/button';
 import { getCompetitionSeasonConfig } from '@/lib/config/competition-seasons';
 import { groupChampionsLeagueBracket } from '@/lib/football/champions-league-bracket';
 import { readScoreWithoutShootout } from '@/lib/football/match-score';
+import { CHAMPIONS_LEAGUE_FORECAST_ALGORITHM } from '@/lib/model/champions-league/forecast';
+import { replayPublishedChampionsLeagueScenario } from '@/lib/model/champions-league/knockout-snapshot';
 import { cn } from '@/lib/utils';
 import { getCompetitionSeasons } from '@/server/queries/competitions';
 import { getCompetitionMatches } from '@/server/queries/matches';
+import { getCurrentSeasonForecast } from '@/server/queries/season-forecasts';
 
 const labels = {
   PLAYOFFS: { slug: 'play-offs', title: 'Стыки' },
@@ -75,17 +81,246 @@ async function loadBracket() {
   if (season === undefined) return null;
 
   const matches = await getCompetitionMatches('CL', season);
+  const canShowScenario =
+    getCompetitionSeasonConfig('CL', season)?.format === 'league-phase';
   const rounds = groupChampionsLeagueBracket(
     matches.map((match) => ({ ...match, matchId: match.id })),
-    getCompetitionSeasonConfig('CL', season)?.format === 'league-phase',
+    canShowScenario,
   );
-  return { rounds, season };
+  return { rounds, season, canShowScenario };
+}
+
+type Stage = keyof typeof labels;
+type BracketMode = 'schedule' | 'scenario';
+type Round = { stage: Stage; content: ReactNode };
+type TeamInfo = { shortName: string; crest: string | null };
+
+const nextEvent = {
+  PLAYOFFS: { key: 'roundOf16', label: 'выхода в 1/8 финала' },
+  LAST_16: { key: 'quarterFinals', label: 'выхода в 1/4 финала' },
+  QUARTER_FINALS: { key: 'semiFinals', label: 'выхода в 1/2 финала' },
+  SEMI_FINALS: { key: 'final', label: 'выхода в финал' },
+  FINAL: { key: 'champion', label: 'победы в турнире' },
+} as const;
+
+const probabilityFormat = new Intl.NumberFormat('ru-RU', {
+  style: 'percent',
+  maximumFractionDigits: 1,
+});
+
+function bracketHref(mode: BracketMode, round?: Stage) {
+  return `/leagues/cl?tab=bracket&bracket=${mode}${round ? '&stage=' + labels[round].slug : ''}`;
+}
+
+function BracketRounds({
+  rounds,
+  selectedStage,
+  mode,
+}: {
+  rounds: readonly Round[];
+  selectedStage: Stage;
+  mode: BracketMode;
+}) {
+  return (
+    <>
+      <nav aria-label="Раунд плей-офф" className="flex flex-wrap gap-2 xl:hidden">
+        {rounds.map(({ stage }) => (
+          <Button
+            asChild
+            key={stage}
+            size="lg"
+            variant={stage === selectedStage ? 'secondary' : 'outline'}
+            className="px-3"
+          >
+            <Link
+              href={bracketHref(mode, stage)}
+              prefetch={false}
+              scroll={false}
+              aria-current={stage === selectedStage ? 'page' : undefined}
+            >
+              {labels[stage].title}
+            </Link>
+          </Button>
+        ))}
+      </nav>
+      <div
+        className={cn(
+          'grid gap-3',
+          rounds.length === 5 ? 'xl:grid-cols-5' : 'xl:grid-cols-4',
+        )}
+      >
+        {rounds.map(({ stage, content }) => (
+          <section
+            key={stage}
+            aria-labelledby={`bracket-${labels[stage].slug}`}
+            className={cn(
+              'min-w-0 space-y-2',
+              stage !== selectedStage && 'hidden xl:block',
+            )}
+          >
+            <h3
+              id={`bracket-${labels[stage].slug}`}
+              className="text-body-sm font-semibold"
+            >
+              {labels[stage].title}
+            </h3>
+            {content}
+          </section>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function ScenarioClub({
+  teamId,
+  team,
+  winner,
+  probability,
+  eventLabel,
+}: {
+  teamId: number;
+  team: TeamInfo | undefined;
+  winner: boolean;
+  probability: number | undefined;
+  eventLabel: string;
+}) {
+  const name = team?.shortName ?? `Клуб ${teamId}`;
+  const chance =
+    probability === undefined ? null : probabilityFormat.format(probability);
+  return (
+    <li className="flex min-w-0 items-center gap-2 px-3 py-2 text-body-sm">
+      {team && <TeamLogo src={team.crest} name={name} size={20} />}
+      <span
+        className={cn('min-w-0 flex-1 wrap-anywhere', winner && 'font-semibold')}
+      >
+        {name}
+      </span>
+      {winner && (
+        <>
+          <Check aria-hidden="true" className="size-3.5 shrink-0 text-win" />
+          <span className="sr-only">Победитель пары в сценарии</span>
+        </>
+      )}
+      {chance && (
+        <span
+          className="shrink-0 tabular-nums"
+          title={`Шанс ${eventLabel} по всем прогонам`}
+        >
+          <span className="sr-only">Шанс {eventLabel} по всем прогонам </span>
+          {chance}
+        </span>
+      )}
+    </li>
+  );
+}
+
+async function loadScenario(season: number) {
+  const published = await getCurrentSeasonForecast('CL');
+  if (
+    published.status !== 'published' ||
+    published.forecast.algorithm !== CHAMPIONS_LEAGUE_FORECAST_ALGORITHM ||
+    published.forecast.inputSnapshot.season !== season
+  )
+    return null;
+  const sample = replayPublishedChampionsLeagueScenario(published.forecast);
+  return sample && { sample, published, forecast: published.forecast };
+}
+
+async function ScenarioBracket({
+  season,
+  requestedStage,
+}: {
+  season: number;
+  requestedStage: Stage | undefined;
+}) {
+  let data;
+  try {
+    data = await loadScenario(season);
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error('Champions League scenario could not be loaded');
+    return <ErrorState title="Не удалось загрузить сценарий плей-офф" />;
+  }
+  if (!data) return <EmptyState title="Сценарий плей-офф пока недоступен" />;
+
+  const { sample, forecast, published } = data;
+  const byTeamId = new Map(forecast.teams.map((team) => [team.teamId, team.events]));
+  const stages = [
+    { stage: 'PLAYOFFS', results: sample.playOff.ties.map(({ result }) => result) },
+    { stage: 'LAST_16', results: sample.roundOf16.ties.map(({ result }) => result) },
+    {
+      stage: 'QUARTER_FINALS',
+      results: sample.quarterFinals.ties.map(({ result }) => result),
+    },
+    {
+      stage: 'SEMI_FINALS',
+      results: sample.semiFinals.ties.map(({ result }) => result),
+    },
+    { stage: 'FINAL', results: [sample.final.result] },
+  ] as const;
+  const rounds = stages.map(({ stage, results }) => ({
+    stage,
+    content: (
+      <ol className="space-y-2">
+        {results.map(({ winnerTeamId, loserTeamId }) => (
+          <li
+            key={winnerTeamId}
+            className="overflow-hidden rounded-lg border border-border bg-card"
+          >
+            <ul aria-label="Команды пары" className="divide-y divide-border">
+              {[winnerTeamId, loserTeamId].map((teamId) => (
+                <ScenarioClub
+                  key={teamId}
+                  teamId={teamId}
+                  team={published.teamsById[teamId]}
+                  winner={teamId === winnerTeamId}
+                  probability={
+                    byTeamId.get(teamId)?.[nextEvent[stage].key].probability
+                  }
+                  eventLabel={nextEvent[stage].label}
+                />
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ol>
+    ),
+  }));
+  return (
+    <>
+      {published.failure && (
+        <SeasonForecastUpdateNotice failure={published.failure} />
+      )}
+      <p className="text-body-sm text-muted-foreground">
+        Пары и победители показаны для одного прогона модели. Проценты отражают шанс
+        выйти в следующий раунд по всем прогонам. В финале показан шанс выиграть
+        турнир.
+      </p>
+      <p className="text-caption text-muted-foreground">
+        Данные до{' '}
+        <LocalTime
+          value={new Date(forecast.inputSnapshot.dataCutoffMs).toISOString()}
+          options={{ dateStyle: 'medium', timeStyle: 'short' }}
+        />
+        {' · '}
+        {forecast.inputSnapshot.runs.toLocaleString('ru-RU')} прогонов
+      </p>
+      <BracketRounds
+        mode="scenario"
+        rounds={rounds}
+        selectedStage={requestedStage ?? 'PLAYOFFS'}
+      />
+    </>
+  );
 }
 
 export async function ChampionsLeagueBracket({
   stage,
+  mode,
 }: {
   stage: string | string[] | undefined;
+  mode: string | string[] | undefined;
 }) {
   if (!process.env.DATABASE_URL) {
     return <EmptyState title="Данные сетки недоступны" />;
@@ -101,74 +336,64 @@ export async function ChampionsLeagueBracket({
   }
 
   if (!data) return <EmptyState title="Данные сезона пока недоступны" />;
-  const { rounds, season } = data;
+  const { rounds, season, canShowScenario } = data;
   const firstPopulatedRound = rounds.find(({ ties }) => ties.length > 0);
-  if (!firstPopulatedRound) {
-    return <EmptyState title="Матчи плей-офф пока не опубликованы" />;
-  }
+  const showScenario =
+    canShowScenario &&
+    (mode === 'scenario' || (mode !== 'schedule' && !firstPopulatedRound));
+  const activeMode = showScenario ? 'scenario' : 'schedule';
+  const requestedStage = rounds.find(
+    (round) => labels[round.stage].slug === stage,
+  )?.stage;
 
-  const activeStage =
-    rounds.find((round) => labels[round.stage].slug === stage)?.stage ??
-    firstPopulatedRound.stage;
   return (
     <div className="min-w-0 space-y-3">
       <p className="text-body-sm text-muted-foreground">
-        Матчи по расписанию · Сезон {season}/{String(season + 1).slice(-2)}
+        Сезон {season}/{String(season + 1).slice(-2)}
       </p>
-      <nav aria-label="Раунд плей-офф" className="flex flex-wrap gap-2 xl:hidden">
-        {rounds.map((round) => {
-          const label = labels[round.stage];
-          const active = round.stage === activeStage;
-          return (
+      {canShowScenario && (
+        <nav aria-label="Вид сетки" className="flex flex-wrap gap-2">
+          {(
+            [
+              { value: 'schedule', title: 'Расписание' },
+              { value: 'scenario', title: 'Сценарий модели' },
+            ] as const
+          ).map(({ value, title }) => (
             <Button
               asChild
-              key={round.stage}
+              key={value}
               size="lg"
-              variant={active ? 'secondary' : 'outline'}
+              variant={value === activeMode ? 'secondary' : 'outline'}
               className="px-3"
             >
               <Link
-                href={`/leagues/cl?tab=bracket&stage=${label.slug}`}
+                href={bracketHref(value, requestedStage)}
                 prefetch={false}
                 scroll={false}
-                aria-current={active ? 'page' : undefined}
+                aria-current={value === activeMode ? 'page' : undefined}
               >
-                {label.title}
+                {title}
               </Link>
             </Button>
-          );
-        })}
-      </nav>
-      <div
-        className={cn(
-          'grid gap-3',
-          rounds.length === 5 ? 'xl:grid-cols-5' : 'xl:grid-cols-4',
-        )}
-      >
-        {rounds.map((round) => {
-          const label = labels[round.stage];
-          return (
-            <section
-              key={round.stage}
-              aria-labelledby={`bracket-${label.slug}`}
-              className={cn(
-                'min-w-0 space-y-2',
-                round.stage !== activeStage && 'hidden xl:block',
-              )}
-            >
-              <h3
-                id={`bracket-${label.slug}`}
-                className="text-body-sm font-semibold"
-              >
-                {label.title}
-              </h3>
-              {round.ties.length === 0 ? (
+          ))}
+        </nav>
+      )}
+      {showScenario ? (
+        <ScenarioBracket season={season} requestedStage={requestedStage} />
+      ) : firstPopulatedRound ? (
+        <BracketRounds
+          mode="schedule"
+          selectedStage={requestedStage ?? firstPopulatedRound.stage}
+          rounds={rounds.map(({ stage, ties }) => ({
+            stage,
+            content:
+              ties.length === 0 ? (
                 <p className="text-caption text-muted-foreground">
                   Матчи пока не опубликованы
                 </p>
               ) : (
                 <ol className="space-y-2">
-                  {round.ties.map(([first, second]) => (
+                  {ties.map(([first, second]) => (
                     <li
                       key={first.id}
                       className="divide-y divide-border overflow-hidden rounded-lg
@@ -182,11 +407,12 @@ export async function ChampionsLeagueBracket({
                     </li>
                   ))}
                 </ol>
-              )}
-            </section>
-          );
-        })}
-      </div>
+              ),
+          }))}
+        />
+      ) : (
+        <EmptyState title="Матчи плей-офф пока не опубликованы" />
+      )}
     </div>
   );
 }

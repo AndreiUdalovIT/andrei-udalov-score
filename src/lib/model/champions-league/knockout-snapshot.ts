@@ -3,7 +3,10 @@ import {
   type ChampionsLeagueForecastInput,
   type ChampionsLeagueForecastResult,
 } from './forecast';
-import { CHAMPIONS_LEAGUE_SIMULATION_ALGORITHM } from './simulation';
+import {
+  CHAMPIONS_LEAGUE_SIMULATION_ALGORITHM,
+  createChampionsLeagueSimulation,
+} from './simulation';
 import { SEEDED_RANDOM_ALGORITHM } from '../seeded-random';
 
 import {
@@ -95,8 +98,12 @@ export function replayPublishedChampionsLeagueScenario(
     return null;
   }
 
-  const sample = sampleFirstChampionsLeagueForecastRun(
-    restoreChampionsLeagueForecastInput({ ...inputSnapshot, knockoutSnapshot }),
-  );
+  const input = restoreChampionsLeagueForecastInput({
+    ...inputSnapshot,
+    knockoutSnapshot,
+  });
+  const sample = forecast.scenarioSeed
+    ? createChampionsLeagueSimulation(input).sample(forecast.scenarioSeed)
+    : sampleFirstChampionsLeagueForecastRun(input);
   return sample.status === 'complete' ? sample : null;
 }

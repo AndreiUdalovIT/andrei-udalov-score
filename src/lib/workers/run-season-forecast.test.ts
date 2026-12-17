@@ -204,7 +204,7 @@ describe('runSeasonForecastInWorker', () => {
     expect(workers[0]?.terminate).toHaveBeenCalledOnce();
   });
 
-  it('replays the same first Champions League scenario as a saved forecast', () => {
+  it('replays a saved Champions League scenario seed and supports older snapshots', () => {
     const input = { ...championsLeagueInput(), runs: 1 };
     const calculation = createChampionsLeagueForecast(
       restoreChampionsLeagueForecastInput(input),
@@ -223,7 +223,11 @@ describe('runSeasonForecastInWorker', () => {
     );
     const scenario = replayPublishedChampionsLeagueScenario(saved);
     expect(scenario).not.toBeNull();
+    expect(scenario?.seed).toEqual(result.scenarioSeed);
     expect(replayPublishedChampionsLeagueScenario(saved)).toEqual(scenario);
+    expect(
+      replayPublishedChampionsLeagueScenario({ ...saved, scenarioSeed: undefined }),
+    ).toEqual(scenario);
     expect(scenario?.final.result.winnerTeamId).toBe(
       result.teams.find((team) => team.events.champion.count === 1)?.teamId,
     );

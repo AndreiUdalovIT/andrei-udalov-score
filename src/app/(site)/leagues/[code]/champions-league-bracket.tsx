@@ -297,9 +297,11 @@ async function ScenarioBracket({
         <SeasonForecastUpdateNotice failure={published.failure} />
       )}
       <p className="text-body-sm text-muted-foreground">
-        Пары и победители показаны для одного прогона модели. Проценты отражают шанс
-        выйти в следующий раунд по всем прогонам. В финале показан шанс выиграть
-        турнир.
+        {forecast.scenarioSeed
+          ? 'Выбран прогон с приоритетом команд с наибольшим шансом на титул.'
+          : 'Пары и победители показаны для одного прогона модели.'}{' '}
+        Проценты отражают шанс выйти в следующий раунд по всем прогонам. В финале
+        показан шанс выиграть турнир.
       </p>
       <p className="text-caption text-muted-foreground">
         Данные до{' '}

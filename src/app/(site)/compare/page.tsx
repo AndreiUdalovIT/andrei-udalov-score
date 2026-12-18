@@ -1,10 +1,93 @@
 import type { Metadata } from 'next';
-import { Scale } from 'lucide-react';
+import { unstable_rethrow } from 'next/navigation';
+import { Suspense } from 'react';
 
-import { ComingSoon } from '@/app/(site)/coming-soon';
+import { EmptyState } from '@/components/common/empty-state';
+import { ErrorState } from '@/components/common/error-state';
+import { Skeleton } from '@/components/ui/skeleton';
+import { siteCompetitionCodes } from '@/lib/config/competitions';
+import { getCompetitionSeasons } from '@/server/queries/competitions';
+import { getCompetitionTeams } from '@/server/queries/teams';
+
+import { CompareControls } from './compare-controls';
+import { selectCompareTeams, type CompareTeam } from './compare-selection';
 
 export const metadata: Metadata = { title: 'Сравнение' };
 
-export default function ComparePage() {
-  return <ComingSoon title="Сравнение" icon={Scale} stage={4} />;
+async function loadCompareTeams() {
+  const competitions = await Promise.all(
+    siteCompetitionCodes.map(async (code) => {
+      const [season] = await getCompetitionSeasons(code);
+      const teams =
+        season === undefined ? [] : await getCompetitionTeams(code, season);
+      return { code, teams };
+    }),
+  );
+
+  const clubs = new Map<number, CompareTeam>();
+  for (const { code, teams } of competitions) {
+    for (const { id, name, shortName, tla, crest } of teams) {
+      const club = clubs.get(id);
+      if (club) {
+        club.competitions.push(code);
+      } else {
+        clubs.set(id, { id, name, shortName, tla, crest, competitions: [code] });
+      }
+    }
+  }
+
+  return [...clubs.values()].sort(
+    (left, right) =>
+      left.shortName.localeCompare(right.shortName) || left.id - right.id,
+  );
+}
+
+async function CompareContent({
+  searchParams,
+}: Pick<PageProps<'/compare'>, 'searchParams'>) {
+  const query = await searchParams;
+  if (!process.env.DATABASE_URL) {
+    return <EmptyState title="Данные команд недоступны" />;
+  }
+
+  let teams;
+  try {
+    teams = await loadCompareTeams();
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error('compare teams could not be loaded');
+    return <ErrorState title="Не удалось загрузить команды" />;
+  }
+
+  if (teams.length === 0) return <EmptyState title="Команды пока недоступны" />;
+
+  const selection = selectCompareTeams(query, teams);
+
+  return (
+    <>
+      <CompareControls teams={teams} selection={selection} />
+      {(selection.a === null || selection.b === null) && (
+        <EmptyState title="Выберите две команды для сравнения" />
+      )}
+    </>
+  );
+}
+
+export default function ComparePage({ searchParams }: PageProps<'/compare'>) {
+  return (
+    <div className="space-y-4 py-6">
+      <h1 className="text-h1">Сравнение команд</h1>
+      <Suspense
+        fallback={
+          <Skeleton
+            role="status"
+            aria-label="Загрузка команд"
+            className="h-28 rounded-lg"
+          />
+        }
+      >
+        <CompareContent searchParams={searchParams} />
+      </Suspense>
+    </div>
+  );
 }

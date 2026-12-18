@@ -1,0 +1,36 @@
+import type { SiteCompetitionCode } from '@/lib/config/competitions';
+
+export type CompareTeam = {
+  id: number;
+  name: string;
+  shortName: string;
+  tla: string;
+  crest: string | null;
+  competitions: SiteCompetitionCode[];
+};
+
+export type CompareSelection = {
+  a: number | null;
+  b: number | null;
+};
+
+export function selectCompareTeams(
+  query: { a?: string | string[]; b?: string | string[] },
+  teams: readonly Pick<CompareTeam, 'id'>[],
+): CompareSelection {
+  const ids = new Map(teams.map(({ id }) => [String(id), id]));
+
+  const a = typeof query.a === 'string' ? (ids.get(query.a) ?? null) : null;
+  const b = typeof query.b === 'string' ? (ids.get(query.b) ?? null) : null;
+
+  return { a, b: b === a ? null : b };
+}
+
+export function compareHref({ a, b }: CompareSelection) {
+  const params = new URLSearchParams();
+  if (a !== null) params.set('a', String(a));
+  if (b !== null) params.set('b', String(b));
+
+  const query = params.toString();
+  return query ? `/compare?${query}` : '/compare';
+}

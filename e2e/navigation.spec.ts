@@ -384,7 +384,9 @@ test('the compact desktop menu opens a section', async ({ page }) => {
   await page.getByRole('button', { name: 'Меню', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Сравнение', exact: true }).click();
   await expect(page).toHaveURL('/compare');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Сравнение');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'Сравнение команд',
+  );
   await expect(page.getByRole('menu')).toHaveCount(0);
 });
 

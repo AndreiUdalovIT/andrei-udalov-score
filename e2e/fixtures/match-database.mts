@@ -14,12 +14,13 @@ await database.exec(`
   INSERT INTO teams (id, name, short_name, tla) VALUES
     (901, 'Northbridge Athletic Football Club', 'Northbridge', 'NOR'),
     (902, 'Westfield United Football Club', 'Westfield', 'WES'),
-    (903, 'Eastlake City Football Club', 'Eastlake', 'EAS');
+    (903, 'Eastlake City Football Club', 'Eastlake', 'EAS'),
+    (904, 'Hillcrest Town Football Club', 'Hillcrest', 'HIL');
 
   INSERT INTO team_competitions (competition_id, season, team_id) VALUES
     (2021, 2026, 901), (2021, 2026, 902),
     (2001, 2026, 901), (2001, 2026, 902), (2001, 2026, 903),
-    (2015, 2025, 901), (2015, 2026, 902);
+    (2015, 2025, 901), (2015, 2025, 904), (2015, 2026, 902);
 
   INSERT INTO standings (
     competition_id, season, team_id, position, played_games, won, draw, lost,

@@ -7,14 +7,16 @@ import { ErrorState } from '@/components/common/error-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { siteCompetitionCodes } from '@/lib/config/competitions';
 import { getCompetitionSeasons } from '@/server/queries/competitions';
-import { getCompetitionTeams } from '@/server/queries/teams';
+import { getCompetitionTeams, getTeam } from '@/server/queries/teams';
 
 import { CompareControls } from './compare-controls';
 import { selectCompareTeams, type CompareTeam } from './compare-selection';
 
 export const metadata: Metadata = { title: 'Сравнение' };
 
-async function loadCompareTeams() {
+async function loadCompareTeams(
+  query: Awaited<PageProps<'/compare'>['searchParams']>,
+) {
   const competitions = await Promise.all(
     siteCompetitionCodes.map(async (code) => {
       const [season] = await getCompetitionSeasons(code);
@@ -36,6 +38,24 @@ async function loadCompareTeams() {
     }
   }
 
+  // A known club opened from its profile may be outside the current rosters.
+  const requestedIds = new Set(
+    [query.a, query.b]
+      .filter(
+        (value): value is string =>
+          typeof value === 'string' && /^[1-9]\d*$/.test(value),
+      )
+      .map(Number)
+      .filter((id) => id <= 2_147_483_647 && !clubs.has(id)),
+  );
+
+  for (const team of await Promise.all([...requestedIds].map(getTeam))) {
+    if (team) {
+      const { id, name, shortName, tla, crest } = team;
+      clubs.set(id, { id, name, shortName, tla, crest, competitions: [] });
+    }
+  }
+
   return [...clubs.values()].sort(
     (left, right) =>
       left.shortName.localeCompare(right.shortName) || left.id - right.id,
@@ -52,7 +72,7 @@ async function CompareContent({
 
   let teams;
   try {
-    teams = await loadCompareTeams();
+    teams = await loadCompareTeams(query);
   } catch (error) {
     unstable_rethrow(error);
     console.error('compare teams could not be loaded');

@@ -23,6 +23,12 @@ import {
   type CompareTeam,
 } from './compare-selection';
 
+function competitionLabels(team: CompareTeam) {
+  return team.competitions.length > 0
+    ? team.competitions.map((code) => competitionConfig[code].label)
+    : ['Вне текущих турниров'];
+}
+
 function CompareTeamPicker({
   label,
   side,
@@ -82,9 +88,7 @@ function CompareTeamPicker({
                 className="mt-1 block text-caption wrap-anywhere
                   text-muted-foreground"
               >
-                {team.competitions
-                  .map((code) => competitionConfig[code].label)
-                  .join(' · ')}
+                {competitionLabels(team).join(' · ')}
               </span>
             )}
           </span>
@@ -113,9 +117,7 @@ function CompareTeamPicker({
               </CommandItem>
             )}
             {teams.map((club) => {
-              const leagues = club.competitions.map(
-                (code) => competitionConfig[code].label,
-              );
+              const leagues = competitionLabels(club);
 
               return (
                 <CommandItem

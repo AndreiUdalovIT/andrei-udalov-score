@@ -12,6 +12,7 @@ import { getCompetitionTeams, getTeam } from '@/server/queries/teams';
 import { CompareCharts } from './compare-charts';
 import { CompareControls } from './compare-controls';
 import { CompareForecast } from './compare-forecast';
+import { CompareHeadToHead } from './compare-head-to-head';
 import { CompareSeasonStats } from './compare-season-stats';
 import { selectCompareTeams, type CompareTeam } from './compare-selection';
 import { CompareStrengths } from './compare-strengths';
@@ -141,6 +142,17 @@ async function CompareContent({
             }
           >
             <CompareCharts teamA={teamA} teamB={teamB} />
+          </Suspense>
+          <Suspense
+            fallback={
+              <Skeleton
+                role="status"
+                aria-label="Загрузка личных встреч"
+                className="h-72 rounded-lg"
+              />
+            }
+          >
+            <CompareHeadToHead teamA={teamA} teamB={teamB} />
           </Suspense>
         </>
       ) : (

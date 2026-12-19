@@ -241,11 +241,11 @@ export async function getTeamForm(teamId: number) {
   }
 }
 
-/** Latest meetings in either venue, using regulation-time results before kickoff. */
+/** Latest five regulation-time meetings before the supplied cutoff or now. */
 export async function getHeadToHead(
   homeTeamId: number,
   awayTeamId: number,
-  before: Date,
+  before?: Date,
 ) {
   'use cache';
 
@@ -257,7 +257,7 @@ export async function getHeadToHead(
       .where(
         and(
           eq(matches.status, 'FINISHED'),
-          lt(matches.utcDate, before),
+          lt(matches.utcDate, before ?? new Date()),
           gte(matches.homeGoals90, 0),
           gte(matches.awayGoals90, 0),
           or(
@@ -276,10 +276,15 @@ export async function getHeadToHead(
       .limit(5);
 
     const summary = { home: 0, draw: 0, away: 0 };
+    const goals = { home: 0, away: 0 };
     const games = rows.flatMap((row) => {
       const { homeTeam, awayTeam, homeGoals90, awayGoals90 } = row;
       if (!homeTeam || !awayTeam || homeGoals90 === null || awayGoals90 === null)
         return [];
+
+      const firstAtHome = homeTeam.id === homeTeamId;
+      goals.home += firstAtHome ? homeGoals90 : awayGoals90;
+      goals.away += firstAtHome ? awayGoals90 : homeGoals90;
 
       if (homeGoals90 === awayGoals90) {
         summary.draw++;
@@ -295,12 +300,14 @@ export async function getHeadToHead(
           competition: row.competition.name,
           home: homeTeam.shortName,
           away: awayTeam.shortName,
+          homeCrest: homeTeam.crest,
+          awayCrest: awayTeam.crest,
           homeGoals: homeGoals90,
           awayGoals: awayGoals90,
         },
       ];
     });
-    return { games, summary };
+    return { games, summary, goals };
   } catch {
     // Driver errors may contain connection details or query parameters.
     throw new Error('head-to-head matches could not be loaded');

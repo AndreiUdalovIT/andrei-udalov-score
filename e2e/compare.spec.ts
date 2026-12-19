@@ -229,6 +229,40 @@ test('compares season metrics and preserves the table on a narrow screen', async
   ).toBeLessThanOrEqual(320);
 });
 
+test('shows only the five latest meetings, mirrors the balance and opens a match', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/compare?a=901&b=902');
+  const meetings = page.getByRole('region', { name: 'Личные встречи' });
+  const balance = meetings.getByLabel('Баланс личных встреч');
+  await expect(balance.locator('dd')).toHaveText(['3', '0', '2']);
+  await expect(meetings.getByText('6 : 5', { exact: true })).toBeVisible();
+  await expect(meetings.getByRole('link')).toHaveCount(5);
+  await expect(meetings.getByRole('link').first()).toHaveAttribute(
+    'href',
+    '/matches/900001',
+  );
+
+  await page.getByRole('button', { name: 'Поменять команды местами' }).click();
+  await expect(page).toHaveURL('/compare?a=902&b=901');
+  await expect(balance.locator('dd')).toHaveText(['2', '0', '3']);
+  await expect(meetings.getByText('5 : 6', { exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+  await meetings.getByRole('link').first().click();
+  await expect(page).toHaveURL('/matches/900001');
+});
+
+test('shows an honest empty state for clubs without saved meetings', async ({
+  page,
+}) => {
+  await page.goto('/compare?a=901&b=904');
+  const meetings = page.getByRole('region', { name: 'Личные встречи' });
+  await expect(meetings.getByText('Встреч в доступных данных нет')).toBeVisible();
+});
+
 test('leaves invalid or duplicate team parameters unselected', async ({ page }) => {
   await page.goto('/compare?a=901&b=901');
   await expect(page.getByRole('button', { name: firstNorthbridge })).toBeVisible();

@@ -626,6 +626,7 @@ describe('head-to-head meetings', () => {
 
     const result = await getHeadToHead(57, 61, kickoffAt);
     expect(result.summary).toEqual({ home: 2, draw: 2, away: 1 });
+    expect(result.goals).toEqual({ home: 4, away: 2 });
     expect(result.games.map(({ id }) => id)).toEqual([301, 302, 303, 304, 305]);
     expect(result.games[0]).toMatchObject({
       home: 'Arsenal',
@@ -635,6 +636,11 @@ describe('head-to-head meetings', () => {
     });
     expect(result.games[1]).toMatchObject({ home: 'Chelsea', away: 'Arsenal' });
     expect(result.games[2]?.competition).toBe('Champions League');
+
+    const reversed = await getHeadToHead(61, 57, kickoffAt);
+    expect(reversed.summary).toEqual({ home: 1, draw: 2, away: 2 });
+    expect(reversed.goals).toEqual({ home: 2, away: 4 });
+    expect(reversed.games).toEqual(result.games);
   });
 });
 

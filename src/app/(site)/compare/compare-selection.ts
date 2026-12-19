@@ -40,6 +40,18 @@ export function selectCompareCompetition(
   );
 }
 
+export function selectCompareStatCompetitions(
+  first: readonly SiteCompetitionCode[],
+  second: readonly SiteCompetitionCode[],
+): readonly [SiteCompetitionCode | null, SiteCompetitionCode | null] {
+  const shared = selectCompareCompetition(first, second);
+  if (shared) return [shared, shared];
+  return [
+    siteCompetitionCodes.find((code) => first.includes(code)) ?? null,
+    siteCompetitionCodes.find((code) => second.includes(code)) ?? null,
+  ];
+}
+
 export function compareHref({ a, b }: CompareSelection) {
   const params = new URLSearchParams();
   if (a !== null) params.set('a', String(a));

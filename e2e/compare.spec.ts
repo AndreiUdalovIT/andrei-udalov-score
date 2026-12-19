@@ -115,6 +115,13 @@ test('uses CL as the common context for clubs without a shared domestic league',
   const forecast = page.getByRole('region', { name: 'Если бы играли сейчас' });
   await expect(forecast).toContainText('Прогноз в контексте Лиги чемпионов');
   await expect(forecast.getByText('Недостаточно данных для прогноза')).toBeVisible();
+  const stats = page.getByRole('region', { name: 'Показатели сезона' });
+  await expect(
+    stats.getByRole('columnheader', { name: /Northbridge/ }),
+  ).toContainText('Лига чемпионов');
+  await expect(stats.getByRole('columnheader', { name: /Eastlake/ })).toContainText(
+    'Лига чемпионов',
+  );
 });
 
 test('explains why a pair without a shared competition has no forecast', async ({
@@ -123,6 +130,35 @@ test('explains why a pair without a shared competition has no forecast', async (
   await page.goto('/compare?a=901&b=904');
   const forecast = page.getByRole('region', { name: 'Если бы играли сейчас' });
   await expect(forecast.getByText('Нет общего турнира для прогноза')).toBeVisible();
+  const stats = page.getByRole('region', { name: 'Показатели сезона' });
+  await expect(
+    stats.getByRole('columnheader', { name: /Northbridge/ }),
+  ).toContainText('АПЛ');
+  await expect(stats.getByRole('columnheader', { name: /Hillcrest/ })).toContainText(
+    'Нет данных',
+  );
+});
+
+test('compares season metrics and preserves the table on a narrow screen', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/compare?a=901&b=902');
+  const stats = page.getByRole('region', { name: 'Показатели сезона' });
+  await expect(
+    stats.getByRole('columnheader', { name: /Northbridge/ }),
+  ).toContainText('АПЛ');
+  const points = stats
+    .getByRole('row')
+    .filter({ has: page.getByRole('rowheader', { name: 'Очки', exact: true }) });
+  await expect(points.getByRole('cell')).toHaveText(['18', '15']);
+  const perGame = stats.getByRole('row').filter({
+    has: page.getByRole('rowheader', { name: 'Очки за матч', exact: true }),
+  });
+  await expect(perGame.getByRole('cell')).toHaveText(['1,64', '1,36']);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
 });
 
 test('leaves invalid or duplicate team parameters unselected', async ({ page }) => {

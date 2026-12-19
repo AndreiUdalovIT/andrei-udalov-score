@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   compareHref,
   selectCompareCompetition,
+  selectCompareStatCompetitions,
   selectCompareTeams,
 } from './compare-selection';
 
@@ -20,6 +21,27 @@ describe('shared competition for a comparison', () => {
   it('returns no context for clubs without a shared tournament', () => {
     expect(selectCompareCompetition(['BL1'], ['PD'])).toBeNull();
     expect(selectCompareCompetition([], ['PL', 'CL'])).toBeNull();
+  });
+});
+
+describe('competition context for season statistics', () => {
+  it('uses the shared competition when available', () => {
+    expect(selectCompareStatCompetitions(['PL', 'CL'], ['SA', 'CL'])).toEqual([
+      'CL',
+      'CL',
+    ]);
+    expect(selectCompareStatCompetitions(['PL', 'CL'], ['PL', 'CL'])).toEqual([
+      'PL',
+      'PL',
+    ]);
+  });
+
+  it('uses individual contexts for clubs without a common competition', () => {
+    expect(selectCompareStatCompetitions(['CL', 'PL'], ['PD'])).toEqual([
+      'PL',
+      'PD',
+    ]);
+    expect(selectCompareStatCompetitions([], ['SA'])).toEqual([null, 'SA']);
   });
 });
 

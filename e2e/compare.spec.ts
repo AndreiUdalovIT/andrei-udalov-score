@@ -122,6 +122,14 @@ test('uses CL as the common context for clubs without a shared domestic league',
   await expect(stats.getByRole('columnheader', { name: /Eastlake/ })).toContainText(
     'Лига чемпионов',
   );
+  const strengths = page.getByRole('region', { name: 'Сила относительно лиги' });
+  await expect(
+    strengths.getByText('Недостаточно данных для оценки силы'),
+  ).toBeVisible();
+  const attack = strengths.getByRole('row').filter({
+    has: page.getByRole('rowheader', { name: 'Атака дома', exact: true }),
+  });
+  await expect(attack.getByRole('cell')).toHaveText(['—', '—']);
 });
 
 test('explains why a pair without a shared competition has no forecast', async ({
@@ -156,6 +164,23 @@ test('compares season metrics and preserves the table on a narrow screen', async
     has: page.getByRole('rowheader', { name: 'Очки за матч', exact: true }),
   });
   await expect(perGame.getByRole('cell')).toHaveText(['1,64', '1,36']);
+
+  const strengths = page.getByRole('region', { name: 'Сила относительно лиги' });
+  const homeSample = strengths.getByRole('row').filter({
+    has: page.getByRole('rowheader', { name: 'Матчи в выборке дома', exact: true }),
+  });
+  await expect(homeSample.getByRole('cell')).toHaveText(['6', '5']);
+  const awaySample = strengths.getByRole('row').filter({
+    has: page.getByRole('rowheader', {
+      name: 'Матчи в выборке в гостях',
+      exact: true,
+    }),
+  });
+  await expect(awaySample.getByRole('cell')).toHaveText(['5', '6']);
+  const attack = strengths.getByRole('row').filter({
+    has: page.getByRole('rowheader', { name: 'Атака дома', exact: true }),
+  });
+  await expect(attack.getByRole('cell')).toHaveText(['1,00', '1,00']);
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(320);

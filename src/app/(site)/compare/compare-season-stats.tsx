@@ -3,12 +3,8 @@ import { unstable_rethrow } from 'next/navigation';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { ResultBadge } from '@/components/football/result-badge';
-import { TeamLogo } from '@/components/football/team-logo';
 import { getCompetitionSeasonConfig } from '@/lib/config/competition-seasons';
-import {
-  competitionConfig,
-  type SiteCompetitionCode,
-} from '@/lib/config/competitions';
+import type { SiteCompetitionCode } from '@/lib/config/competitions';
 import { cn } from '@/lib/utils';
 import { getCompetitionSeasons } from '@/server/queries/competitions';
 import { getCompetitionMatches } from '@/server/queries/matches';
@@ -19,6 +15,7 @@ import {
   type CompareTeam,
 } from './compare-selection';
 import { calculateCompareSeasonMetrics } from './compare-season-metrics';
+import { CompareTableTeamHeader } from './compare-table-team-header';
 
 async function loadStats(team: CompareTeam, code: SiteCompetitionCode | null) {
   if (!code) return null;
@@ -220,55 +217,11 @@ export async function CompareSeasonStats({
         </colgroup>
         <thead className="border-t border-border">
           <tr>
-            {([teamA, null, teamB] as const).map((team, index) => {
-              if (!team)
-                return (
-                  <th
-                    key="metric"
-                    scope="col"
-                    className="text-caption text-muted-foreground"
-                  >
-                    Показатель
-                  </th>
-                );
-              const first = index === 0;
-              const stats = first ? a : b;
-              return (
-                <th
-                  key={team.id}
-                  scope="col"
-                  className={cn(
-                    'px-2 py-3 sm:px-4',
-                    first ? 'text-right' : 'text-left',
-                  )}
-                >
-                  <div
-                    className={cn(
-                      'flex flex-wrap items-center gap-1.5',
-                      first && 'justify-end',
-                    )}
-                  >
-                    <TeamLogo src={team.crest} name={team.name} size={20} />
-                    <span
-                      className={cn(
-                        'size-2 shrink-0 rounded-sm',
-                        first ? 'bg-team-a' : 'bg-team-b',
-                      )}
-                      aria-hidden="true"
-                    />
-                    <span className="min-w-0 wrap-anywhere">{team.shortName}</span>
-                  </div>
-                  <span
-                    className="mt-1 block text-caption font-normal
-                      text-muted-foreground"
-                  >
-                    {stats
-                      ? `${competitionConfig[stats.code].label} · ${stats.season}/${String(stats.season + 1).slice(-2)}`
-                      : 'Нет данных'}
-                  </span>
-                </th>
-              );
-            })}
+            <CompareTableTeamHeader team={teamA} side="a" context={a} />
+            <th scope="col" className="text-caption text-muted-foreground">
+              Показатель
+            </th>
+            <CompareTableTeamHeader team={teamB} side="b" context={b} />
           </tr>
         </thead>
         <tbody>

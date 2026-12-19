@@ -13,6 +13,7 @@ import { CompareControls } from './compare-controls';
 import { CompareForecast } from './compare-forecast';
 import { CompareSeasonStats } from './compare-season-stats';
 import { selectCompareTeams, type CompareTeam } from './compare-selection';
+import { CompareStrengths } from './compare-strengths';
 
 export const metadata: Metadata = { title: 'Сравнение' };
 
@@ -104,17 +105,30 @@ async function CompareContent({
           >
             <CompareForecast teamA={teamA} teamB={teamB} />
           </Suspense>
-          <Suspense
-            fallback={
-              <Skeleton
-                role="status"
-                aria-label="Загрузка показателей сезона"
-                className="h-72 rounded-lg"
-              />
-            }
-          >
-            <CompareSeasonStats teamA={teamA} teamB={teamB} />
-          </Suspense>
+          <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
+            <Suspense
+              fallback={
+                <Skeleton
+                  role="status"
+                  aria-label="Загрузка показателей сезона"
+                  className="h-72 rounded-lg"
+                />
+              }
+            >
+              <CompareSeasonStats teamA={teamA} teamB={teamB} />
+            </Suspense>
+            <Suspense
+              fallback={
+                <Skeleton
+                  role="status"
+                  aria-label="Загрузка показателей силы"
+                  className="h-72 rounded-lg"
+                />
+              }
+            >
+              <CompareStrengths teamA={teamA} teamB={teamB} />
+            </Suspense>
+          </div>
         </>
       ) : (
         <EmptyState title="Выберите две команды для сравнения" />

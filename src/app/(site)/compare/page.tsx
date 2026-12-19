@@ -9,6 +9,7 @@ import { siteCompetitionCodes } from '@/lib/config/competitions';
 import { getCompetitionSeasons } from '@/server/queries/competitions';
 import { getCompetitionTeams, getTeam } from '@/server/queries/teams';
 
+import { CompareAccuracy } from './compare-accuracy';
 import { CompareCharts } from './compare-charts';
 import { CompareControls } from './compare-controls';
 import { CompareForecast } from './compare-forecast';
@@ -119,17 +120,30 @@ async function CompareContent({
             >
               <CompareSeasonStats teamA={teamA} teamB={teamB} />
             </Suspense>
-            <Suspense
-              fallback={
-                <Skeleton
-                  role="status"
-                  aria-label="Загрузка показателей силы"
-                  className="h-72 rounded-lg"
-                />
-              }
-            >
-              <CompareStrengths teamA={teamA} teamB={teamB} />
-            </Suspense>
+            <div className="min-w-0 space-y-4">
+              <Suspense
+                fallback={
+                  <Skeleton
+                    role="status"
+                    aria-label="Загрузка показателей силы"
+                    className="h-72 rounded-lg"
+                  />
+                }
+              >
+                <CompareStrengths teamA={teamA} teamB={teamB} />
+              </Suspense>
+              <Suspense
+                fallback={
+                  <Skeleton
+                    role="status"
+                    aria-label="Загрузка точности прогнозов"
+                    className="h-48 rounded-lg"
+                  />
+                }
+              >
+                <CompareAccuracy teamA={teamA} teamB={teamB} />
+              </Suspense>
+            </div>
           </div>
           <Suspense
             key={`charts:${[teamA.id, teamB.id].sort((a, b) => a - b).join(':')}`}

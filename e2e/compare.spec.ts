@@ -130,6 +130,10 @@ test('uses CL as the common context for clubs without a shared domestic league',
     has: page.getByRole('rowheader', { name: 'Атака дома', exact: true }),
   });
   await expect(attack.getByRole('cell')).toHaveText(['—', '—']);
+  const accuracy = page.getByRole('region', { name: 'Точность модели по командам' });
+  await expect(
+    accuracy.getByText('Нет оценённых матчей', { exact: true }),
+  ).toHaveCount(2);
 });
 
 test('explains why a pair without a shared competition has no forecast', async ({
@@ -261,6 +265,31 @@ test('shows an honest empty state for clubs without saved meetings', async ({
   await page.goto('/compare?a=901&b=904');
   const meetings = page.getByRole('region', { name: 'Личные встречи' });
   await expect(meetings.getByText('Встреч в доступных данных нет')).toBeVisible();
+});
+
+test('compares published prediction accuracy with the sample size and tournament benchmark', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/compare?a=901&b=902');
+  const accuracy = page.getByRole('region', { name: 'Точность модели по командам' });
+  await expect(accuracy.getByText('1 из 1', { exact: true })).toHaveCount(2);
+  await expect(accuracy.getByText(/100\s*%/)).toHaveCount(2);
+  const score = accuracy.getByRole('row').filter({
+    has: page.getByRole('rowheader', { name: 'Brier score', exact: true }),
+  });
+  await expect(score.getByRole('cell')).toHaveText(['0,380', '0,380']);
+  const benchmark = accuracy.getByRole('row').filter({
+    has: page.getByRole('rowheader', { name: 'Brier по турниру', exact: true }),
+  });
+  await expect(benchmark.getByRole('cell')).toHaveText(['0,380', '0,380']);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+
+  await page.goto('/compare?a=901&b=904');
+  await expect(accuracy.getByText('1 из 1', { exact: true })).toBeVisible();
+  await expect(score.getByRole('cell')).toHaveText(['0,380', '—']);
 });
 
 test('leaves invalid or duplicate team parameters unselected', async ({ page }) => {

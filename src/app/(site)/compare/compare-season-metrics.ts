@@ -7,12 +7,12 @@ type SeasonMatch = VenueMatch & {
   stage: string | null;
 };
 
-export function calculateCompareSeasonMetrics(
+function selectSeasonGames(
   teamId: number,
   stage: string,
   matches: readonly SeasonMatch[],
 ) {
-  const games = matches
+  return matches
     .flatMap((match) => {
       const { homeTeamId, awayTeamId, homeGoals90, awayGoals90 } = match;
       if (
@@ -30,17 +30,42 @@ export function calculateCompareSeasonMetrics(
         return [];
       }
       const home = homeTeamId === teamId;
+      const goalsFor = home ? homeGoals90 : awayGoals90;
+      const goalsAgainst = home ? awayGoals90 : homeGoals90;
+      const result: Result =
+        goalsFor > goalsAgainst ? 'W' : goalsFor === goalsAgainst ? 'D' : 'L';
       return [
         {
           id: match.id,
           kickoff: match.utcDate.getTime(),
-          goalsFor: home ? homeGoals90 : awayGoals90,
-          goalsAgainst: home ? awayGoals90 : homeGoals90,
+          goalsFor,
+          goalsAgainst,
+          result,
+          points: result === 'W' ? 3 : result === 'D' ? 1 : 0,
         },
       ];
     })
     .sort((a, b) => a.kickoff - b.kickoff || a.id - b.id);
+}
 
+export function calculateComparePointsPace(
+  teamId: number,
+  stage: string,
+  matches: readonly SeasonMatch[],
+) {
+  let total = 0;
+  return selectSeasonGames(teamId, stage, matches).map(({ points }, index) => {
+    total += points;
+    return total / (index + 1);
+  });
+}
+
+export function calculateCompareSeasonMetrics(
+  teamId: number,
+  stage: string,
+  matches: readonly SeasonMatch[],
+) {
+  const games = selectSeasonGames(teamId, stage, matches);
   let points = 0;
   let goalsFor = 0;
   let goalsAgainst = 0;
@@ -51,14 +76,13 @@ export function calculateCompareSeasonMetrics(
 
   for (const game of games) {
     const { goalsFor: scored, goalsAgainst: conceded } = game;
-    const result = scored > conceded ? 'W' : scored === conceded ? 'D' : 'L';
-    points += result === 'W' ? 3 : result === 'D' ? 1 : 0;
+    points += game.points;
     goalsFor += scored;
     goalsAgainst += conceded;
     cleanSheets += Number(conceded === 0);
     bothScored += Number(scored > 0 && conceded > 0);
     over25 += Number(scored + conceded > 2);
-    form.push({ id: game.id, result });
+    form.push({ id: game.id, result: game.result });
   }
 
   const playedGames = games.length;

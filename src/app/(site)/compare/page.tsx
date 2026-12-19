@@ -9,6 +9,7 @@ import { siteCompetitionCodes } from '@/lib/config/competitions';
 import { getCompetitionSeasons } from '@/server/queries/competitions';
 import { getCompetitionTeams, getTeam } from '@/server/queries/teams';
 
+import { CompareCharts } from './compare-charts';
 import { CompareControls } from './compare-controls';
 import { CompareForecast } from './compare-forecast';
 import { CompareSeasonStats } from './compare-season-stats';
@@ -129,6 +130,18 @@ async function CompareContent({
               <CompareStrengths teamA={teamA} teamB={teamB} />
             </Suspense>
           </div>
+          <Suspense
+            key={`charts:${[teamA.id, teamB.id].sort((a, b) => a - b).join(':')}`}
+            fallback={
+              <Skeleton
+                role="status"
+                aria-label="Загрузка сравнительных графиков"
+                className="h-72 rounded-lg"
+              />
+            }
+          >
+            <CompareCharts teamA={teamA} teamB={teamB} />
+          </Suspense>
         </>
       ) : (
         <EmptyState title="Выберите две команды для сравнения" />

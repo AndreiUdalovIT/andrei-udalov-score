@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { calculateCompareSeasonMetrics } from './compare-season-metrics';
+import {
+  calculateComparePointsPace,
+  calculateCompareSeasonMetrics,
+} from './compare-season-metrics';
 
 function match(
   id: number,
@@ -48,6 +51,27 @@ describe('compare season metrics', () => {
         { id: 3, result: 'L' },
       ],
     });
+  });
+
+  it('calculates running points per played match in chronological order', () => {
+    const matches = [
+      match(3, { homeGoals90: 0, awayGoals90: 2 }),
+      match(1),
+      match(2, { homeGoals90: 1, awayGoals90: 1 }),
+      match(4, { status: 'POSTPONED' }),
+      match(5, { stage: 'LAST_16' }),
+    ];
+    expect(calculateComparePointsPace(1, 'REGULAR_SEASON', matches)).toEqual([
+      3,
+      2,
+      4 / 3,
+    ]);
+    expect(calculateComparePointsPace(2, 'REGULAR_SEASON', matches)).toEqual([
+      0,
+      0.5,
+      4 / 3,
+    ]);
+    expect(calculateComparePointsPace(3, 'REGULAR_SEASON', matches)).toEqual([]);
   });
 
   it('reports absent rates for a team without finished games', () => {

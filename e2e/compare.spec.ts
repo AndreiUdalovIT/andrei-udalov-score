@@ -147,6 +147,49 @@ test('explains why a pair without a shared competition has no forecast', async (
   );
 });
 
+test('shows position and points using the shared tournament history', async ({
+  page,
+}) => {
+  await page.goto('/compare?a=901&b=902');
+  const position = page.getByRole('region', { name: 'Место по турам' });
+  const points = page.getByRole('region', { name: 'Очки нарастающим итогом' });
+  await expect(
+    position.getByLabel('Значения за тур 3').getByText('4', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    points.getByLabel('Значения за тур 3').getByText('7', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    points.getByLabel('Значения за тур 3').getByText('Нет данных'),
+  ).toBeVisible();
+  await position.getByRole('button', { name: 'Предыдущий тур на графике' }).click();
+  await expect(
+    position.getByLabel('Значения за тур 2').getByText('Нет данных'),
+  ).toHaveCount(2);
+});
+
+test('plots points per match when the clubs have no shared tournament', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/compare?a=901&b=904');
+  const pace = page.getByRole('region', { name: 'Очки за матч нарастающим итогом' });
+  await expect(
+    pace.getByLabel('Значения после матча 11').getByText('1,64'),
+  ).toBeVisible();
+  await expect(
+    pace.getByLabel('Значения после матча 11').getByText('Нет данных'),
+  ).toBeVisible();
+  await pace.getByRole('button', { name: 'Предыдущий матч на графике' }).click();
+  await expect(
+    pace.getByLabel('Значения после матча 10').getByText('1,50'),
+  ).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Место по турам' })).toHaveCount(0);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+});
+
 test('compares season metrics and preserves the table on a narrow screen', async ({
   page,
 }) => {

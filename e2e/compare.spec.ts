@@ -85,6 +85,46 @@ test('opens comparison from the home page at a narrow viewport', async ({
   );
 });
 
+test('calculates a hypothetical match in the shared domestic league and switches the host', async ({
+  page,
+}) => {
+  await page.goto('/compare?a=901&b=902');
+  const forecast = page.getByRole('region', { name: 'Если бы играли сейчас' });
+  await expect(forecast).toContainText('Турнир для прогноза — АПЛ');
+  await expect(forecast.getByText('Самый вероятный счёт')).toBeVisible();
+
+  const venues = forecast.getByRole('group', { name: 'Кто играет дома' });
+  const first = venues.getByRole('button', { name: 'Northbridge' });
+  const second = venues.getByRole('button', { name: 'Westfield' });
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+  await expect(forecast.getByText('Northbridge · дома')).toBeVisible();
+  await second.click();
+  await expect(second).toHaveAttribute('aria-pressed', 'true');
+  await expect(forecast.getByText('Westfield · дома')).toBeVisible();
+  await expect(forecast.getByText('Northbridge · в гостях')).toBeVisible();
+  await page.getByRole('button', { name: 'Поменять команды местами' }).click();
+  await expect(page).toHaveURL('/compare?a=902&b=901');
+  await expect(second).toHaveAttribute('aria-pressed', 'true');
+  await expect(forecast.getByText('Westfield · дома')).toBeVisible();
+});
+
+test('uses CL as the common context for clubs without a shared domestic league', async ({
+  page,
+}) => {
+  await page.goto('/compare?a=901&b=903');
+  const forecast = page.getByRole('region', { name: 'Если бы играли сейчас' });
+  await expect(forecast).toContainText('Прогноз в контексте Лиги чемпионов');
+  await expect(forecast.getByText('Недостаточно данных для прогноза')).toBeVisible();
+});
+
+test('explains why a pair without a shared competition has no forecast', async ({
+  page,
+}) => {
+  await page.goto('/compare?a=901&b=904');
+  const forecast = page.getByRole('region', { name: 'Если бы играли сейчас' });
+  await expect(forecast.getByText('Нет общего турнира для прогноза')).toBeVisible();
+});
+
 test('leaves invalid or duplicate team parameters unselected', async ({ page }) => {
   await page.goto('/compare?a=901&b=901');
   await expect(page.getByRole('button', { name: firstNorthbridge })).toBeVisible();

@@ -10,6 +10,7 @@ import { getCompetitionSeasons } from '@/server/queries/competitions';
 import { getCompetitionTeams, getTeam } from '@/server/queries/teams';
 
 import { CompareControls } from './compare-controls';
+import { CompareForecast } from './compare-forecast';
 import { selectCompareTeams, type CompareTeam } from './compare-selection';
 
 export const metadata: Metadata = { title: 'Сравнение' };
@@ -82,11 +83,26 @@ async function CompareContent({
   if (teams.length === 0) return <EmptyState title="Команды пока недоступны" />;
 
   const selection = selectCompareTeams(query, teams);
+  const teamA = teams.find(({ id }) => id === selection.a);
+  const teamB = teams.find(({ id }) => id === selection.b);
 
   return (
     <>
       <CompareControls teams={teams} selection={selection} />
-      {(selection.a === null || selection.b === null) && (
+      {teamA && teamB ? (
+        <Suspense
+          key={[teamA.id, teamB.id].sort((a, b) => a - b).join(':')}
+          fallback={
+            <Skeleton
+              role="status"
+              aria-label="Расчёт прогноза"
+              className="h-48 rounded-lg"
+            />
+          }
+        >
+          <CompareForecast teamA={teamA} teamB={teamB} />
+        </Suspense>
+      ) : (
         <EmptyState title="Выберите две команды для сравнения" />
       )}
     </>

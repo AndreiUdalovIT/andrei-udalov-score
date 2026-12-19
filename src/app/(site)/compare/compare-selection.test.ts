@@ -1,8 +1,27 @@
 import { describe, expect, it } from 'vitest';
 
-import { compareHref, selectCompareTeams } from './compare-selection';
+import {
+  compareHref,
+  selectCompareCompetition,
+  selectCompareTeams,
+} from './compare-selection';
 
 const teams = [{ id: 57 }, { id: 5 }];
+
+describe('shared competition for a comparison', () => {
+  it('prefers a shared domestic league even when both clubs also play in CL', () => {
+    expect(selectCompareCompetition(['CL', 'PL'], ['PL', 'CL'])).toBe('PL');
+  });
+
+  it('uses CL when it is the only shared tournament', () => {
+    expect(selectCompareCompetition(['PL', 'CL'], ['SA', 'CL'])).toBe('CL');
+  });
+
+  it('returns no context for clubs without a shared tournament', () => {
+    expect(selectCompareCompetition(['BL1'], ['PD'])).toBeNull();
+    expect(selectCompareCompetition([], ['PL', 'CL'])).toBeNull();
+  });
+});
 
 describe('compare team selection', () => {
   it('restores two distinct teams in URL order', () => {

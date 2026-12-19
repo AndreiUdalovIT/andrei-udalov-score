@@ -1,4 +1,7 @@
-import type { SiteCompetitionCode } from '@/lib/config/competitions';
+import {
+  siteCompetitionCodes,
+  type SiteCompetitionCode,
+} from '@/lib/config/competitions';
 
 export type CompareTeam = {
   id: number;
@@ -24,6 +27,17 @@ export function selectCompareTeams(
   const b = typeof query.b === 'string' ? (ids.get(query.b) ?? null) : null;
 
   return { a, b: b === a ? null : b };
+}
+
+export function selectCompareCompetition(
+  first: readonly SiteCompetitionCode[],
+  second: readonly SiteCompetitionCode[],
+): SiteCompetitionCode | null {
+  return (
+    siteCompetitionCodes.find(
+      (code) => code !== 'CL' && first.includes(code) && second.includes(code),
+    ) ?? (first.includes('CL') && second.includes('CL') ? 'CL' : null)
+  );
 }
 
 export function compareHref({ a, b }: CompareSelection) {

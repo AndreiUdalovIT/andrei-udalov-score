@@ -96,6 +96,57 @@ it('compares two clubs at the active round and preserves recorded zeros', async 
   expect(chelsea).toHaveTextContent(/^0$/);
 });
 
+it('shows a fixed standings metric without duplicate controls', () => {
+  render(
+    <LeagueTrendChart
+      series={series}
+      teamCount={20}
+      fixedMetric="points"
+      title="Очки нарастающим итогом"
+    />,
+  );
+  const chart = within(
+    screen.getByRole('region', { name: 'Очки нарастающим итогом' }),
+  );
+  expect(
+    chart.getByRole('heading', { name: 'Очки нарастающим итогом' }),
+  ).toBeVisible();
+  expect(chart.queryByRole('radiogroup')).toBeNull();
+  expect(chart.queryByText(/^Сравнение команд за тур/)).toBeNull();
+  expect(
+    within(chart.getByLabelText('Значения за тур 4')).getByText('10'),
+  ).toBeVisible();
+});
+
+it('plots running points per match on a common scale and keeps unequal samples distinct', async () => {
+  render(
+    <LeagueTrendChart
+      kind="match-pace"
+      title="Очки за матч"
+      series={[
+        { team: { id: 1, name: 'Arsenal' }, values: [0, 1.5, 2] },
+        { team: { id: 2, name: 'Chelsea' }, values: [3, 2] },
+      ]}
+    />,
+  );
+  const chart = within(screen.getByRole('region', { name: 'Очки за матч' }));
+  let values = within(chart.getByLabelText('Значения после матча 3'));
+  expect(values.getByText('2,00')).toBeVisible();
+  expect(values.getByText('Нет данных')).toBeVisible();
+  const user = userEvent.setup();
+  await user.click(
+    chart.getByRole('button', { name: 'Предыдущий матч на графике' }),
+  );
+  values = within(chart.getByLabelText('Значения после матча 2'));
+  expect(values.getByText('1,50')).toBeVisible();
+  expect(values.getByText('2,00')).toBeVisible();
+  await user.click(
+    chart.getByRole('button', { name: 'Предыдущий матч на графике' }),
+  );
+  values = within(chart.getByLabelText('Значения после матча 1'));
+  expect(values.getByText('0,00')).toBeVisible();
+});
+
 it('offers the detailed comparison only when two clubs are selected', () => {
   const { rerender } = render(
     <LeagueTrendChart series={series.slice(0, 1)} teamCount={20} />,

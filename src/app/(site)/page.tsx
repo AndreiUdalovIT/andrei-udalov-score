@@ -1,4 +1,4 @@
-import { CalendarDays, ChevronRight } from 'lucide-react';
+import { CalendarDays, ChevronRight, Scale } from 'lucide-react';
 import { cookies } from 'next/headers';
 import Link from 'next/link';
 import { connection } from 'next/server';
@@ -207,7 +207,15 @@ function HomeLeagues({ sidebar = false }: { sidebar?: boolean }) {
 export default function HomePage({ searchParams }: PageProps<'/'>) {
   return (
     <div className="space-y-5 py-6 sm:space-y-6 sm:py-8">
-      <h1 className="text-h1">Udalov Score</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-h1">Udalov Score</h1>
+        <Button asChild variant="outline" size="lg" className="lg:hidden">
+          <Link href="/compare" prefetch={false}>
+            <Scale aria-hidden="true" />
+            Сравнение
+          </Link>
+        </Button>
+      </div>
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-6">
           <MyTeams />

@@ -1,11 +1,14 @@
+import { Scale } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, unstable_rethrow } from 'next/navigation';
 import { cache, Suspense } from 'react';
 
+import { compareHref } from '@/app/(site)/compare/compare-selection';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { TeamLogo } from '@/components/football/team-logo';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { getTeam } from '@/server/queries/teams';
 
@@ -71,11 +74,21 @@ async function TeamContent({ params, searchParams }: PageProps<'/teams/[id]'>) {
   return (
     <div className="space-y-4">
       <header
-        className="flex items-center gap-3 rounded-lg border border-border bg-card
-          p-4 sm:gap-4 sm:p-6"
+        className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4
+          sm:flex-row sm:items-center sm:gap-4 sm:p-6"
       >
-        <TeamLogo src={team.crest} name={team.name} tla={team.tla} size={40} />
-        <h1 className="min-w-0 text-h1 font-semibold wrap-anywhere">{team.name}</h1>
+        <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-4">
+          <TeamLogo src={team.crest} name={team.name} tla={team.tla} size={40} />
+          <h1 className="min-w-0 text-h1 font-semibold wrap-anywhere">
+            {team.name}
+          </h1>
+        </div>
+        <Button asChild variant="outline" size="lg" className="w-full sm:w-auto">
+          <Link href={compareHref({ a: team.id, b: null })} prefetch={false}>
+            <Scale aria-hidden="true" />
+            Сравнить с…
+          </Link>
+        </Button>
       </header>
       <nav
         aria-label="Вкладки команды"

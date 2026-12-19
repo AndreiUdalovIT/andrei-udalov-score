@@ -34,6 +34,8 @@ type PredictionBarProps = {
   dimmed?: boolean;
   /** `sm` — the narrow mobile column: smaller text, no % sign. */
   size?: 'md' | 'sm';
+  /** Keep each club's comparison color when the second team plays at home. */
+  reverseColors?: boolean;
   className?: string;
 };
 
@@ -46,6 +48,7 @@ export function PredictionBar({
   outcome,
   dimmed = outcome !== undefined,
   size = 'md',
+  reverseColors = false,
   className,
 }: PredictionBarProps) {
   const values: Record<Outcome, number> = { home, draw, away };
@@ -57,6 +60,9 @@ export function PredictionBar({
         ? 'Модель не угадала исход'
         : 'Прогноз до матча';
   const small = size === 'sm';
+  const segments = reverseColors
+    ? { ...SEGMENT, home: SEGMENT.away, away: SEGMENT.home }
+    : SEGMENT;
 
   return (
     <div
@@ -106,7 +112,7 @@ export function PredictionBar({
         )}
       >
         {OUTCOMES.filter((o) => values[o] > 0).map((o) => (
-          <span key={o} className={SEGMENT[o]} style={{ flexGrow: values[o] }} />
+          <span key={o} className={segments[o]} style={{ flexGrow: values[o] }} />
         ))}
       </div>
     </div>

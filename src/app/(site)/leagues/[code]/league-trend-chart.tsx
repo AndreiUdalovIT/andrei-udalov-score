@@ -46,7 +46,15 @@ const palette = [
   { color: 'var(--chart-5)', dash: '8 3 2 3' },
 ] as const;
 
-function valueAxis(metric: Metric, values: number[], teamCount: number) {
+function valueAxis(
+  metric: Metric | 'pointsPerMatch',
+  values: number[],
+  teamCount: number,
+) {
+  if (metric === 'pointsPerMatch') {
+    return { ticks: [0, 1, 2, 3], y: (value: number) => (100 * (3 - value)) / 3 };
+  }
+
   if (metric === 'position') {
     const max = Math.max(2, teamCount, ...values);
     const step = Math.ceil(max / 4);
@@ -92,52 +100,98 @@ function gapDescription({
   return 'Тур завершён. Снимок таблицы пока недоступен.';
 }
 
-export function LeagueTrendChart({
-  series,
-  teamCount,
-  gaps = [],
-  showGoalMetrics = true,
-  paceReferences = [],
-}: {
+type ChartHeading = {
+  title?: string;
+  description?: string;
+};
+
+type StandingsChartProps = ChartHeading & {
+  kind?: 'standings';
   series: readonly StandingsTrendSeries[];
   teamCount: number;
   gaps?: readonly StandingsHistoryGap[];
   showGoalMetrics?: boolean;
   paceReferences?: readonly StandingsPaceReference[];
-}) {
-  const [metric, setMetric] = useState<Metric>('position');
+  fixedMetric?: 'position' | 'points';
+};
+
+type MatchPaceChartProps = ChartHeading & {
+  kind: 'match-pace';
+  series: readonly {
+    team: StandingsTrendSeries['team'];
+    values: readonly number[];
+  }[];
+};
+
+export function LeagueTrendChart(props: StandingsChartProps | MatchPaceChartProps) {
+  const matchPace = props.kind === 'match-pace';
+  const standings = matchPace ? undefined : props;
+  const gaps = standings?.gaps ?? [];
+  const paceReferences = standings?.paceReferences ?? [];
+  const [selectedMetric, setMetric] = useState<Metric>('position');
+  const metric = standings?.fixedMetric ?? selectedMetric;
   const [chosenRound, setChosenRound] = useState<number | null>(null);
   const [chosenPace, setChosenPace] =
     useState<StandingsPaceReference['value']>('average');
-  const roundCount = series[0]?.rounds.length ?? 0;
-  const values = series.flatMap(({ rounds }) =>
-    rounds.flatMap((point) => (point ? [point[metric]] : [])),
+  const chartSeries = matchPace
+    ? props.series
+    : props.series.map(({ team, rounds }) => ({
+        team,
+        values: rounds.map((point) => point?.[metric] ?? null),
+      }));
+  const roundCount = Math.max(0, ...chartSeries.map(({ values }) => values.length));
+  const values = chartSeries.flatMap(({ values }) =>
+    values.filter((value) => value !== null),
   );
+  const title = props.title ?? 'Динамика по турам';
+  const heading = props.title && (
+    <div className="space-y-1">
+      <h2 className="text-h2 font-semibold">{props.title}</h2>
+      {props.description && (
+        <p className="text-body-sm text-muted-foreground">{props.description}</p>
+      )}
+    </div>
+  );
+  const chartClass =
+    'min-w-0 space-y-4 rounded-lg border border-border bg-card p-3 sm:p-4';
   if (values.length === 0) {
-    return <EmptyState title="Для выбранных команд пока нет данных на графике" />;
+    const empty = (
+      <EmptyState
+        title="Для выбранных команд пока нет данных на графике"
+        variant={props.title ? 'dashed' : 'card'}
+      />
+    );
+    return props.title ? (
+      <section aria-label={title} className={chartClass}>
+        {heading}
+        {empty}
+      </section>
+    ) : (
+      empty
+    );
   }
 
   const activeRound = Math.min(chosenRound ?? roundCount - 1, roundCount - 1);
   const activeGap = gaps.find(({ matchday }) => matchday === activeRound + 1);
   const halfRoundWidth = roundCount === 1 ? 50 : 50 / (roundCount - 1);
-  const activeSource = series
+  const activeSource = standings?.series
     .map(({ rounds }) => rounds[activeRound]?.source)
     .find((source) => source !== undefined);
   const pace =
-    metric === 'points'
+    !matchPace && metric === 'points'
       ? (paceReferences.find(({ value }) => value === chosenPace) ??
         paceReferences[0])
       : undefined;
   const pacePoints = pace
-    ? (series[0]?.rounds ?? []).map((point) =>
+    ? (standings?.series[0]?.rounds ?? []).map((point) =>
         point ? point.playedGames * pace.pointsPerMatch : null,
       )
     : [];
   const activePacePoints = pacePoints[activeRound] ?? null;
   const axis = valueAxis(
-    metric,
+    matchPace ? 'pointsPerMatch' : metric,
     [...values, ...pacePoints.filter((point) => point !== null)],
-    teamCount,
+    standings?.teamCount ?? 0,
   );
   const x = (index: number) =>
     roundCount === 1 ? 50 : (100 * index) / (roundCount - 1);
@@ -154,11 +208,11 @@ export function LeagueTrendChart({
           : `${previous != null ? 'L' : 'M'} ${x(index)} ${axis.y(value)}`;
       })
       .join(' ');
-  const lines = series.map(({ team, rounds }, index) => ({
+  const lines = chartSeries.map(({ team, values }, index) => ({
     team,
-    rounds,
+    values,
     paint: palette[index] ?? palette[0],
-    path: plotLine(rounds.map((point) => point?.[metric] ?? null)),
+    path: plotLine(values),
   }));
 
   function selectRound(event: PointerEvent<SVGSVGElement>) {
@@ -168,18 +222,17 @@ export function LeagueTrendChart({
   }
 
   return (
-    <section
-      aria-label="Динамика по турам"
-      className="min-w-0 space-y-4 rounded-lg border border-border bg-card p-3
-        sm:p-4"
-    >
-      <SegmentedControl
-        label="Показатель графика"
-        options={showGoalMetrics ? metrics : standingsMetrics}
-        value={metric}
-        onChange={setMetric}
-        className="max-w-full flex-wrap"
-      />
+    <section aria-label={title} className={chartClass}>
+      {heading}
+      {standings && !standings.fixedMetric && (
+        <SegmentedControl
+          label="Показатель графика"
+          options={standings.showGoalMetrics === false ? standingsMetrics : metrics}
+          value={metric}
+          onChange={setMetric}
+          className="max-w-full flex-wrap"
+        />
+      )}
       {pace && (
         <div className="space-y-2">
           {paceReferences.length > 1 && (
@@ -300,10 +353,10 @@ export function LeagueTrendChart({
                   />
                 ),
             )}
-            {lines.flatMap(({ team, rounds, paint }) =>
-              rounds.map(
-                (point, index) =>
-                  point && (
+            {lines.flatMap(({ team, values, paint }) =>
+              values.map(
+                (value, index) =>
+                  value !== null && (
                     <span
                       key={`${team.id}-${index}`}
                       aria-hidden="true"
@@ -316,7 +369,7 @@ export function LeagueTrendChart({
                       }
                       style={{
                         left: `${x(index)}%`,
-                        top: `${axis.y(point[metric])}%`,
+                        top: `${axis.y(value)}%`,
                         backgroundColor: paint.color,
                       }}
                     />
@@ -360,20 +413,24 @@ export function LeagueTrendChart({
             type="button"
             variant="outline"
             size="icon"
-            aria-label="Предыдущий тур на графике"
+            aria-label={
+              matchPace ? 'Предыдущий матч на графике' : 'Предыдущий тур на графике'
+            }
             disabled={activeRound === 0}
             onClick={() => setChosenRound(activeRound - 1)}
           >
             <ChevronLeft aria-hidden="true" />
           </Button>
           <span className="min-w-16 text-center text-body-sm font-semibold">
-            Тур {activeRound + 1}
+            {matchPace ? 'Матч' : 'Тур'} {activeRound + 1}
           </span>
           <Button
             type="button"
             variant="outline"
             size="icon"
-            aria-label="Следующий тур на графике"
+            aria-label={
+              matchPace ? 'Следующий матч на графике' : 'Следующий тур на графике'
+            }
             disabled={activeRound === roundCount - 1}
             onClick={() => setChosenRound(activeRound + 1)}
           >
@@ -386,10 +443,14 @@ export function LeagueTrendChart({
           </p>
         )}
         <dl
-          aria-label={`Значения за тур ${activeRound + 1}`}
+          aria-label={
+            matchPace
+              ? `Значения после матча ${activeRound + 1}`
+              : `Значения за тур ${activeRound + 1}`
+          }
           className="grid gap-2 sm:grid-cols-2"
         >
-          {lines.map(({ team, rounds, paint }) => (
+          {lines.map(({ team, values, paint }) => (
             <div
               key={team.id}
               className="flex min-w-0 items-center justify-between gap-2 rounded-md
@@ -411,7 +472,11 @@ export function LeagueTrendChart({
                 <span className="min-w-0 wrap-break-word">{team.name}</span>
               </dt>
               <dd className="shrink-0 font-semibold tabular-nums">
-                {rounds[activeRound]?.[metric] ?? 'Нет данных'}
+                {values[activeRound] == null
+                  ? 'Нет данных'
+                  : matchPace
+                    ? paceFormat.format(values[activeRound])
+                    : values[activeRound]}
               </dd>
             </div>
           ))}
@@ -443,8 +508,8 @@ export function LeagueTrendChart({
           </p>
         )}
       </div>
-      {series.length === 2 && (
-        <LeagueRoundComparison series={series} roundIndex={activeRound} />
+      {standings && !standings.fixedMetric && standings.series.length === 2 && (
+        <LeagueRoundComparison series={standings.series} roundIndex={activeRound} />
       )}
     </section>
   );

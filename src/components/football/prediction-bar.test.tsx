@@ -16,6 +16,16 @@ describe('PredictionBar', () => {
     expect(screen.getByText('29%')).toHaveClass('text-muted-foreground');
   });
 
+  it('keeps reversed club colors when the second team plays at home', () => {
+    const { container } = render(
+      <PredictionBar favorite="home" home={46} draw={25} away={29} reverseColors />,
+    );
+    const segments = container.querySelectorAll('span[style*="flex-grow"]');
+    expect(segments[0]).toHaveClass('bg-chart-away');
+    expect(segments[1]).toHaveClass('bg-chart-draw');
+    expect(segments[2]).toHaveClass('bg-chart-home');
+  });
+
   it('reads all three numbers as one phrase', () => {
     render(<PredictionBar favorite="home" home={46} draw={25} away={29} />);
     expect(

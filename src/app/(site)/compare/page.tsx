@@ -178,7 +178,7 @@ async function CompareContent({
 
 export default function ComparePage({ searchParams }: PageProps<'/compare'>) {
   return (
-    <div className="space-y-4 py-6">
+    <div className="flex flex-col gap-4 py-6">
       <h1 className="text-h1">Сравнение команд</h1>
       <Suspense
         fallback={

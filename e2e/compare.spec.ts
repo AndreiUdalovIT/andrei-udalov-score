@@ -292,6 +292,46 @@ test('compares published prediction accuracy with the sample size and tournament
   await expect(score.getByRole('cell')).toHaveText(['0,380', '—']);
 });
 
+test('keeps the compact team comparison header below the mobile site header while scrolling', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/compare?a=901&b=902');
+  const controls = page.getByRole('group', { name: 'Команды для сравнения' });
+  const selected = page.getByRole('group', { name: 'Выбранные команды' });
+  await expect(controls).toBeVisible();
+  await expect(selected).toBeHidden();
+
+  await page.evaluate(() => window.scrollTo(0, 600));
+  await expect(selected).toBeVisible();
+  await expect(selected).toContainText('Northbridge');
+  await expect(selected).toContainText('Westfield');
+  const header = page.getByRole('banner');
+  await expect
+    .poll(async () => {
+      const top = (await selected.boundingBox())?.y ?? -100;
+      const bottom = await header.evaluate(
+        (element) => element.getBoundingClientRect().bottom,
+      );
+      return Math.abs(top - bottom);
+    })
+    .toBeLessThanOrEqual(1);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(selected).toBeHidden();
+
+  await page.setViewportSize({ width: 1440, height: 720 });
+  await page.evaluate(() => window.scrollTo(0, 600));
+  await expect(selected).toBeHidden();
+
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/compare?a=901');
+  await expect(selected).toBeHidden();
+});
+
 test('leaves invalid or duplicate team parameters unselected', async ({ page }) => {
   await page.goto('/compare?a=901&b=901');
   await expect(page.getByRole('button', { name: firstNorthbridge })).toBeVisible();

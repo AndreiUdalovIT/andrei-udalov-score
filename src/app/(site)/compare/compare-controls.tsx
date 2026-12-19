@@ -2,7 +2,7 @@
 
 import { ArrowLeftRight, ChevronDown, Plus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 
 import { TeamLogo } from '@/components/football/team-logo';
 import { Button } from '@/components/ui/button';
@@ -160,48 +160,112 @@ export function CompareControls({
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const controlsRef = useRef<HTMLDivElement>(null);
+  const [scrolledAway, setScrolledAway] = useState(false);
+  const teamA = teams.find(({ id }) => id === selection.a);
+  const teamB = teams.find(({ id }) => id === selection.b);
+
+  useEffect(() => {
+    const controls = controlsRef.current;
+    if (!controls) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry) return;
+        setScrolledAway(
+          !entry.isIntersecting &&
+            entry.boundingClientRect.bottom <= (entry.rootBounds?.top ?? 56),
+        );
+      },
+      { rootMargin: '-56px 0px 0px 0px' },
+    );
+    observer.observe(controls);
+    return () => observer.disconnect();
+  }, []);
 
   function update(next: CompareSelection) {
     startTransition(() => router.push(compareHref(next), { scroll: false }));
   }
 
   return (
-    <div
-      role="group"
-      aria-label="Команды для сравнения"
-      className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch
-        gap-2 sm:gap-3"
-    >
-      <CompareTeamPicker
-        label="Первая команда"
-        side="a"
-        team={teams.find(({ id }) => id === selection.a)}
-        teams={teams}
-        excludedId={selection.b}
-        disabled={isPending}
-        onSelect={(a) => update({ ...selection, a })}
-      />
-      <Button
-        type="button"
-        variant="outline"
-        size="icon-lg"
-        className="self-center rounded-full bg-card"
-        aria-label="Поменять команды местами"
-        title="Поменять команды местами"
-        disabled={isPending || (selection.a === null && selection.b === null)}
-        onClick={() => update({ a: selection.b, b: selection.a })}
+    <>
+      <div
+        ref={controlsRef}
+        role="group"
+        aria-label="Команды для сравнения"
+        className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch
+          gap-2 sm:gap-3"
       >
-        <ArrowLeftRight aria-hidden="true" />
-      </Button>
-      <CompareTeamPicker
-        label="Вторая команда"
-        side="b"
-        team={teams.find(({ id }) => id === selection.b)}
-        teams={teams}
-        excludedId={selection.a}
-        disabled={isPending}
-        onSelect={(b) => update({ ...selection, b })}
-      />
-    </div>
+        <CompareTeamPicker
+          label="Первая команда"
+          side="a"
+          team={teamA}
+          teams={teams}
+          excludedId={selection.b}
+          disabled={isPending}
+          onSelect={(a) => update({ ...selection, a })}
+        />
+        <Button
+          type="button"
+          variant="outline"
+          size="icon-lg"
+          className="self-center rounded-full bg-card"
+          aria-label="Поменять команды местами"
+          title="Поменять команды местами"
+          disabled={isPending || (selection.a === null && selection.b === null)}
+          onClick={() => update({ a: selection.b, b: selection.a })}
+        >
+          <ArrowLeftRight aria-hidden="true" />
+        </Button>
+        <CompareTeamPicker
+          label="Вторая команда"
+          side="b"
+          team={teamB}
+          teams={teams}
+          excludedId={selection.a}
+          disabled={isPending}
+          onSelect={(b) => update({ ...selection, b })}
+        />
+      </div>
+      {teamA && teamB && (
+        <div
+          role="group"
+          aria-label="Выбранные команды"
+          aria-hidden={!scrolledAway}
+          className={cn(
+            `sticky top-14 z-10 -mx-4 -mt-4 -mb-12 grid h-12 shrink-0
+            grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b
+            bg-background px-4 lg:hidden`,
+            !scrolledAway && 'invisible',
+          )}
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <TeamLogo
+              src={teamA.crest}
+              name={teamA.name}
+              size={20}
+              className="rounded-full ring-2 ring-team-a"
+            />
+            <span className="truncate text-body-sm font-semibold" title={teamA.name}>
+              {teamA.shortName}
+            </span>
+          </span>
+          <span className="text-caption text-muted-foreground" aria-hidden="true">
+            —
+          </span>
+          <span className="flex min-w-0 items-center justify-end gap-2">
+            <span className="truncate text-body-sm font-semibold" title={teamB.name}>
+              {teamB.shortName}
+            </span>
+            <TeamLogo
+              src={teamB.crest}
+              name={teamB.name}
+              size={20}
+              className="rounded-full ring-2 ring-team-b"
+            />
+          </span>
+        </div>
+      )}
+    </>
   );
 }

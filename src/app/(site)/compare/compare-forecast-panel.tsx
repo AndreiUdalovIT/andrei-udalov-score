@@ -65,8 +65,8 @@ export function CompareForecastPanel({
           <div
             role="group"
             aria-label="Кто играет дома"
-            className="flex min-w-0 flex-wrap items-center gap-1 rounded-lg bg-muted
-              p-1"
+            className="flex max-w-full min-w-0 flex-wrap items-center gap-1
+              rounded-lg bg-muted p-1"
           >
             <span
               className="w-full px-2 text-caption text-muted-foreground sm:w-auto"
@@ -80,7 +80,7 @@ export function CompareForecastPanel({
                 variant={home.id === team.id ? 'secondary' : 'ghost'}
                 aria-pressed={home.id === team.id}
                 onClick={() => setHomeTeamId(team.id)}
-                className="min-w-0 flex-1 px-2"
+                className="min-w-0 flex-1 px-2 sm:flex-auto"
               >
                 <span
                   aria-hidden="true"

@@ -62,7 +62,8 @@ export async function CompareHeadToHead({
             {outcomes.map(({ label, count, color }) => (
               <div
                 key={color}
-                className="min-w-0 space-y-1 rounded-md bg-muted/50 p-2 sm:p-3"
+                className="flex min-w-0 flex-col gap-1 rounded-md bg-muted/50 p-2
+                  sm:p-3"
               >
                 <dt
                   className="flex flex-wrap items-center justify-center gap-1
@@ -74,7 +75,7 @@ export async function CompareHeadToHead({
                   />
                   <span className="min-w-0 wrap-anywhere">{label}</span>
                 </dt>
-                <dd className="text-score tabular-nums">{count}</dd>
+                <dd className="mt-auto text-score tabular-nums">{count}</dd>
               </div>
             ))}
           </dl>

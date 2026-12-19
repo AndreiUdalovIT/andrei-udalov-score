@@ -106,6 +106,16 @@ test('calculates a hypothetical match in the shared domestic league and switches
   await expect(page).toHaveURL('/compare?a=902&b=901');
   await expect(second).toHaveAttribute('aria-pressed', 'true');
   await expect(forecast.getByText('Westfield · дома')).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect
+    .poll(() =>
+      venues
+        .locator('button .truncate')
+        .evaluateAll((labels) =>
+          labels.every((label) => label.scrollWidth <= label.clientWidth),
+        ),
+    )
+    .toBe(true);
 });
 
 test('uses CL as the common context for clubs without a shared domestic league', async ({
@@ -241,6 +251,18 @@ test('shows only the five latest meetings, mirrors the balance and opens a match
   const meetings = page.getByRole('region', { name: 'Личные встречи' });
   const balance = meetings.getByLabel('Баланс личных встреч');
   await expect(balance.locator('dd')).toHaveText(['3', '0', '2']);
+  await expect
+    .poll(() =>
+      balance
+        .locator('dd')
+        .evaluateAll(
+          (values) =>
+            new Set(
+              values.map((value) => Math.round(value.getBoundingClientRect().top)),
+            ).size,
+        ),
+    )
+    .toBe(1);
   await expect(meetings.getByText('6 : 5', { exact: true })).toBeVisible();
   await expect(meetings.getByRole('link')).toHaveCount(5);
   await expect(meetings.getByRole('link').first()).toHaveAttribute(

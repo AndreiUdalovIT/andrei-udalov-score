@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 
 import { EmptyState } from '@/components/common/empty-state';
 import { LocalTime } from '@/components/common/local-time';
+import { MethodologyLink } from '@/components/football/methodology-link';
 import { Skeleton } from '@/components/ui/skeleton';
 
 import { MatchFeedBoundary } from '../match-feed-boundary';
@@ -148,6 +149,7 @@ export function AccuracyPredictions({
   return (
     <div className="min-w-0 space-y-4">
       <AccuracyControls selection={selection} />
+      <MethodologyLink section="accuracy" />
       <MatchFeedBoundary
         key={accuracyHref(selection)}
         title="Не удалось загрузить точность модели"

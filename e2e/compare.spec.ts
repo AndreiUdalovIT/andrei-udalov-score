@@ -116,6 +116,11 @@ test('calculates a hypothetical match in the shared domestic league and switches
         ),
     )
     .toBe(true);
+  await forecast.getByRole('link', { name: 'Как работает модель' }).click();
+  await expect(page).toHaveURL('/predictions?tab=method#model-pipeline');
+  await expect(
+    page.getByRole('heading', { name: 'Как устроена модель' }),
+  ).toBeInViewport();
 });
 
 test('uses CL as the common context for clubs without a shared domestic league', async ({

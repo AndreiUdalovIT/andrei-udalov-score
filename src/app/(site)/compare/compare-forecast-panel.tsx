@@ -3,6 +3,7 @@
 import { useState } from 'react';
 
 import { EmptyState } from '@/components/common/empty-state';
+import { MethodologyLink } from '@/components/football/methodology-link';
 import { PredictionBar } from '@/components/football/prediction-bar';
 import { Button } from '@/components/ui/button';
 import {
@@ -180,9 +181,14 @@ export function CompareForecastPanel({
               Мало данных по командам
             </p>
           )}
-          <p className="text-caption text-muted-foreground">
-            Версия модели {forecast.modelVersion}
-          </p>
+          <div
+            className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1"
+          >
+            <p className="text-caption text-muted-foreground">
+              Версия модели {forecast.modelVersion}
+            </p>
+            <MethodologyLink section="match" />
+          </div>
         </>
       ) : (
         <EmptyState variant="dashed" title="Недостаточно данных для прогноза" />

@@ -23,6 +23,7 @@ import {
 } from '@/lib/workers/run-season-forecast';
 import type { SeasonForecastWorkerRequest } from '@/lib/workers/season-forecast-api';
 
+import { MethodologyLink } from './methodology-link';
 import { SeasonForecastDataNotes } from './season-forecast-data-notes';
 import { TeamLogo } from './team-logo';
 
@@ -354,15 +355,18 @@ export function SeasonForecastPanel({
 
   return (
     <div className="space-y-3 rounded-lg border border-border bg-card p-4">
-      <p className="text-body-sm text-muted-foreground">
-        Данные на{' '}
-        <LocalTime
-          value={new Date(dataCutoffMs).toISOString()}
-          options={{ dateStyle: 'medium', timeStyle: 'short' }}
-        />
-        {' · '}
-        {runs.toLocaleString('ru-RU')} прогонов
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <p className="text-body-sm text-muted-foreground">
+          Данные на{' '}
+          <LocalTime
+            value={new Date(dataCutoffMs).toISOString()}
+            options={{ dateStyle: 'medium', timeStyle: 'short' }}
+          />
+          {' · '}
+          {runs.toLocaleString('ru-RU')} прогонов
+        </p>
+        <MethodologyLink section="season" />
+      </div>
       <SeasonForecastDataNotes
         competitionCode={leagueTable ? published.forecast.competitionCode : 'CL'}
         fixtures={fixtures}

@@ -4,6 +4,7 @@ import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { LocalTime } from '@/components/common/local-time';
 import { statusKind } from '@/components/football/match-status';
+import { MethodologyLink } from '@/components/football/methodology-link';
 import { PredictionBar } from '@/components/football/prediction-bar';
 import {
   championsLeagueClubModelVersion,
@@ -200,6 +201,7 @@ export async function MatchForecast({ match }: { match: MatchForecastFixture }) 
               </dd>
             </div>
           </dl>
+          <MethodologyLink section="match" />
         </div>
       </details>
     </section>

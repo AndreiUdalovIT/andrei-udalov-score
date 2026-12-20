@@ -193,6 +193,11 @@ test('shows the same published season forecast as the league and switches tourna
     leagueForecast.getByRole('row', { name: /Northbridge/ }),
   ).toContainText('71,8');
   await expect(page.getByText('Показан предыдущий прогноз')).toBeVisible();
+  await page.getByRole('link', { name: 'Как рассчитан прогноз сезона' }).click();
+  await expect(page).toHaveURL('/predictions?tab=method#model-season');
+  await expect(
+    page.getByRole('heading', { name: 'Симуляция сезона' }),
+  ).toBeInViewport();
 });
 
 test('reports model accuracy and baselines for the selected period and tournament', async ({
@@ -321,6 +326,28 @@ test('shows calibration and outcome distributions from the scored forecasts', as
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(320);
+});
+
+test('opens weekly accuracy from home and navigates to its methodology', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/');
+  const homeAccuracy = page.getByRole('region', { name: 'Точность модели' });
+  await homeAccuracy.getByRole('link', { name: 'Точность модели' }).click();
+  await expect(page).toHaveURL('/predictions?tab=accuracy&period=d7');
+  const accuracy = page.getByRole('region', { name: 'Точность модели' });
+  await expect(accuracy.getByRole('radio', { name: '7 дней' })).toBeChecked();
+  await accuracy.getByRole('link', { name: 'Как оцениваем точность' }).click();
+  await expect(page).toHaveURL('/predictions?tab=method#model-accuracy');
+  await expect(
+    page.getByRole('heading', { name: 'Как оцениваем точность' }),
+  ).toBeInViewport();
+  await page
+    .getByRole('contentinfo', { name: 'О проекте' })
+    .getByRole('link', { name: 'Методология' })
+    .click();
+  await expect(page).toHaveURL('/predictions?tab=method');
 });
 
 test('explains the model with a computed example, version history and section links', async ({

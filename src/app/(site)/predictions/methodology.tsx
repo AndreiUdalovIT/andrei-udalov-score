@@ -13,6 +13,7 @@ import { strengthModelOptions } from '@/lib/config/model-strengths';
 import { siteLinks } from '@/lib/config/site';
 
 import { MethodologyExample } from './methodology-example';
+import { MethodologyScroll } from './methodology-scroll';
 
 const contents = [
   { id: 'model-pipeline', label: 'Как устроена модель' },
@@ -111,6 +112,7 @@ export function Methodology() {
         ))}
       </nav>
       <article className="max-w-3xl min-w-0 space-y-9">
+        <MethodologyScroll />
         <section
           id="model-pipeline"
           aria-labelledby="model-pipeline-title"

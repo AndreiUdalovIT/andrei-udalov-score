@@ -4,6 +4,20 @@ const matchPath = '/matches/900001';
 const matchTitle =
   'Northbridge Athletic Football Club — Westfield United Football Club';
 
+test('opens the methodology directly from a saved match forecast', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/matches/900110');
+  const forecast = page.getByRole('region', { name: 'Предматчевый прогноз' });
+  await forecast.getByText('Как рассчитан прогноз').click();
+  await forecast.getByRole('link', { name: 'Как работает модель' }).click();
+  await expect(page).toHaveURL('/predictions?tab=method#model-pipeline');
+  await expect(
+    page.getByRole('heading', { name: 'Как устроена модель' }),
+  ).toBeInViewport();
+});
+
 test('opens a match from the home feed through its league and supports going back', async ({
   page,
 }) => {

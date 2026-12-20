@@ -72,12 +72,27 @@ export function MatchStatus({
   const kind = KIND[status];
 
   if (kind === 'upcoming') {
-    return (
+    const time = (
       <LocalTime
         value={kickoff}
         options={KICKOFF_FORMAT}
         className={cn('font-medium', compact ? 'text-body-sm' : 'text-body')}
       />
+    );
+    return note ? (
+      <span className="flex min-w-0 flex-col gap-0.5">
+        {time}
+        <span
+          className={cn(
+            'truncate text-muted-foreground',
+            compact ? 'text-[10px] leading-3' : 'text-micro font-normal',
+          )}
+        >
+          {note}
+        </span>
+      </span>
+    ) : (
+      time
     );
   }
 

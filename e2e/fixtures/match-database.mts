@@ -2,6 +2,8 @@ import { PGlite, types } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import type { LeagueSimulationResult } from '../../src/lib/model/league-simulation';
+
 const database = await PGlite.create();
 await migrate(drizzle(database), { migrationsFolder: 'src/server/db/migrations' });
 await database.exec(`
@@ -81,11 +83,11 @@ await database.exec(`
   );
 
   INSERT INTO matches (
-    id, competition_id, season, stage, utc_date, status, home_team_id, away_team_id,
+    id, competition_id, season, matchday, stage, utc_date, status, home_team_id, away_team_id,
     home_goals, away_goals, home_goals90, away_goals90, duration, last_updated
   )
   SELECT
-    900100 + game, 2021, 2026, 'REGULAR_SEASON',
+    900100 + game, 2021, 2026, CASE WHEN game = 10 THEN 3 END, 'REGULAR_SEASON',
     '2026-08-20 18:30+00'::timestamptz + game * interval '1 day', 'FINISHED',
     CASE WHEN game % 2 = 0 THEN 901 ELSE 902 END,
     CASE WHEN game % 2 = 0 THEN 902 ELSE 901 END,
@@ -99,8 +101,10 @@ await database.exec(`
     expected_goals, probabilities, model_options
   )
   SELECT id, 'published', 'poisson-v1', home_team_id, away_team_id, utc_date,
-    utc_date - interval '1 day', utc_date - interval '1 hour',
-    utc_date - interval '1 hour', utc_date - interval '1 hour',
+    utc_date - interval '1 day',
+    least(utc_date - interval '1 hour', now() - interval '1 minute'),
+    least(utc_date - interval '1 hour', now() - interval '1 minute'),
+    least(utc_date - interval '1 hour', now() - interval '1 minute'),
     '{"home":0.65,"away":0.35,"lowData":false}',
     '{"outcomes":{"home":0.5,"draw":0.3,"away":0.2},
       "percentages":{"home":50,"draw":30,"away":20},"favorite":"home",
@@ -108,7 +112,7 @@ await database.exec(`
       "topScores":[{"homeGoals":1,"awayGoals":0,"probability":0.5}],
       "over25":0,"bothTeamsToScore":0.15}',
     '{}'
-  FROM matches WHERE id = 900110;
+  FROM matches WHERE id IN (900110, 900004);
 
   INSERT INTO matches (
     id, competition_id, season, stage, utc_date, status, home_team_id, away_team_id,
@@ -119,7 +123,78 @@ await database.exec(`
     (900006, 2021, 2026, 'REGULAR_SEASON', now() + interval '3 days', 'TIMED', 901, 902, 'REGULAR', now()),
     (900007, 2021, 2026, 'REGULAR_SEASON', now() + interval '4 days', 'TIMED', 901, 902, 'REGULAR', now()),
     (900008, 2021, 2026, 'REGULAR_SEASON', now() - interval '1 day', 'TIMED', 901, 902, 'REGULAR', now()),
-    (900009, 2021, 2026, 'REGULAR_SEASON', now() + interval '4 hours', 'POSTPONED', 901, 902, 'REGULAR', now());
+    (900009, 2021, 2026, 'REGULAR_SEASON', now() + interval '4 hours', 'POSTPONED', 901, 902, 'REGULAR', now()),
+    (900010, 2001, 2026, 'LEAGUE_STAGE', now() + interval '9 days', 'TIMED', 903, 902, 'REGULAR', now());
+`);
+
+const seasonCutoff = '2026-09-10T20:30:00.000Z';
+const seasonForecast: LeagueSimulationResult = {
+  algorithm: 'seeded-fixed-rate-league-simulation-v4',
+  inputSnapshot: {
+    competitionCode: 'PL',
+    season: 2026,
+    dataCutoffMs: Date.parse(seasonCutoff),
+    modelVersion: 'poisson-v1',
+    runs: 10_000,
+    seed: [1, 2, 3, 4],
+    baseline: [],
+    fixtures: [],
+    sampling: { maxGoals: 64, tailTolerance: 1e-10 },
+    fixedContext: {
+      championsLeagueTieBreaks: [],
+      laLigaFairPlay: [],
+      ligue1Discipline: [],
+      serieAUefaFinalistTeamIds: null,
+      serieAPlayOffScenarios: [],
+    },
+  },
+  versions: {
+    random: 'xoshiro128ss-1.1-u53-v1',
+    calendar: 'calendar',
+    score: 'score',
+    ranking: 'ranking',
+    lots: 'position-ordered-fisher-yates-u53-rejection128-v1',
+    knockout: null,
+  },
+  lotPolicy: 'simulate-eligible-uniform-lots',
+  samplingBounds: { perRun: 0, allRuns: 0 },
+  forecast: {
+    algorithm: 'complete-league-empirical-summary-v2',
+    pointsIntervalMethod: 'inverse-empirical-cdf-10-90-v1',
+    competitionCode: 'PL',
+    season: 2026,
+    runs: 10_000,
+    qualificationNote: null,
+    teams: [
+      {
+        teamId: 901,
+        expectedPoints: 71.8,
+        pointsInterval80: { lower: 67, upper: 76 },
+        positionDistribution: [],
+        sharedPositionDistribution: [],
+        zones: [],
+      },
+      {
+        teamId: 902,
+        expectedPoints: 63.2,
+        pointsInterval80: { lower: 58, upper: 68 },
+        positionDistribution: [],
+        sharedPositionDistribution: [],
+        zones: [],
+      },
+    ],
+  },
+};
+
+await database.query(
+  `INSERT INTO season_forecasts
+    (competition_id, season, kind, model_version, data_cutoff, calculated_at, seed, runs, forecast)
+    VALUES (2021, 2026, 'league-table', 'poisson-v1', $1, $1, '{1,2,3,4}', 10000, $2::jsonb)`,
+  [seasonCutoff, JSON.stringify(seasonForecast)],
+);
+await database.exec(`
+  INSERT INTO season_forecast_failures (competition_id, season, data_cutoff, reason)
+  VALUES (2021, 2026, '2026-09-11 20:30+00', 'fixture-rates');
 `);
 
 // Route the app's Neon HTTP queries to a real, in-memory PostgreSQL database.

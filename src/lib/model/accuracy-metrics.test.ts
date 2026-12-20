@@ -120,6 +120,20 @@ describe('summarizeMatchAccuracy', () => {
       meanProbability: 0.5,
       observedFrequency: 0,
     });
+    const overall = metrics!.overallCalibration;
+    expect(overall.reduce((count, bin) => count + bin.count, 0)).toBe(6);
+    expect(overall[2]).toMatchObject({ count: 3, observedFrequency: 2 / 3 });
+    expect(overall[2]?.meanProbability).toBeCloseTo((0.2 + 0.25 + 0.25) / 3);
+    expect(overall[5]).toMatchObject({
+      count: 2,
+      meanProbability: 0.5,
+      observedFrequency: 0,
+    });
+    expect(overall[0]).toMatchObject({
+      count: 0,
+      meanProbability: null,
+      observedFrequency: null,
+    });
   });
 
   it('includes zero in the first bin and one in the final bin', () => {

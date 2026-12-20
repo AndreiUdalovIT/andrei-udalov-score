@@ -99,6 +99,9 @@ it('explains the saved model, data cutoff, most likely outcome and exact score',
   expect(within(details).getByText('Победа хозяев · 54%')).toBeVisible();
   expect(within(details).getByText(score)).toBeVisible();
   expect(within(details).getByText(domesticLeagueClubModelVersion)).toBeVisible();
+  expect(
+    within(details).getByRole('link', { name: 'Как работает модель' }),
+  ).toHaveAttribute('href', '/predictions?tab=method#model-pipeline');
   expect(details.querySelector('time')).toHaveAttribute(
     'datetime',
     dataCutoff.toISOString(),

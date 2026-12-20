@@ -1,8 +1,12 @@
+import { ChevronRight } from 'lucide-react';
+import Link from 'next/link';
 import { unstable_rethrow } from 'next/navigation';
 import { connection } from 'next/server';
 import { Suspense } from 'react';
 
 import { Skeleton } from '@/components/ui/skeleton';
+
+import { accuracyHref } from './predictions/accuracy-selection';
 
 const percent = new Intl.NumberFormat('ru-RU', {
   style: 'percent',
@@ -86,7 +90,15 @@ export function HomeAccuracy() {
     >
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <h2 id="home-accuracy-heading" className="text-base font-semibold">
-          Точность модели
+          <Link
+            href={accuracyHref({ competition: null, period: 'd7' })}
+            prefetch={false}
+            className="inline-flex items-center gap-1 hover:text-primary
+              focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            Точность модели
+            <ChevronRight className="size-3.5" aria-hidden="true" />
+          </Link>
         </h2>
         <span className="text-caption text-muted-foreground">за 7 дней</span>
       </div>

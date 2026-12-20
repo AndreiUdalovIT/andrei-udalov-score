@@ -251,6 +251,16 @@ export function summarizeMatchAccuracy(rows: readonly MatchAccuracyRow[]) {
       favoriteCounts.away,
     ),
   };
+  const overallCalibration = calibration.home.map((home, index) => {
+    const draw = calibration.draw[index]!;
+    const away = calibration.away[index]!;
+    return {
+      count: home.count + draw.count + away.count,
+      probabilitySum:
+        home.probabilitySum + draw.probabilitySum + away.probabilitySum,
+      observedCount: home.observedCount + draw.observedCount + away.observedCount,
+    };
+  });
   unexpectedResults.sort(
     (left, right) =>
       left.probability - right.probability || left.matchId - right.matchId,
@@ -274,6 +284,7 @@ export function summarizeMatchAccuracy(rows: readonly MatchAccuracyRow[]) {
         draw: summarizeCalibrationBins(calibration.draw),
         away: summarizeCalibrationBins(calibration.away),
       },
+      overallCalibration: summarizeCalibrationBins(overallCalibration),
       outcomeDistribution,
       unexpectedResults: {
         probabilityThreshold: UNEXPECTED_OUTCOME_THRESHOLD,
@@ -292,3 +303,7 @@ export function summarizeMatchAccuracy(rows: readonly MatchAccuracyRow[]) {
     },
   };
 }
+
+export type MatchAccuracyMetrics = NonNullable<
+  ReturnType<typeof summarizeMatchAccuracy>['metrics']
+>;

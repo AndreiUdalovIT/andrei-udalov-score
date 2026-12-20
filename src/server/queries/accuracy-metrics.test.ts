@@ -12,6 +12,7 @@ import { calculateMatchProbabilities } from '@/lib/model/match-probabilities';
 
 import * as schema from '../db/schema';
 import {
+  getSiteAccuracyReport,
   getSiteWeeklyAccuracy,
   getTeamSeasonAccuracy,
   loadMatchAccuracyReport,
@@ -188,6 +189,9 @@ describe('match accuracy sample lookup', () => {
       matchId: 100,
       predictionId: latest!.id,
       kickoffAt: kickoff,
+      competitionCode: 'PL',
+      matchday: null,
+      stage: 'REGULAR_SEASON',
       match: {
         status: 'FINISHED',
         homeTeamId: 57,
@@ -501,6 +505,258 @@ describe('site weekly accuracy', () => {
       );
       expect(cacheLife).toHaveBeenCalledWith('minutes');
       expect(cacheTag).toHaveBeenCalledWith('football:matches');
+
+      const weekly = await getSiteAccuracyReport('d7', null);
+      expect(weekly.asOf).toEqual(before);
+      expect(weekly.summary).toMatchObject({
+        sampleSize: 3,
+        correctCount: 2,
+        metrics: { accuracy: 2 / 3, brierScore: result.metrics?.brierScore },
+      });
+      expect(weekly.tournamentAccuracy.competitions).toMatchObject([
+        { code: 'PL', sampleSize: 2, correctCount: 2, accuracy: 1 },
+        {
+          code: 'PD',
+          sampleSize: 0,
+          correctCount: 0,
+          accuracy: null,
+          brierScore: null,
+        },
+        { code: 'BL1', sampleSize: 0, accuracy: null },
+        { code: 'SA', sampleSize: 0, accuracy: null },
+        { code: 'FL1', sampleSize: 0, accuracy: null },
+        { code: 'CL', sampleSize: 1, correctCount: 0, accuracy: 0 },
+      ]);
+      expect(weekly.tournamentAccuracy.competitions[0]?.brierScore).toBeCloseTo(
+        homeError,
+      );
+      expect(weekly.tournamentAccuracy.competitions[5]?.brierScore).toBeCloseTo(
+        drawError,
+      );
+      expect(weekly.tournamentAccuracy.total).toMatchObject({
+        sampleSize: 3,
+        correctCount: 2,
+        accuracy: 2 / 3,
+      });
+      expect(weekly.tournamentAccuracy.total.brierScore).toBeCloseTo(
+        (2 * homeError + drawError) / 3,
+      );
+      const leagueWeekly = await getSiteAccuracyReport('d7', 'PL');
+      expect(leagueWeekly.summary).toMatchObject({ sampleSize: 2, correctCount: 2 });
+      expect(leagueWeekly.tournamentAccuracy).toEqual(weekly.tournamentAccuracy);
+      const leagueMonthly = await getSiteAccuracyReport('d30', 'PL');
+      expect(leagueMonthly.summary).toMatchObject({
+        sampleSize: 3,
+        correctCount: 2,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('returns unexpected matches in probability order with the evaluated 90-minute score and club details', async () => {
+    await database
+      .insert(schema.matchObservations)
+      .values([
+        observation(100, { homeGoals90: 0, awayGoals90: 1 }),
+        observation(101, { competitionId: 2001 }),
+        observation(102, { homeGoals90: 0, awayGoals90: 1 }),
+      ]);
+    const probabilities = prediction(100).probabilities;
+    await database.insert(schema.predictions).values([
+      prediction(100, {
+        probabilities: {
+          ...probabilities,
+          outcomes: { home: 0.6, draw: 0.25, away: 0.15 },
+          favorite: 'home',
+          tailUpperBound: 0,
+        },
+      }),
+      prediction(101, {
+        probabilities: {
+          ...probabilities,
+          outcomes: { home: 0.7, draw: 0.09, away: 0.21 },
+          favorite: 'home',
+          tailUpperBound: 0,
+        },
+      }),
+      prediction(102, {
+        probabilities: {
+          ...probabilities,
+          outcomes: { home: 0.5, draw: 0.3, away: 0.2 },
+          favorite: 'home',
+          tailUpperBound: 0,
+        },
+      }),
+    ]);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(before);
+    try {
+      state.queryCount = 0;
+      const report = await getSiteAccuracyReport('d7', null);
+      expect(state.queryCount).toBe(3);
+      expect(report.summary.metrics?.unexpectedResults).toMatchObject({
+        count: 2,
+        rate: 2 / 3,
+      });
+      expect(report.unexpectedMatches).toMatchObject([
+        {
+          matchId: 101,
+          competitionCode: 'CL',
+          kickoffAt: kickoff,
+          outcome: 'draw',
+          homeGoals: 1,
+          awayGoals: 1,
+          homeTeam: { id: 57, shortName: 'Arsenal', crest: null },
+          awayTeam: { id: 61, shortName: 'Chelsea', crest: null },
+        },
+        {
+          matchId: 100,
+          competitionCode: 'PL',
+          outcome: 'away',
+          homeGoals: 0,
+          awayGoals: 1,
+        },
+      ]);
+      expect(report.unexpectedMatches[0]?.probability).toBeCloseTo(0.09);
+      expect(report.unexpectedMatches[1]?.probability).toBeCloseTo(0.15);
+      expect(
+        (await getSiteAccuracyReport('d7', 'PL')).unexpectedMatches.map(
+          ({ matchId }) => matchId,
+        ),
+      ).toEqual([100]);
+      state.queryCount = 0;
+      const emptyLeague = await getSiteAccuracyReport('d7', 'PD');
+      expect(emptyLeague.unexpectedMatches).toEqual([]);
+      expect(emptyLeague.summary).toEqual({
+        sampleSize: 0,
+        correctCount: 0,
+        metrics: null,
+      });
+      expect(emptyLeague.tournamentAccuracy).toEqual(report.tournamentAccuracy);
+      // The uncached test reads the full comparison and its batched metadata even for an empty selection.
+      expect(state.queryCount).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('groups the evaluated observations by numbered league rounds and preserves gaps and tournament filters', async () => {
+    await database.insert(schema.matchObservations).values([
+      observation(100, { matchday: 2, homeGoals90: 2, awayGoals90: 1 }),
+      observation(101, { matchday: 2, homeGoals90: 0, awayGoals90: 1 }),
+      observation(102, {
+        competitionId: 2001,
+        stage: 'LEAGUE_STAGE',
+        matchday: 2,
+      }),
+      observation(103, { matchday: 4 }),
+      observation(104, { competitionId: 2001, stage: 'LAST_16', matchday: 1 }),
+      observation(105, { matchday: null }),
+      observation(106, { matchday: 5, status: 'TIMED' }),
+    ]);
+    await database
+      .insert(schema.predictions)
+      .values([100, 101, 102, 103, 104, 105, 106].map((id) => prediction(id)));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(before);
+    try {
+      const report = await getSiteAccuracyReport('d7', null);
+      expect(report.summary.sampleSize).toBe(6);
+      expect(report.roundAccuracy).toEqual([
+        {
+          matchday: 2,
+          sampleSize: 3,
+          correctCount: 1,
+          accuracy: 1 / 3,
+          alwaysHomeAccuracy: 1 / 3,
+        },
+        {
+          matchday: 4,
+          sampleSize: 1,
+          correctCount: 0,
+          accuracy: 0,
+          alwaysHomeAccuracy: 0,
+        },
+      ]);
+      const pl = await getSiteAccuracyReport('d7', 'PL');
+      expect(pl.roundAccuracy).toEqual([
+        {
+          matchday: 2,
+          sampleSize: 2,
+          correctCount: 1,
+          accuracy: 0.5,
+          alwaysHomeAccuracy: 0.5,
+        },
+        report.roundAccuracy[1],
+      ]);
+      const cl = await getSiteAccuracyReport('d7', 'CL');
+      expect(cl.summary.sampleSize).toBe(2);
+      expect(cl.roundAccuracy).toEqual([
+        {
+          matchday: 2,
+          sampleSize: 1,
+          correctCount: 0,
+          accuracy: 0,
+          alwaysHomeAccuracy: 0,
+        },
+      ]);
+      expect((await getSiteAccuracyReport('d7', 'PD')).roundAccuracy).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('uses the latest season of each competition independently for season reports', async () => {
+    await database.insert(schema.teamCompetitions).values([
+      { competitionId: 2021, season: 2019, teamId: 57 },
+      { competitionId: 2021, season: 2020, teamId: 57 },
+      { competitionId: 2001, season: 2019, teamId: 57 },
+    ]);
+    await database
+      .insert(schema.matchObservations)
+      .values([
+        observation(100, { season: 2020, homeGoals90: 2, awayGoals90: 1 }),
+        observation(101, { season: 2019 }),
+        observation(102, { competitionId: 2001, season: 2019 }),
+        observation(103, { competitionId: 2001, season: 2020 }),
+        observation(104, { season: 2020 }),
+      ]);
+    await database
+      .insert(schema.predictions)
+      .values([
+        prediction(100),
+        prediction(101),
+        prediction(102),
+        prediction(103),
+        prediction(104, { source: 'backtest', publishedAt: null }),
+      ]);
+
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(before);
+    try {
+      const season = await getSiteAccuracyReport('season', null);
+      expect(season.summary).toMatchObject({
+        sampleSize: 2,
+        correctCount: 1,
+      });
+      expect(
+        season.tournamentAccuracy.competitions.filter(
+          ({ sampleSize }) => sampleSize > 0,
+        ),
+      ).toMatchObject([
+        { code: 'PL', sampleSize: 1, correctCount: 1 },
+        { code: 'CL', sampleSize: 1, correctCount: 0 },
+      ]);
+      expect((await getSiteAccuracyReport('season', 'CL')).summary).toMatchObject({
+        sampleSize: 1,
+        correctCount: 0,
+      });
+      expect((await getSiteAccuracyReport('season', 'PD')).summary).toEqual({
+        sampleSize: 0,
+        correctCount: 0,
+        metrics: null,
+      });
     } finally {
       vi.useRealTimers();
     }

@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test';
 
+import {
+  browserTimeZoneCookie,
+  calendarDayFormatter,
+} from '../src/lib/football/calendar-day';
+
 test('prediction tabs preserve the selected section in the URL and browser history', async ({
   page,
 }) => {
@@ -48,6 +53,56 @@ test('defaults to upcoming matches for invalid and repeated tab parameters', asy
       page.getByRole('region', { name: 'Ближайшие матчи' }),
     ).toBeVisible();
   }
+});
+
+test('shows upcoming fixtures across tournaments in local calendar groups', async ({
+  baseURL,
+  context,
+  page,
+  timezoneId,
+}) => {
+  await context.addCookies([
+    { name: browserTimeZoneCookie, value: timezoneId ?? 'UTC', url: baseURL },
+  ]);
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/predictions?tab=upcoming');
+
+  const upcoming = page.getByRole('region', { name: 'Ближайшие матчи' });
+  await expect(
+    upcoming.getByRole('heading', { name: 'Матчи на 7 дней' }),
+  ).toBeVisible();
+  const links = upcoming.locator('a[href^="/matches/"]');
+  await expect(links).toHaveCount(5);
+  expect(
+    await links.evaluateAll((elements) =>
+      elements.map((link) => link.getAttribute('href')),
+    ),
+  ).toEqual([
+    '/matches/900004',
+    '/matches/900005',
+    '/matches/900002',
+    '/matches/900006',
+    '/matches/900007',
+  ]);
+
+  const cl = upcoming.locator('a[href="/matches/900004"]');
+  await expect(cl).toContainText('ЛЧ');
+  await expect(cl).toContainText(
+    'Прогноз: победа хозяев 50%, ничья 30%, победа гостей 20%',
+  );
+  const kickoff = await cl.locator('time').first().getAttribute('datetime');
+  expect(kickoff).not.toBeNull();
+  const day = calendarDayFormatter(timezoneId).format(new Date(kickoff!));
+  const group = cl.locator('xpath=ancestor::section[1]');
+  await expect(group.locator('h3 time')).toHaveAttribute('datetime', day);
+  await expect(upcoming.locator('a[href="/matches/900005"]')).toContainText('АПЛ');
+  await expect(upcoming.locator('a[href="/matches/900005"]')).toContainText(
+    'Без прогноза',
+  );
+
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
 });
 
 test('keeps all prediction tabs accessible at 320 pixels', async ({ page }) => {

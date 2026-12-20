@@ -5,6 +5,9 @@ import { Suspense } from 'react';
 import { EmptyState } from '@/components/common/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 
+import { MatchFeedBoundary } from '../match-feed-boundary';
+import { UpcomingPredictions } from './upcoming-predictions';
+
 export const metadata: Metadata = { title: 'Прогнозы' };
 
 const predictionTabs = [
@@ -45,11 +48,27 @@ async function PredictionsContent({
         ))}
       </nav>
 
-      <section aria-labelledby="predictions-section-heading" className="space-y-3">
-        <h2 id="predictions-section-heading" className="text-h2 font-semibold">
-          {activeTab.label}
+      <section aria-label={activeTab.label} className="space-y-3">
+        <h2 className="text-h2 font-semibold">
+          {activeTab.value === 'upcoming' ? 'Матчи на 7 дней' : activeTab.label}
         </h2>
-        <EmptyState title="Раздел в разработке" />
+        {activeTab.value === 'upcoming' ? (
+          <MatchFeedBoundary title="Не удалось загрузить прогнозы">
+            <Suspense
+              fallback={
+                <Skeleton
+                  role="status"
+                  aria-label="Загрузка ближайших матчей"
+                  className="h-42 rounded-lg"
+                />
+              }
+            >
+              <UpcomingPredictions />
+            </Suspense>
+          </MatchFeedBoundary>
+        ) : (
+          <EmptyState title="Раздел в разработке" />
+        )}
       </section>
     </div>
   );

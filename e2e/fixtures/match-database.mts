@@ -99,8 +99,10 @@ await database.exec(`
     expected_goals, probabilities, model_options
   )
   SELECT id, 'published', 'poisson-v1', home_team_id, away_team_id, utc_date,
-    utc_date - interval '1 day', utc_date - interval '1 hour',
-    utc_date - interval '1 hour', utc_date - interval '1 hour',
+    utc_date - interval '1 day',
+    least(utc_date - interval '1 hour', now() - interval '1 minute'),
+    least(utc_date - interval '1 hour', now() - interval '1 minute'),
+    least(utc_date - interval '1 hour', now() - interval '1 minute'),
     '{"home":0.65,"away":0.35,"lowData":false}',
     '{"outcomes":{"home":0.5,"draw":0.3,"away":0.2},
       "percentages":{"home":50,"draw":30,"away":20},"favorite":"home",
@@ -108,7 +110,7 @@ await database.exec(`
       "topScores":[{"homeGoals":1,"awayGoals":0,"probability":0.5}],
       "over25":0,"bothTeamsToScore":0.15}',
     '{}'
-  FROM matches WHERE id = 900110;
+  FROM matches WHERE id IN (900110, 900004);
 
   INSERT INTO matches (
     id, competition_id, season, stage, utc_date, status, home_team_id, away_team_id,
@@ -119,7 +121,8 @@ await database.exec(`
     (900006, 2021, 2026, 'REGULAR_SEASON', now() + interval '3 days', 'TIMED', 901, 902, 'REGULAR', now()),
     (900007, 2021, 2026, 'REGULAR_SEASON', now() + interval '4 days', 'TIMED', 901, 902, 'REGULAR', now()),
     (900008, 2021, 2026, 'REGULAR_SEASON', now() - interval '1 day', 'TIMED', 901, 902, 'REGULAR', now()),
-    (900009, 2021, 2026, 'REGULAR_SEASON', now() + interval '4 hours', 'POSTPONED', 901, 902, 'REGULAR', now());
+    (900009, 2021, 2026, 'REGULAR_SEASON', now() + interval '4 hours', 'POSTPONED', 901, 902, 'REGULAR', now()),
+    (900010, 2001, 2026, 'LEAGUE_STAGE', now() + interval '9 days', 'TIMED', 903, 902, 'REGULAR', now());
 `);
 
 // Route the app's Neon HTTP queries to a real, in-memory PostgreSQL database.

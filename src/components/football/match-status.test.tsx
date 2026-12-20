@@ -33,6 +33,19 @@ describe('MatchStatus', () => {
     },
   );
 
+  it.each(['SCHEDULED', 'TIMED'] as const)(
+    '%s renders the competition below the kickoff when supplied',
+    (status) => {
+      render(<MatchStatus status={status} kickoff={KICKOFF} note="АПЛ" compact />);
+      expect(screen.getByText('АПЛ')).toBeInTheDocument();
+      const local = new Date(KICKOFF).toLocaleString('ru-RU', {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      expect(screen.getByText(local)).toHaveAttribute('datetime', KICKOFF);
+    },
+  );
+
   it('shows the short label on narrow screens and keeps the full one for screen readers', () => {
     render(<MatchStatus status="FINISHED" kickoff={KICKOFF} compact />);
     expect(screen.getByText('Заверш.')).toHaveAttribute('aria-hidden', 'true');

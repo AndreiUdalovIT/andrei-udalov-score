@@ -67,7 +67,7 @@ function getRetryDelay(
 
 export function createFootballDataClient({
   token = process.env.FOOTBALL_DATA_TOKEN,
-  timeoutMs = 10_000,
+  timeoutMs = 30_000,
   requestCounter,
 }: ClientOptions = {}) {
   const authToken = token?.trim();
@@ -154,6 +154,10 @@ export function createFootballDataClient({
         try {
           return await rateLimiter.run(request, signal);
         } catch (error) {
+          if (error instanceof DOMException && error.name === 'TimeoutError') {
+            if (attempt >= MAX_RETRIES) throw error;
+            continue;
+          }
           if (!(error instanceof FootballDataHttpError)) throw error;
           const delayMs = getRetryDelay(error, attempt);
           if (delayMs === null) throw error;

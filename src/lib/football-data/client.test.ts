@@ -190,18 +190,47 @@ describe('football-data client', () => {
 
     controller.abort(new Error(`Sensitive reason ${TOKEN}`));
     await assertion;
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 
-  it('aborts a request that exceeds the timeout', async () => {
+  it('retries a request after the default 30-second timeout', async () => {
     vi.useFakeTimers();
     mockPendingRequest();
-    const client = createFootballDataClient({ token: TOKEN, timeoutMs: 50 });
+    const requestCounter = { count: 0 };
+    const client = createFootballDataClient({ token: TOKEN, requestCounter });
+    const request = client.get('matches');
+    const firstSignal = fetchMock.mock.calls[0]?.[1]?.signal;
+    fetchMock.mockResolvedValue(Response.json({ matches: [] }));
+
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(firstSignal?.aborted).toBe(false);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1);
+
+    await expect(request).resolves.toEqual({ matches: [] });
+    expect(firstSignal?.aborted).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(requestCounter.count).toBe(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('stops after three timed-out attempts', async () => {
+    vi.useFakeTimers();
+    mockPendingRequest();
+    const requestCounter = { count: 0 };
+    const client = createFootballDataClient({
+      token: TOKEN,
+      timeoutMs: 50,
+      requestCounter,
+    });
     const assertion = expect(client.get('matches')).rejects.toMatchObject({
       name: 'TimeoutError',
     });
 
-    await vi.advanceTimersByTimeAsync(50);
+    await vi.advanceTimersByTimeAsync(150);
     await assertion;
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(requestCounter.count).toBe(3);
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -224,8 +253,9 @@ describe('football-data client', () => {
       name: 'TimeoutError',
     });
 
-    await vi.advanceTimersByTimeAsync(50);
+    await vi.advanceTimersByTimeAsync(150);
     await assertion;
+    expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(vi.getTimerCount()).toBe(0);
   });
 

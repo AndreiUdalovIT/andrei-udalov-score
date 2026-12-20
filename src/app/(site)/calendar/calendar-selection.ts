@@ -1,0 +1,58 @@
+import {
+  competitionConfig,
+  findSiteCompetitionBySlug,
+  type SiteCompetitionCode,
+} from '@/lib/config/competitions';
+import {
+  isCalendarDay,
+  shiftCalendarDay,
+  utcMidnight,
+} from '@/lib/football/calendar-day';
+
+export type CalendarSelection = {
+  day: string;
+  competition: SiteCompetitionCode | null;
+};
+
+export function selectCalendar(
+  query: { date?: string | string[]; comp?: string | string[] },
+  today: string,
+): CalendarSelection {
+  return {
+    day: isCalendarDay(query.date) ? query.date : today,
+    competition:
+      findSiteCompetitionBySlug(
+        typeof query.comp === 'string' ? query.comp : undefined,
+      ) ?? null,
+  };
+}
+
+export function calendarHref({ day, competition }: CalendarSelection): string {
+  const params = new URLSearchParams({ date: day });
+  if (competition) params.set('comp', competitionConfig[competition].slug);
+  return `/calendar?${params}`;
+}
+
+/** Calendar weeks begin on Monday, regardless of the visitor's time zone. */
+export function calendarWeek(day: string): string[] {
+  const mondayOffset = (utcMidnight(day).getUTCDay() + 6) % 7;
+  return Array.from({ length: 7 }, (_, index) =>
+    shiftCalendarDay(day, index - mondayOffset),
+  ).filter(isCalendarDay);
+}
+
+export function groupCalendarMatches<
+  T extends { utcDate: Date; competition: { code: string } },
+>(
+  matches: readonly T[],
+  days: readonly string[],
+  formatter: Intl.DateTimeFormat,
+  competition: SiteCompetitionCode | null,
+): Map<string, T[]> {
+  const groups = new Map<string, T[]>(days.map((day) => [day, []]));
+  for (const match of matches) {
+    if (competition !== null && match.competition.code !== competition) continue;
+    groups.get(formatter.format(match.utcDate))?.push(match);
+  }
+  return groups;
+}

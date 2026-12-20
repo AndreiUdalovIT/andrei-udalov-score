@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { FootballDataHttpError } from '@/lib/football-data/client';
+
 import type { publishSyncedPredictions } from '../predictions/upcoming';
 import { syncFullCompetitions } from './full';
 import type { syncCompetitionMatches } from './matches';
@@ -202,10 +204,14 @@ describe('full competition sync', () => {
   });
 
   it('stops the run when a required dataset fails', async () => {
-    const error = new Error('API unavailable');
-    mocks.syncCompetitionMatches.mockRejectedValueOnce(error);
+    mocks.syncCompetitionMatches.mockRejectedValueOnce(
+      new FootballDataHttpError(503, null),
+    );
 
-    await expect(syncFullCompetitions(['PL', 'CL'])).rejects.toBe(error);
+    await expect(syncFullCompetitions(['PL', 'CL'])).rejects.toMatchObject({
+      name: 'SyncStageError',
+      message: 'PL matches: football-data request failed with HTTP 503',
+    });
 
     expect(mocks.syncCompetitionTeams).toHaveBeenCalledOnce();
     expect(mocks.syncCompetitionStandings).not.toHaveBeenCalled();
@@ -230,7 +236,10 @@ describe('full competition sync', () => {
   it('skips publication if a squad update fails', async () => {
     const error = new Error('squad unavailable');
     mocks.syncTeamSquad.mockRejectedValueOnce(error);
-    await expect(syncFullCompetitions(['PL'])).rejects.toBe(error);
+    await expect(syncFullCompetitions(['PL'])).rejects.toMatchObject({
+      name: 'SyncStageError',
+      message: 'team 57 squad: sync operation failed',
+    });
     expect(mocks.syncCompetitionScorers).toHaveBeenCalledOnce();
     expect(mocks.publishSyncedPredictions).not.toHaveBeenCalled();
   });

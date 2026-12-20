@@ -179,11 +179,27 @@ describe('light competition sync', () => {
     const error = new Error('API unavailable');
     mocks.syncCompetitionStandings.mockRejectedValueOnce(error);
 
-    await expect(syncLightCompetitions(['PL', 'CL'])).rejects.toBe(error);
+    await expect(syncLightCompetitions(['PL', 'CL'])).rejects.toMatchObject({
+      name: 'SyncStageError',
+      message: 'PL standings: sync operation failed',
+    });
 
     expect(mocks.syncCompetitionTeams).toHaveBeenCalledOnce();
     expect(mocks.syncCompetitionMatches).toHaveBeenCalledOnce();
     expect(mocks.syncCompetitionScorers).not.toHaveBeenCalled();
+    expect(mocks.publishSyncedPredictions).not.toHaveBeenCalled();
+  });
+
+  it('identifies a scorer timeout without exposing the original error', async () => {
+    mocks.syncCompetitionScorers.mockRejectedValueOnce(
+      new DOMException('Sensitive response details', 'TimeoutError'),
+    );
+
+    await expect(syncLightCompetitions(['PL', 'CL'])).rejects.toMatchObject({
+      name: 'SyncStageError',
+      message: 'PL scorers: football-data request timed out',
+    });
+    expect(mocks.syncCompetitionTeams).toHaveBeenCalledOnce();
     expect(mocks.publishSyncedPredictions).not.toHaveBeenCalled();
   });
 

@@ -711,6 +711,16 @@ describe('upcoming prediction publication', () => {
     );
   });
 
+  it('identifies the competition when synced prediction publication fails', async () => {
+    databaseState.failReads = true;
+    await expect(
+      publishSyncedPredictions([{ competitionCode: 'PD', season: 2026 }]),
+    ).rejects.toMatchObject({
+      name: 'SyncStageError',
+      message: 'PD predictions: upcoming fixtures could not be loaded',
+    });
+  });
+
   it('sanitizes errors while loading strength inputs', async () => {
     databaseState.beforeBatch = () => {
       throw new Error('postgresql://user:private-token@database.example');

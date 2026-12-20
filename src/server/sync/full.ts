@@ -6,6 +6,7 @@ import { publishSyncedPredictions } from '../predictions/upcoming';
 
 import { syncChampionsLeagueDomesticMatches } from './champions-league-domestic';
 import { parseCompetitionOptions } from './command-options';
+import { withSyncStage } from './errors';
 import { syncCompetitionMatches } from './matches';
 import { syncCompetitionScorers } from './scorers';
 import { syncTeamSquad } from './squad';
@@ -36,17 +37,19 @@ export async function syncFullCompetitions(
   const teamIds = new Set<number>();
 
   for (const code of codes) {
-    const teamsResult = await syncCompetitionTeams(code, {
-      signal,
-      requestCounter,
-    });
+    const teamsResult = await withSyncStage(`${code} teams`, signal, () =>
+      syncCompetitionTeams(code, { signal, requestCounter }),
+    );
     const seasonOptions = { season: teamsResult.season, signal, requestCounter };
-    const matchesResult = await syncCompetitionMatches(code, seasonOptions);
-    const standingsResult = await syncCompetitionStandings(code, {
-      ...seasonOptions,
-      captureOfficial: true,
-    });
-    const scorersResult = await syncCompetitionScorers(code, seasonOptions);
+    const matchesResult = await withSyncStage(`${code} matches`, signal, () =>
+      syncCompetitionMatches(code, seasonOptions),
+    );
+    const standingsResult = await withSyncStage(`${code} standings`, signal, () =>
+      syncCompetitionStandings(code, { ...seasonOptions, captureOfficial: true }),
+    );
+    const scorersResult = await withSyncStage(`${code} scorers`, signal, () =>
+      syncCompetitionScorers(code, seasonOptions),
+    );
 
     competitions.push({
       competitionCode: teamsResult.competitionCode,
@@ -62,7 +65,9 @@ export async function syncFullCompetitions(
   }
 
   for (const teamId of teamIds) {
-    await syncTeamSquad(teamId, { signal, requestCounter });
+    await withSyncStage(`team ${teamId} squad`, signal, () =>
+      syncTeamSquad(teamId, { signal, requestCounter }),
+    );
   }
 
   await syncChampionsLeagueDomesticMatches(competitions, { signal, requestCounter });

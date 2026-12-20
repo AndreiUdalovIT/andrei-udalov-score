@@ -7,6 +7,7 @@ import { loadEnvConfig } from '@next/env';
 import type { ClientOptions } from '@/lib/football-data/client';
 
 import { parseCompetitionOptions } from './command-options';
+import { describeSyncError } from './errors';
 
 const HISTORY_DEADLINE_MS = 36 * 60_000;
 const HISTORY_DEFERRED = 'Standings history will continue on the next full sync.';
@@ -151,10 +152,13 @@ export async function runFullCommand(args: string[]) {
     return 0;
   } catch (error) {
     // Import and environment errors can also contain connection details.
+    const description = describeSyncError(error);
     console.error(
       error instanceof Error && error.name === 'SyncAlreadyRunningError'
         ? 'Another sync run is already running. Check the sync run journal.'
-        : 'Full sync failed. Check DATABASE_URL, FOOTBALL_DATA_TOKEN and API access.',
+        : description
+          ? `Full sync failed: ${description}`
+          : 'Full sync failed. Check DATABASE_URL, FOOTBALL_DATA_TOKEN and API access.',
     );
     return 1;
   }

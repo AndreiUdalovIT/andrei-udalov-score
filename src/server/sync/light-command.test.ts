@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { SyncStageError } from './errors';
 import type { syncLightCompetitions } from './light';
 import { runLightCommand } from './light-command';
 import type { runSync } from './run';
@@ -104,6 +105,21 @@ describe('light sync command', () => {
     expect(console.error).toHaveBeenCalledExactlyOnceWith(
       'Light sync failed. Check DATABASE_URL, FOOTBALL_DATA_TOKEN and API access.',
     );
+  });
+
+  it('reports the competition, stage and safe failure reason', async () => {
+    mocks.syncLightCompetitions.mockRejectedValueOnce(
+      new SyncStageError(
+        'PL scorers',
+        new DOMException('Sensitive response details', 'TimeoutError'),
+      ),
+    );
+
+    expect(await runLightCommand(['--competition', 'PL'])).toBe(1);
+    expect(console.error).toHaveBeenCalledExactlyOnceWith(
+      'Light sync failed: PL scorers: football-data request timed out',
+    );
+    expect(console.log).not.toHaveBeenCalled();
   });
 
   it('rejects a historical season before loading the environment or starting a run', async () => {

@@ -12,13 +12,14 @@ import {
 } from '@/lib/config/competitions';
 import {
   summarizeMatchAccuracy,
+  type MatchAccuracyMetrics,
   type MatchAccuracyRow,
 } from '@/lib/model/accuracy-metrics';
 import { assessPredictionResult } from '@/lib/model/prediction-result';
 
 import { footballCacheTags } from '../cache-tags';
 import { db } from '../db/client';
-import { competitions, matchObservations, predictions } from '../db/schema';
+import { competitions, matchObservations, predictions, teams } from '../db/schema';
 import { getCompetitionSeasons } from './competitions';
 import { publishedPredictionOrder, publicPredictionVersions } from './predictions';
 
@@ -37,6 +38,7 @@ export type MatchAccuracyScope = z.infer<typeof accuracyScopeSchema>;
 export type StoredMatchAccuracyRow = MatchAccuracyRow & {
   readonly predictionId: number;
   readonly kickoffAt: Date;
+  readonly competitionCode: CompetitionCode;
 };
 
 export async function loadMatchAccuracyRows(
@@ -63,7 +65,11 @@ export async function getSiteAccuracyReport(
 
   const codes = competition === null ? siteCompetitionCodes : [competition];
   cacheLife('minutes');
-  cacheTag(footballCacheTags.matches, ...codes.map(footballCacheTags.competition));
+  cacheTag(
+    footballCacheTags.matches,
+    footballCacheTags.teams,
+    ...codes.map(footballCacheTags.competition),
+  );
 
   const asOf = new Date();
   const common = { source: 'published' as const, until: asOf, resultsBefore: asOf };
@@ -88,8 +94,64 @@ export async function getSiteAccuracyReport(
           from: new Date(asOf.getTime() - (period === 'd7' ? 7 : 30) * 86_400_000),
         });
 
-  return { asOf, summary: summarizeMatchAccuracy(rows) };
+  const summary = summarizeMatchAccuracy(rows);
+  const unexpectedMatches = await loadUnexpectedMatches(
+    rows,
+    summary.metrics?.unexpectedResults.matches ?? [],
+  );
+  return { asOf, summary, unexpectedMatches };
 }
+
+/** Join club metadata only for the matches selected by the accuracy calculation. */
+async function loadUnexpectedMatches(
+  rows: readonly StoredMatchAccuracyRow[],
+  unexpected: MatchAccuracyMetrics['unexpectedResults']['matches'],
+) {
+  if (unexpected.length === 0) return [];
+  const rowsById = new Map(rows.map((row) => [row.matchId, row]));
+  const selected = unexpected.map((result) => ({
+    result,
+    row: rowsById.get(result.matchId)!,
+  }));
+  // The accuracy calculation includes only observations with two teams and a valid score.
+  const teamIds = [
+    ...new Set(
+      selected.flatMap(({ row: { match } }) => [
+        match.homeTeamId!,
+        match.awayTeamId!,
+      ]),
+    ),
+  ];
+  try {
+    const clubs = await db
+      .select({
+        id: teams.id,
+        name: teams.name,
+        shortName: teams.shortName,
+        crest: teams.crest,
+      })
+      .from(teams)
+      .where(inArray(teams.id, teamIds));
+    const clubsById = new Map(clubs.map((club) => [club.id, club]));
+    return selected.map(
+      ({ result, row: { competitionCode, kickoffAt, match } }) => ({
+        ...result,
+        competitionCode,
+        kickoffAt,
+        homeTeam: clubsById.get(match.homeTeamId!) ?? null,
+        awayTeam: clubsById.get(match.awayTeamId!) ?? null,
+        homeGoals: match.homeGoals90!,
+        awayGoals: match.awayGoals90!,
+      }),
+    );
+  } catch {
+    throw new Error('unexpected match details could not be loaded');
+  }
+}
+
+export type UnexpectedMatch = Awaited<
+  ReturnType<typeof loadUnexpectedMatches>
+>[number];
 
 /** A rolling seven-day report for the forecasts shown across site competitions. */
 export async function getSiteWeeklyAccuracy() {
@@ -238,6 +300,7 @@ async function selectMatchAccuracyRows({
         matchId: predictions.matchId,
         predictionId: predictions.id,
         kickoffAt: predictions.kickoffAt,
+        competitionCode: sql<CompetitionCode>`${competitions.code}`,
         match: {
           status: result.status,
           homeTeamId: result.homeTeamId,

@@ -9,6 +9,7 @@ import { AccuracyCalibration } from './accuracy-calibration';
 import { AccuracyControls } from './accuracy-controls';
 import { AccuracyOutcomeDistribution, AccuracyTopScores } from './accuracy-outcomes';
 import { accuracyHref, type AccuracySelection } from './accuracy-selection';
+import { AccuracyUnexpectedResults } from './accuracy-unexpected-results';
 
 const percent = new Intl.NumberFormat('ru-RU', {
   style: 'percent',
@@ -26,7 +27,7 @@ async function AccuracyValues({ selection }: { selection: AccuracySelection }) {
 
   const { getSiteAccuracyReport } =
     await import('@/server/queries/accuracy-metrics');
-  const { asOf, summary } = await getSiteAccuracyReport(
+  const { asOf, summary, unexpectedMatches } = await getSiteAccuracyReport(
     selection.period,
     selection.competition,
   );
@@ -115,6 +116,11 @@ async function AccuracyValues({ selection }: { selection: AccuracySelection }) {
           <AccuracyTopScores topThree={metrics.topThreeScore} />
         </div>
       </div>
+      <AccuracyUnexpectedResults
+        results={metrics.unexpectedResults}
+        matches={unexpectedMatches}
+        sampleSize={sampleSize}
+      />
     </div>
   );
 }

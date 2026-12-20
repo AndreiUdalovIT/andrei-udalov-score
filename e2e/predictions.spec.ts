@@ -281,6 +281,12 @@ test('shows calibration and outcome distributions from the scored forecasts', as
 
   const topThree = page.getByRole('region', { name: 'Точный счёт' });
   await expect(topThree.getByText('0 из 1', { exact: true })).toBeVisible();
+  const unexpected = page.getByRole('region', {
+    name: 'Самые неожиданные результаты',
+  });
+  await expect(
+    unexpected.getByText('За этот период неожиданных результатов нет'),
+  ).toBeVisible();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(320);

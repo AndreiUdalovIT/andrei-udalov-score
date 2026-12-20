@@ -189,6 +189,7 @@ describe('match accuracy sample lookup', () => {
       matchId: 100,
       predictionId: latest!.id,
       kickoffAt: kickoff,
+      competitionCode: 'PL',
       match: {
         status: 'FINISHED',
         homeTeamId: 57,
@@ -517,6 +518,87 @@ describe('site weekly accuracy', () => {
         sampleSize: 3,
         correctCount: 2,
       });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('returns unexpected matches in probability order with the evaluated 90-minute score and club details', async () => {
+    await database
+      .insert(schema.matchObservations)
+      .values([
+        observation(100, { homeGoals90: 0, awayGoals90: 1 }),
+        observation(101, { competitionId: 2001 }),
+        observation(102, { homeGoals90: 0, awayGoals90: 1 }),
+      ]);
+    const probabilities = prediction(100).probabilities;
+    await database.insert(schema.predictions).values([
+      prediction(100, {
+        probabilities: {
+          ...probabilities,
+          outcomes: { home: 0.6, draw: 0.25, away: 0.15 },
+          favorite: 'home',
+          tailUpperBound: 0,
+        },
+      }),
+      prediction(101, {
+        probabilities: {
+          ...probabilities,
+          outcomes: { home: 0.7, draw: 0.09, away: 0.21 },
+          favorite: 'home',
+          tailUpperBound: 0,
+        },
+      }),
+      prediction(102, {
+        probabilities: {
+          ...probabilities,
+          outcomes: { home: 0.5, draw: 0.3, away: 0.2 },
+          favorite: 'home',
+          tailUpperBound: 0,
+        },
+      }),
+    ]);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(before);
+    try {
+      state.queryCount = 0;
+      const report = await getSiteAccuracyReport('d7', null);
+      expect(state.queryCount).toBe(2);
+      expect(report.summary.metrics?.unexpectedResults).toMatchObject({
+        count: 2,
+        rate: 2 / 3,
+      });
+      expect(report.unexpectedMatches).toMatchObject([
+        {
+          matchId: 101,
+          competitionCode: 'CL',
+          kickoffAt: kickoff,
+          outcome: 'draw',
+          homeGoals: 1,
+          awayGoals: 1,
+          homeTeam: { id: 57, shortName: 'Arsenal', crest: null },
+          awayTeam: { id: 61, shortName: 'Chelsea', crest: null },
+        },
+        {
+          matchId: 100,
+          competitionCode: 'PL',
+          outcome: 'away',
+          homeGoals: 0,
+          awayGoals: 1,
+        },
+      ]);
+      expect(report.unexpectedMatches[0]?.probability).toBeCloseTo(0.09);
+      expect(report.unexpectedMatches[1]?.probability).toBeCloseTo(0.15);
+      expect(
+        (await getSiteAccuracyReport('d7', 'PL')).unexpectedMatches.map(
+          ({ matchId }) => matchId,
+        ),
+      ).toEqual([100]);
+      state.queryCount = 0;
+      expect((await getSiteAccuracyReport('d7', 'PD')).unexpectedMatches).toEqual(
+        [],
+      );
+      expect(state.queryCount).toBe(1);
     } finally {
       vi.useRealTimers();
     }

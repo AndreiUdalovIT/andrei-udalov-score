@@ -323,6 +323,45 @@ test('shows calibration and outcome distributions from the scored forecasts', as
   ).toBeLessThanOrEqual(320);
 });
 
+test('explains the model with a computed example, version history and section links', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/predictions?tab=method');
+  const methodology = page.getByRole('region', { name: 'Методология' });
+  const contents = methodology.getByRole('navigation', {
+    name: 'Содержание методологии',
+  });
+  await expect(contents.getByRole('link')).toHaveCount(7);
+  const example = methodology.getByRole('region', { name: 'Пример расчёта матча' });
+  await expect(
+    example.getByRole('table', { name: 'Вероятности точного счёта' }),
+  ).toBeVisible();
+  await expect(example.getByText('1 : 0 · 12,1 %')).toBeVisible();
+  await expect(
+    example.getByText(/Прогноз: победа хозяев 59%, ничья 23%, победа гостей 18%/),
+  ).toBeAttached();
+  await expect(
+    methodology.getByText('poisson-domestic-club-v2', { exact: true }),
+  ).toBeAttached();
+  await expect(
+    methodology.getByText('poisson-cl-club-v2', { exact: true }),
+  ).toBeAttached();
+  await expect(
+    methodology.getByRole('link', { name: 'Открыть прогноз сезона' }),
+  ).toHaveAttribute('href', '/predictions?tab=season');
+  await contents.getByRole('link', { name: 'Как оцениваем точность' }).click();
+  await expect(page).toHaveURL('/predictions?tab=method#model-accuracy');
+  await expect(
+    methodology.getByRole('heading', { name: 'Как оцениваем точность' }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+  await methodology.getByRole('link', { name: 'Открыть точность модели' }).click();
+  await expect(page).toHaveURL('/predictions?tab=accuracy');
+});
+
 test('keeps all prediction tabs accessible at 320 pixels', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 900 });
   await page.goto('/predictions?tab=method');

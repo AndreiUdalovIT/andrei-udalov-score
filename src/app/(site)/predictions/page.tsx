@@ -2,12 +2,12 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
 
-import { EmptyState } from '@/components/common/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 
 import { MatchFeedBoundary } from '../match-feed-boundary';
 import { AccuracyPredictions } from './accuracy-predictions';
 import { accuracyHref, selectAccuracy } from './accuracy-selection';
+import { Methodology } from './methodology';
 import { SeasonPredictions, seasonHref } from './season-predictions';
 import { UpcomingControls } from './upcoming-controls';
 import { UpcomingPredictions } from './upcoming-predictions';
@@ -94,7 +94,7 @@ async function PredictionsContent({
         ) : activeTab.value === 'accuracy' ? (
           <AccuracyPredictions selection={accuracy} />
         ) : (
-          <EmptyState title="Раздел в разработке" />
+          <Methodology />
         )}
       </section>
     </div>

@@ -206,18 +206,35 @@ test('reports model accuracy and baselines for the selected period and tournamen
     name: 'Турнир точности модели',
   });
 
+  const summary = accuracy.getByLabel('Сводка точности');
+  const table = accuracy.getByRole('table', { name: 'Точность по турнирам' });
   await expect(periods.getByRole('radio', { name: 'Сезон' })).toBeChecked();
   await expect(tournaments.getByRole('link')).toHaveCount(7);
-  await expect(accuracy.getByText('Угадано исходов')).toBeVisible();
-  await expect(accuracy.getByText('из 1', { exact: true })).toBeVisible();
-  await expect(accuracy.getByText('0,380', { exact: true })).toBeVisible();
-  await expect(accuracy.getByText('0,667', { exact: true })).toBeVisible();
+  await expect(summary.getByText('Угадано исходов')).toBeVisible();
+  await expect(summary.getByText('из 1', { exact: true })).toBeVisible();
+  await expect(summary.getByText('0,380', { exact: true })).toBeVisible();
+  await expect(summary.getByText('0,667', { exact: true })).toBeVisible();
+
+  await expect(table.getByRole('row')).toHaveCount(8);
+  const pl = table.getByRole('row', { name: /АПЛ/ });
+  await expect(pl.getByRole('cell')).toHaveText(['1', '1', /100\s*%/, '0,380']);
+  await expect(
+    table.getByRole('row', { name: /Все турниры/ }).getByRole('cell'),
+  ).toHaveText(['1', '1', /100\s*%/, '0,380']);
+  const cl = table.getByRole('row', { name: /Лига чемпионов/ });
+  await expect(cl.getByRole('cell').first()).toHaveText('0');
+  await expect(cl.getByText('Нет данных', { exact: true })).toHaveCount(3);
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(320);
 
   await tournaments.getByRole('link', { name: 'Лига чемпионов' }).click();
   await expect(page).toHaveURL('/predictions?tab=accuracy&comp=cl');
+  await expect(table.getByRole('link', { name: 'Лига чемпионов' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await expect(pl.getByRole('cell')).toHaveText(['1', '1', /100\s*%/, '0,380']);
   await expect(
     accuracy.getByText(
       'За этот период ещё нет завершённых матчей с опубликованным прогнозом',
@@ -231,11 +248,13 @@ test('reports model accuracy and baselines for the selected period and tournamen
     tournaments.getByRole('link', { name: 'Лига чемпионов' }),
   ).toHaveAttribute('aria-current', 'page');
 
-  await tournaments.getByRole('link', { name: 'АПЛ' }).click();
+  await table.getByRole('link', { name: 'АПЛ' }).click();
   await expect(page).toHaveURL('/predictions?tab=accuracy&comp=pl&period=d7');
   await periods.getByRole('radio', { name: 'Сезон' }).click();
   await expect(page).toHaveURL('/predictions?tab=accuracy&comp=pl');
-  await expect(accuracy.getByText('0,380', { exact: true })).toBeVisible();
+  await expect(summary.getByText('0,380', { exact: true })).toBeVisible();
+  await table.getByRole('link', { name: 'Все турниры' }).click();
+  await expect(page).toHaveURL('/predictions?tab=accuracy');
 });
 
 test('shows calibration and outcome distributions from the scored forecasts', async ({

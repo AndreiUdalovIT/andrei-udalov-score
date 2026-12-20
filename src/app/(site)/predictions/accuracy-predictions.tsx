@@ -9,6 +9,7 @@ import { AccuracyCalibration } from './accuracy-calibration';
 import { AccuracyControls } from './accuracy-controls';
 import { AccuracyOutcomeDistribution, AccuracyTopScores } from './accuracy-outcomes';
 import { accuracyHref, type AccuracySelection } from './accuracy-selection';
+import { AccuracyTournamentTable } from './accuracy-tournament-table';
 import { AccuracyUnexpectedResults } from './accuracy-unexpected-results';
 
 const percent = new Intl.NumberFormat('ru-RU', {
@@ -27,14 +28,18 @@ async function AccuracyValues({ selection }: { selection: AccuracySelection }) {
 
   const { getSiteAccuracyReport } =
     await import('@/server/queries/accuracy-metrics');
-  const { asOf, summary, unexpectedMatches } = await getSiteAccuracyReport(
-    selection.period,
-    selection.competition,
+  const { asOf, summary, unexpectedMatches, tournamentAccuracy } =
+    await getSiteAccuracyReport(selection.period, selection.competition);
+  const tournamentTable = (
+    <AccuracyTournamentTable selection={selection} accuracy={tournamentAccuracy} />
   );
   const { sampleSize, correctCount, metrics } = summary;
   if (!metrics) {
     return (
-      <EmptyState title="За этот период ещё нет завершённых матчей с опубликованным прогнозом" />
+      <div className="min-w-0 space-y-4">
+        <EmptyState title="За этот период ещё нет завершённых матчей с опубликованным прогнозом" />
+        {tournamentTable}
+      </div>
     );
   }
 
@@ -75,7 +80,10 @@ async function AccuracyValues({ selection }: { selection: AccuracySelection }) {
         />
         .
       </p>
-      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <dl
+        aria-label="Сводка точности"
+        className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+      >
         {cards.map(({ label, value, suffix, note }) => (
           <div
             key={label}
@@ -116,6 +124,7 @@ async function AccuracyValues({ selection }: { selection: AccuracySelection }) {
           <AccuracyTopScores topThree={metrics.topThreeScore} />
         </div>
       </div>
+      {tournamentTable}
       <AccuracyUnexpectedResults
         results={metrics.unexpectedResults}
         matches={unexpectedMatches}

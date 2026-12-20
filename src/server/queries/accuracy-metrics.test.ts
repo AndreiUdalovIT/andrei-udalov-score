@@ -511,8 +511,37 @@ describe('site weekly accuracy', () => {
         correctCount: 2,
         metrics: { accuracy: 2 / 3, brierScore: result.metrics?.brierScore },
       });
+      expect(weekly.tournamentAccuracy.competitions).toMatchObject([
+        { code: 'PL', sampleSize: 2, correctCount: 2, accuracy: 1 },
+        {
+          code: 'PD',
+          sampleSize: 0,
+          correctCount: 0,
+          accuracy: null,
+          brierScore: null,
+        },
+        { code: 'BL1', sampleSize: 0, accuracy: null },
+        { code: 'SA', sampleSize: 0, accuracy: null },
+        { code: 'FL1', sampleSize: 0, accuracy: null },
+        { code: 'CL', sampleSize: 1, correctCount: 0, accuracy: 0 },
+      ]);
+      expect(weekly.tournamentAccuracy.competitions[0]?.brierScore).toBeCloseTo(
+        homeError,
+      );
+      expect(weekly.tournamentAccuracy.competitions[5]?.brierScore).toBeCloseTo(
+        drawError,
+      );
+      expect(weekly.tournamentAccuracy.total).toMatchObject({
+        sampleSize: 3,
+        correctCount: 2,
+        accuracy: 2 / 3,
+      });
+      expect(weekly.tournamentAccuracy.total.brierScore).toBeCloseTo(
+        (2 * homeError + drawError) / 3,
+      );
       const leagueWeekly = await getSiteAccuracyReport('d7', 'PL');
       expect(leagueWeekly.summary).toMatchObject({ sampleSize: 2, correctCount: 2 });
+      expect(leagueWeekly.tournamentAccuracy).toEqual(weekly.tournamentAccuracy);
       const leagueMonthly = await getSiteAccuracyReport('d30', 'PL');
       expect(leagueMonthly.summary).toMatchObject({
         sampleSize: 3,
@@ -563,7 +592,7 @@ describe('site weekly accuracy', () => {
     try {
       state.queryCount = 0;
       const report = await getSiteAccuracyReport('d7', null);
-      expect(state.queryCount).toBe(2);
+      expect(state.queryCount).toBe(3);
       expect(report.summary.metrics?.unexpectedResults).toMatchObject({
         count: 2,
         rate: 2 / 3,
@@ -595,10 +624,16 @@ describe('site weekly accuracy', () => {
         ),
       ).toEqual([100]);
       state.queryCount = 0;
-      expect((await getSiteAccuracyReport('d7', 'PD')).unexpectedMatches).toEqual(
-        [],
-      );
-      expect(state.queryCount).toBe(1);
+      const emptyLeague = await getSiteAccuracyReport('d7', 'PD');
+      expect(emptyLeague.unexpectedMatches).toEqual([]);
+      expect(emptyLeague.summary).toEqual({
+        sampleSize: 0,
+        correctCount: 0,
+        metrics: null,
+      });
+      expect(emptyLeague.tournamentAccuracy).toEqual(report.tournamentAccuracy);
+      // The uncached test reads the full comparison and its batched metadata even for an empty selection.
+      expect(state.queryCount).toBe(3);
     } finally {
       vi.useRealTimers();
     }
@@ -632,10 +667,19 @@ describe('site weekly accuracy', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(before);
     try {
-      expect((await getSiteAccuracyReport('season', null)).summary).toMatchObject({
+      const season = await getSiteAccuracyReport('season', null);
+      expect(season.summary).toMatchObject({
         sampleSize: 2,
         correctCount: 1,
       });
+      expect(
+        season.tournamentAccuracy.competitions.filter(
+          ({ sampleSize }) => sampleSize > 0,
+        ),
+      ).toMatchObject([
+        { code: 'PL', sampleSize: 1, correctCount: 1 },
+        { code: 'CL', sampleSize: 1, correctCount: 0 },
+      ]);
       expect((await getSiteAccuracyReport('season', 'CL')).summary).toMatchObject({
         sampleSize: 1,
         correctCount: 0,

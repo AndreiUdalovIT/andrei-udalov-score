@@ -56,14 +56,38 @@ export async function loadMatchAccuracyReport(scope: Readonly<MatchAccuracyScope
 
 export type SiteAccuracyPeriod = 'd7' | 'd30' | 'season';
 
-/** Evaluate the public prematch forecasts in the requested period and site competitions. */
+/** Keep the comparison across all site competitions when filtering the detailed report. */
 export async function getSiteAccuracyReport(
   period: SiteAccuracyPeriod,
   competition: SiteCompetitionCode | null,
 ) {
+  const {
+    asOf,
+    summary,
+    competitionSummaries,
+    unexpectedMatches,
+    tournamentAccuracy,
+  } = await getSiteAccuracyReports(period);
+  return {
+    asOf,
+    summary:
+      competition === null
+        ? summary
+        : competitionSummaries.find(({ code }) => code === competition)!.summary,
+    unexpectedMatches:
+      competition === null
+        ? unexpectedMatches
+        : unexpectedMatches.filter(
+            ({ competitionCode }) => competitionCode === competition,
+          ),
+    tournamentAccuracy,
+  };
+}
+
+async function getSiteAccuracyReports(period: SiteAccuracyPeriod) {
   'use cache';
 
-  const codes = competition === null ? siteCompetitionCodes : [competition];
+  const codes = siteCompetitionCodes;
   cacheLife('minutes');
   cacheTag(
     footballCacheTags.matches,
@@ -95,12 +119,65 @@ export async function getSiteAccuracyReport(
         });
 
   const summary = summarizeMatchAccuracy(rows);
-  const unexpectedMatches = await loadUnexpectedMatches(
-    rows,
-    summary.metrics?.unexpectedResults.matches ?? [],
-  );
-  return { asOf, summary, unexpectedMatches };
+  const competitionSummaries = codes.map((code) => ({
+    code,
+    summary: summarizeMatchAccuracy(
+      rows.filter((row) => row.competitionCode === code),
+    ),
+  }));
+  const [unexpectedMatches, emblems] = await Promise.all([
+    loadUnexpectedMatches(rows, summary.metrics?.unexpectedResults.matches ?? []),
+    getAccuracyCompetitionEmblems(),
+  ]);
+  const tournamentAccuracy = {
+    competitions: competitionSummaries.map(({ code, summary }) => ({
+      code,
+      emblem: emblems[code] ?? null,
+      ...accuracyTableValues(summary),
+    })),
+    total: accuracyTableValues(summary),
+  };
+  return {
+    asOf,
+    summary,
+    competitionSummaries,
+    unexpectedMatches,
+    tournamentAccuracy,
+  };
 }
+
+function accuracyTableValues({
+  sampleSize,
+  correctCount,
+  metrics,
+}: ReturnType<typeof summarizeMatchAccuracy>) {
+  return {
+    sampleSize,
+    correctCount,
+    accuracy: metrics?.accuracy ?? null,
+    brierScore: metrics?.brierScore ?? null,
+  };
+}
+
+async function getAccuracyCompetitionEmblems() {
+  'use cache';
+  cacheLife('hours');
+  cacheTag(...siteCompetitionCodes.map(footballCacheTags.competition));
+
+  try {
+    const rows = await db
+      .select({ code: competitions.code, emblem: competitions.emblem })
+      .from(competitions)
+      .where(inArray(competitions.code, siteCompetitionCodes));
+    return Object.fromEntries(rows.map(({ code, emblem }) => [code, emblem]));
+  } catch {
+    throw new Error('competition emblems could not be loaded');
+  }
+}
+
+export type TournamentAccuracy = Awaited<
+  ReturnType<typeof getSiteAccuracyReports>
+>['tournamentAccuracy'];
 
 /** Join club metadata only for the matches selected by the accuracy calculation. */
 async function loadUnexpectedMatches(

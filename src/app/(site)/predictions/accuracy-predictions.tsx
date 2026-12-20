@@ -8,6 +8,7 @@ import { MatchFeedBoundary } from '../match-feed-boundary';
 import { AccuracyCalibration } from './accuracy-calibration';
 import { AccuracyControls } from './accuracy-controls';
 import { AccuracyOutcomeDistribution, AccuracyTopScores } from './accuracy-outcomes';
+import { AccuracyRoundChart } from './accuracy-round-chart';
 import { accuracyHref, type AccuracySelection } from './accuracy-selection';
 import { AccuracyTournamentTable } from './accuracy-tournament-table';
 import { AccuracyUnexpectedResults } from './accuracy-unexpected-results';
@@ -28,7 +29,7 @@ async function AccuracyValues({ selection }: { selection: AccuracySelection }) {
 
   const { getSiteAccuracyReport } =
     await import('@/server/queries/accuracy-metrics');
-  const { asOf, summary, unexpectedMatches, tournamentAccuracy } =
+  const { asOf, summary, roundAccuracy, unexpectedMatches, tournamentAccuracy } =
     await getSiteAccuracyReport(selection.period, selection.competition);
   const tournamentTable = (
     <AccuracyTournamentTable selection={selection} accuracy={tournamentAccuracy} />
@@ -124,6 +125,11 @@ async function AccuracyValues({ selection }: { selection: AccuracySelection }) {
           <AccuracyTopScores topThree={metrics.topThreeScore} />
         </div>
       </div>
+      <AccuracyRoundChart
+        rounds={roundAccuracy}
+        sampleSize={sampleSize}
+        allTournaments={selection.competition === null}
+      />
       {tournamentTable}
       <AccuracyUnexpectedResults
         results={metrics.unexpectedResults}

@@ -39,6 +39,8 @@ export type StoredMatchAccuracyRow = MatchAccuracyRow & {
   readonly predictionId: number;
   readonly kickoffAt: Date;
   readonly competitionCode: CompetitionCode;
+  readonly matchday: number | null;
+  readonly stage: string;
 };
 
 export async function loadMatchAccuracyRows(
@@ -65,15 +67,18 @@ export async function getSiteAccuracyReport(
     asOf,
     summary,
     competitionSummaries,
+    roundAccuracy,
     unexpectedMatches,
     tournamentAccuracy,
   } = await getSiteAccuracyReports(period);
+  const selected =
+    competition === null
+      ? null
+      : competitionSummaries.find(({ code }) => code === competition)!;
   return {
     asOf,
-    summary:
-      competition === null
-        ? summary
-        : competitionSummaries.find(({ code }) => code === competition)!.summary,
+    summary: selected?.summary ?? summary,
+    roundAccuracy: selected?.roundAccuracy ?? roundAccuracy,
     unexpectedMatches:
       competition === null
         ? unexpectedMatches
@@ -119,12 +124,15 @@ async function getSiteAccuracyReports(period: SiteAccuracyPeriod) {
         });
 
   const summary = summarizeMatchAccuracy(rows);
-  const competitionSummaries = codes.map((code) => ({
-    code,
-    summary: summarizeMatchAccuracy(
-      rows.filter((row) => row.competitionCode === code),
-    ),
-  }));
+  const roundAccuracy = summarizeAccuracyRounds(rows);
+  const competitionSummaries = codes.map((code) => {
+    const competitionRows = rows.filter((row) => row.competitionCode === code);
+    return {
+      code,
+      summary: summarizeMatchAccuracy(competitionRows),
+      roundAccuracy: summarizeAccuracyRounds(competitionRows),
+    };
+  });
   const [unexpectedMatches, emblems] = await Promise.all([
     loadUnexpectedMatches(rows, summary.metrics?.unexpectedResults.matches ?? []),
     getAccuracyCompetitionEmblems(),
@@ -141,10 +149,49 @@ async function getSiteAccuracyReports(period: SiteAccuracyPeriod) {
     asOf,
     summary,
     competitionSummaries,
+    roundAccuracy,
     unexpectedMatches,
     tournamentAccuracy,
   };
 }
+
+/** Group only numbered rounds of the regular leagues and Champions League league phase. */
+function summarizeAccuracyRounds(rows: readonly StoredMatchAccuracyRow[]) {
+  const groups = new Map<number, StoredMatchAccuracyRow[]>();
+  for (const row of rows) {
+    const { competitionCode, stage, matchday } = row;
+    const roundStage = competitionCode === 'CL' ? 'LEAGUE_STAGE' : 'REGULAR_SEASON';
+    if (
+      stage !== roundStage ||
+      matchday === null ||
+      !Number.isSafeInteger(matchday) ||
+      matchday <= 0
+    )
+      continue;
+    const group = groups.get(matchday);
+    if (group) group.push(row);
+    else groups.set(matchday, [row]);
+  }
+  return [...groups]
+    .sort(([left], [right]) => left - right)
+    .flatMap(([matchday, roundRows]) => {
+      const { sampleSize, correctCount, metrics } =
+        summarizeMatchAccuracy(roundRows);
+      return metrics
+        ? [
+            {
+              matchday,
+              sampleSize,
+              correctCount,
+              accuracy: metrics.accuracy,
+              alwaysHomeAccuracy: metrics.baselines.alwaysHome.accuracy,
+            },
+          ]
+        : [];
+    });
+}
+
+export type AccuracyRound = ReturnType<typeof summarizeAccuracyRounds>[number];
 
 function accuracyTableValues({
   sampleSize,
@@ -354,6 +401,8 @@ async function selectMatchAccuracyRows({
       .select({
         competitionId: matchObservations.competitionId,
         season: matchObservations.season,
+        matchday: matchObservations.matchday,
+        stage: matchObservations.stage,
         kickoffAt: matchObservations.utcDate,
         status: matchObservations.status,
         homeTeamId: matchObservations.homeTeamId,
@@ -378,6 +427,8 @@ async function selectMatchAccuracyRows({
         predictionId: predictions.id,
         kickoffAt: predictions.kickoffAt,
         competitionCode: sql<CompetitionCode>`${competitions.code}`,
+        matchday: result.matchday,
+        stage: result.stage,
         match: {
           status: result.status,
           homeTeamId: result.homeTeamId,

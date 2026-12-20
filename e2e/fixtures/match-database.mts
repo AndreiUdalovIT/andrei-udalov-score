@@ -83,11 +83,11 @@ await database.exec(`
   );
 
   INSERT INTO matches (
-    id, competition_id, season, stage, utc_date, status, home_team_id, away_team_id,
+    id, competition_id, season, matchday, stage, utc_date, status, home_team_id, away_team_id,
     home_goals, away_goals, home_goals90, away_goals90, duration, last_updated
   )
   SELECT
-    900100 + game, 2021, 2026, 'REGULAR_SEASON',
+    900100 + game, 2021, 2026, CASE WHEN game = 10 THEN 3 END, 'REGULAR_SEASON',
     '2026-08-20 18:30+00'::timestamptz + game * interval '1 day', 'FINISHED',
     CASE WHEN game % 2 = 0 THEN 901 ELSE 902 END,
     CASE WHEN game % 2 = 0 THEN 902 ELSE 901 END,

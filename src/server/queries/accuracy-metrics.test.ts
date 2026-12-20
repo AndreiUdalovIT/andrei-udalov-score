@@ -190,6 +190,8 @@ describe('match accuracy sample lookup', () => {
       predictionId: latest!.id,
       kickoffAt: kickoff,
       competitionCode: 'PL',
+      matchday: null,
+      stage: 'REGULAR_SEASON',
       match: {
         status: 'FINISHED',
         homeTeamId: 57,
@@ -634,6 +636,72 @@ describe('site weekly accuracy', () => {
       expect(emptyLeague.tournamentAccuracy).toEqual(report.tournamentAccuracy);
       // The uncached test reads the full comparison and its batched metadata even for an empty selection.
       expect(state.queryCount).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('groups the evaluated observations by numbered league rounds and preserves gaps and tournament filters', async () => {
+    await database.insert(schema.matchObservations).values([
+      observation(100, { matchday: 2, homeGoals90: 2, awayGoals90: 1 }),
+      observation(101, { matchday: 2, homeGoals90: 0, awayGoals90: 1 }),
+      observation(102, {
+        competitionId: 2001,
+        stage: 'LEAGUE_STAGE',
+        matchday: 2,
+      }),
+      observation(103, { matchday: 4 }),
+      observation(104, { competitionId: 2001, stage: 'LAST_16', matchday: 1 }),
+      observation(105, { matchday: null }),
+      observation(106, { matchday: 5, status: 'TIMED' }),
+    ]);
+    await database
+      .insert(schema.predictions)
+      .values([100, 101, 102, 103, 104, 105, 106].map((id) => prediction(id)));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(before);
+    try {
+      const report = await getSiteAccuracyReport('d7', null);
+      expect(report.summary.sampleSize).toBe(6);
+      expect(report.roundAccuracy).toEqual([
+        {
+          matchday: 2,
+          sampleSize: 3,
+          correctCount: 1,
+          accuracy: 1 / 3,
+          alwaysHomeAccuracy: 1 / 3,
+        },
+        {
+          matchday: 4,
+          sampleSize: 1,
+          correctCount: 0,
+          accuracy: 0,
+          alwaysHomeAccuracy: 0,
+        },
+      ]);
+      const pl = await getSiteAccuracyReport('d7', 'PL');
+      expect(pl.roundAccuracy).toEqual([
+        {
+          matchday: 2,
+          sampleSize: 2,
+          correctCount: 1,
+          accuracy: 0.5,
+          alwaysHomeAccuracy: 0.5,
+        },
+        report.roundAccuracy[1],
+      ]);
+      const cl = await getSiteAccuracyReport('d7', 'CL');
+      expect(cl.summary.sampleSize).toBe(2);
+      expect(cl.roundAccuracy).toEqual([
+        {
+          matchday: 2,
+          sampleSize: 1,
+          correctCount: 0,
+          accuracy: 0,
+          alwaysHomeAccuracy: 0,
+        },
+      ]);
+      expect((await getSiteAccuracyReport('d7', 'PD')).roundAccuracy).toEqual([]);
     } finally {
       vi.useRealTimers();
     }

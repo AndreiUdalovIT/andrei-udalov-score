@@ -300,6 +300,18 @@ test('shows calibration and outcome distributions from the scored forecasts', as
 
   const topThree = page.getByRole('region', { name: 'Точный счёт' });
   await expect(topThree.getByText('0 из 1', { exact: true })).toBeVisible();
+  const rounds = page.getByRole('region', { name: 'Точность по турам' });
+  await expect(rounds.getByText('Тур 3', { exact: true })).toBeVisible();
+  const roundDetails = rounds.getByLabel('Значения за тур 3');
+  await expect(roundDetails.getByText('1 из 1', { exact: true })).toBeVisible();
+  await expect(roundDetails.getByText(/100\s*%/)).toHaveCount(2);
+  await expect(roundDetails.getByText(/33,3\s*%/)).toBeVisible();
+  await expect(
+    rounds.getByRole('button', { name: 'Предыдущий тур точности' }),
+  ).toBeDisabled();
+  await expect(
+    rounds.getByRole('button', { name: 'Следующий тур точности' }),
+  ).toBeDisabled();
   const unexpected = page.getByRole('region', {
     name: 'Самые неожиданные результаты',
   });

@@ -239,7 +239,10 @@ export function CompareControls({
             !scrolledAway && 'invisible',
           )}
         >
-          <span className="flex min-w-0 items-center gap-2">
+          <span
+            className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center
+              gap-2"
+          >
             <TeamLogo
               src={teamA.crest}
               name={teamA.name}
@@ -253,8 +256,14 @@ export function CompareControls({
           <span className="text-caption text-muted-foreground" aria-hidden="true">
             —
           </span>
-          <span className="flex min-w-0 items-center justify-end gap-2">
-            <span className="truncate text-body-sm font-semibold" title={teamB.name}>
+          <span
+            className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center
+              gap-2"
+          >
+            <span
+              className="truncate text-right text-body-sm font-semibold"
+              title={teamB.name}
+            >
               {teamB.shortName}
             </span>
             <TeamLogo

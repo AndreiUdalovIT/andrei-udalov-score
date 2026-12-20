@@ -66,12 +66,10 @@ export function CompareForecastPanel({
           <div
             role="group"
             aria-label="Кто играет дома"
-            className="flex max-w-full min-w-0 flex-wrap items-center gap-1
-              rounded-lg bg-muted p-1"
+            className="grid w-full max-w-full min-w-0 grid-cols-2 items-center gap-1
+              rounded-lg bg-muted p-1 sm:flex sm:w-auto sm:flex-wrap"
           >
-            <span
-              className="w-full px-2 text-caption text-muted-foreground sm:w-auto"
-            >
+            <span className="col-span-2 px-2 text-caption text-muted-foreground">
               Дома
             </span>
             {[teamA, teamB].map((team) => (
@@ -81,7 +79,7 @@ export function CompareForecastPanel({
                 variant={home.id === team.id ? 'secondary' : 'ghost'}
                 aria-pressed={home.id === team.id}
                 onClick={() => setHomeTeamId(team.id)}
-                className="min-w-0 flex-1 px-2 sm:flex-auto"
+                className="min-w-0 px-2 sm:flex-auto"
               >
                 <span
                   aria-hidden="true"
@@ -90,7 +88,7 @@ export function CompareForecastPanel({
                     team.id === teamA.id ? 'bg-team-a' : 'bg-team-b',
                   )}
                 />
-                <span className="truncate">{team.shortName}</span>
+                <span className="min-w-0 truncate">{team.shortName}</span>
               </Button>
             ))}
           </div>

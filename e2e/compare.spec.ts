@@ -319,20 +319,68 @@ test('compares published prediction accuracy with the sample size and tournament
   await expect(score.getByRole('cell')).toHaveText(['0,380', '—']);
 });
 
-test('keeps the compact team comparison header below the mobile site header while scrolling', async ({
+test('keeps both team names readable on mobile after client navigation and while scrolling', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 720 });
-  await page.goto('/compare?a=901&b=902');
+  await page.goto('/teams/901');
+  await page.getByRole('link', { name: 'Сравнить с…' }).click();
+  await expect(page).toHaveURL('/compare?a=901');
+  await page.getByRole('button', { name: 'Вторая команда', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Найти клуб' }).fill('Westfield');
+  await page.getByRole('option', { name: /Westfield/ }).click();
+  await expect(page).toHaveURL('/compare?a=901&b=902');
+
   const controls = page.getByRole('group', { name: 'Команды для сравнения' });
   const selected = page.getByRole('group', { name: 'Выбранные команды' });
   await expect(controls).toBeVisible();
   await expect(selected).toBeHidden();
 
+  const venues = page.getByRole('group', { name: 'Кто играет дома' });
+  await expect(venues.getByRole('button', { name: 'Northbridge' })).toBeVisible();
+  await expect(venues.getByRole('button', { name: 'Westfield' })).toBeVisible();
+  await expect
+    .poll(() =>
+      venues.getByRole('button').evaluateAll((buttons) => {
+        const [first, second] = buttons;
+        return (
+          !!first &&
+          !!second &&
+          Math.abs(
+            first.getBoundingClientRect().width -
+              second.getBoundingClientRect().width,
+          ) <= 1
+        );
+      }),
+    )
+    .toBe(true);
+  await expect
+    .poll(() =>
+      venues
+        .locator('button .truncate')
+        .evaluateAll(
+          (labels) =>
+            labels.length === 2 &&
+            labels.every((label) => label.scrollWidth <= label.clientWidth),
+        ),
+    )
+    .toBe(true);
+
   await page.evaluate(() => window.scrollTo(0, 600));
   await expect(selected).toBeVisible();
   await expect(selected).toContainText('Northbridge');
   await expect(selected).toContainText('Westfield');
+  await expect
+    .poll(() =>
+      selected
+        .locator('.truncate')
+        .evaluateAll(
+          (labels) =>
+            labels.length === 2 &&
+            labels.every((label) => label.scrollWidth <= label.clientWidth),
+        ),
+    )
+    .toBe(true);
   const header = page.getByRole('banner');
   await expect
     .poll(async () => {

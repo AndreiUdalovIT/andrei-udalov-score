@@ -105,6 +105,45 @@ test('shows upcoming fixtures across tournaments in local calendar groups', asyn
   ).toBeLessThanOrEqual(320);
 });
 
+test('filters tournaments, keeps the sort in the URL and allows resetting an empty filter', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/predictions?tab=upcoming');
+
+  const upcoming = page.getByRole('region', { name: 'Ближайшие матчи' });
+  const tournaments = upcoming.getByRole('navigation', { name: 'Турнир прогнозов' });
+  const sort = upcoming.getByRole('radiogroup', { name: 'Сортировка прогнозов' });
+  const links = upcoming.locator('a[href^="/matches/"]');
+  await expect(tournaments.getByRole('link')).toHaveCount(7);
+  await tournaments.getByRole('link', { name: 'Лига чемпионов' }).click();
+  await expect(page).toHaveURL('/predictions?tab=upcoming&comp=cl');
+  await expect(links).toHaveCount(2);
+  await expect(upcoming.locator('a[href="/matches/900005"]')).toHaveCount(0);
+
+  await sort.getByRole('radio', { name: 'Уверенные' }).click();
+  await expect(page).toHaveURL('/predictions?tab=upcoming&comp=cl&sort=conf');
+  await page.reload();
+  await expect(sort.getByRole('radio', { name: 'Уверенные' })).toBeChecked();
+  await expect(
+    tournaments.getByRole('link', { name: 'Лига чемпионов' }),
+  ).toHaveAttribute('aria-current', 'page');
+
+  await tournaments.getByRole('link', { name: 'Ла Лига' }).click();
+  await expect(page).toHaveURL('/predictions?tab=upcoming&comp=pd&sort=conf');
+  await expect(
+    upcoming.getByText('В выбранном турнире нет матчей в ближайшие 7 дней'),
+  ).toBeVisible();
+  await upcoming.getByRole('link', { name: 'Показать все турниры' }).click();
+  await expect(page).toHaveURL('/predictions?tab=upcoming&sort=conf');
+  await expect(links).toHaveCount(5);
+  await expect(sort.getByRole('radio', { name: 'Уверенные' })).toBeChecked();
+
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+});
+
 test('keeps all prediction tabs accessible at 320 pixels', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 900 });
   await page.goto('/predictions?tab=method');

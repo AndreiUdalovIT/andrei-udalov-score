@@ -6,7 +6,9 @@ import { EmptyState } from '@/components/common/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 
 import { MatchFeedBoundary } from '../match-feed-boundary';
+import { UpcomingControls } from './upcoming-controls';
 import { UpcomingPredictions } from './upcoming-predictions';
+import { selectUpcoming, upcomingHref } from './upcoming-selection';
 
 export const metadata: Metadata = { title: 'Прогнозы' };
 
@@ -20,7 +22,9 @@ const predictionTabs = [
 async function PredictionsContent({
   searchParams,
 }: Pick<PageProps<'/predictions'>, 'searchParams'>) {
-  const { tab } = await searchParams;
+  const query = await searchParams;
+  const { tab } = query;
+  const upcoming = selectUpcoming(query);
   const activeTab =
     predictionTabs.find(({ value }) => value === tab) ?? predictionTabs[0];
 
@@ -33,7 +37,11 @@ async function PredictionsContent({
         {predictionTabs.map(({ value, label }) => (
           <Link
             key={value}
-            href={`/predictions?tab=${value}`}
+            href={
+              value === 'upcoming' && activeTab.value === 'upcoming'
+                ? upcomingHref(upcoming)
+                : `/predictions?tab=${value}`
+            }
             aria-current={activeTab.value === value ? 'page' : undefined}
             prefetch={false}
             scroll={false}
@@ -53,19 +61,25 @@ async function PredictionsContent({
           {activeTab.value === 'upcoming' ? 'Матчи на 7 дней' : activeTab.label}
         </h2>
         {activeTab.value === 'upcoming' ? (
-          <MatchFeedBoundary title="Не удалось загрузить прогнозы">
-            <Suspense
-              fallback={
-                <Skeleton
-                  role="status"
-                  aria-label="Загрузка ближайших матчей"
-                  className="h-42 rounded-lg"
-                />
-              }
+          <>
+            <UpcomingControls selection={upcoming} />
+            <MatchFeedBoundary
+              key={upcomingHref(upcoming)}
+              title="Не удалось загрузить прогнозы"
             >
-              <UpcomingPredictions />
-            </Suspense>
-          </MatchFeedBoundary>
+              <Suspense
+                fallback={
+                  <Skeleton
+                    role="status"
+                    aria-label="Загрузка ближайших матчей"
+                    className="h-42 rounded-lg"
+                  />
+                }
+              >
+                <UpcomingPredictions selection={upcoming} />
+              </Suspense>
+            </MatchFeedBoundary>
+          </>
         ) : (
           <EmptyState title="Раздел в разработке" />
         )}

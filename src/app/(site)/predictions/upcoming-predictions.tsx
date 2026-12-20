@@ -1,9 +1,11 @@
 import { cookies } from 'next/headers';
+import Link from 'next/link';
 import { connection } from 'next/server';
 
 import { EmptyState } from '@/components/common/empty-state';
 import { MatchRow } from '@/components/football/match-row';
 import { PredictionLegend } from '@/components/football/prediction-legend';
+import { Button } from '@/components/ui/button';
 import { competitionConfig, siteCompetitionCodes } from '@/lib/config/competitions';
 import {
   browserTimeZoneCookie,
@@ -14,6 +16,11 @@ import {
 import { plural } from '@/lib/utils/plural';
 
 import { BrowserTimeZone } from '../browser-time-zone';
+import {
+  sortUpcomingFixtures,
+  upcomingHref,
+  type UpcomingSelection,
+} from './upcoming-selection';
 
 const matchForms = ['матч', 'матча', 'матчей'] as const;
 
@@ -24,7 +31,11 @@ const dateLabel = new Intl.DateTimeFormat('ru-RU', {
   timeZone: 'UTC',
 });
 
-export async function UpcomingPredictions() {
+export async function UpcomingPredictions({
+  selection,
+}: {
+  selection: UpcomingSelection;
+}) {
   if (!process.env.DATABASE_URL) {
     return <EmptyState title="Данные матчей недоступны" />;
   }
@@ -49,7 +60,9 @@ export async function UpcomingPredictions() {
     (match) =>
       (match.status === 'SCHEDULED' || match.status === 'TIMED') &&
       match.utcDate >= now &&
-      formatter.format(match.utcDate) < endDay,
+      formatter.format(match.utcDate) < endDay &&
+      (selection.competition === null ||
+        match.competition.code === selection.competition),
   );
 
   const byDay = Map.groupBy(matches, (match) => formatter.format(match.utcDate));
@@ -59,7 +72,26 @@ export async function UpcomingPredictions() {
     <div className="min-w-0 space-y-3">
       <BrowserTimeZone stored={stored} />
       {matches.length === 0 ? (
-        <EmptyState title="В ближайшие 7 дней матчей нет" />
+        <EmptyState
+          title={
+            selection.competition
+              ? 'В выбранном турнире нет матчей в ближайшие 7 дней'
+              : 'В ближайшие 7 дней матчей нет'
+          }
+          actions={
+            selection.competition && (
+              <Button asChild size="lg" variant="outline">
+                <Link
+                  href={upcomingHref({ ...selection, competition: null })}
+                  prefetch={false}
+                  scroll={false}
+                >
+                  Показать все турниры
+                </Link>
+              </Button>
+            )
+          }
+        />
       ) : (
         <>
           <p className="text-body-sm text-muted-foreground">
@@ -88,7 +120,7 @@ export async function UpcomingPredictions() {
                 </span>
               </h3>
               <ul className="divide-y divide-border">
-                {fixtures.map((match) => {
+                {sortUpcomingFixtures(fixtures, selection.sort).map((match) => {
                   const code = siteCompetitionCodes.find(
                     (candidate) => candidate === match.competition.code,
                   );

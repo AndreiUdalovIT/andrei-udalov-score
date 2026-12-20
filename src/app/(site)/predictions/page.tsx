@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/common/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 
 import { MatchFeedBoundary } from '../match-feed-boundary';
+import { SeasonPredictions, seasonHref } from './season-predictions';
 import { UpcomingControls } from './upcoming-controls';
 import { UpcomingPredictions } from './upcoming-predictions';
 import { selectUpcoming, upcomingHref } from './upcoming-selection';
@@ -25,8 +26,15 @@ async function PredictionsContent({
   const query = await searchParams;
   const { tab } = query;
   const upcoming = selectUpcoming(query);
+  const seasonCompetition = upcoming.competition ?? 'PL';
   const activeTab =
     predictionTabs.find(({ value }) => value === tab) ?? predictionTabs[0];
+  const activeHref = {
+    upcoming: upcomingHref(upcoming),
+    season: seasonHref(seasonCompetition),
+    accuracy: '/predictions?tab=accuracy',
+    method: '/predictions?tab=method',
+  }[activeTab.value];
 
   return (
     <div className="min-w-0 space-y-4">
@@ -38,9 +46,7 @@ async function PredictionsContent({
           <Link
             key={value}
             href={
-              value === 'upcoming' && activeTab.value === 'upcoming'
-                ? upcomingHref(upcoming)
-                : `/predictions?tab=${value}`
+              value === activeTab.value ? activeHref : `/predictions?tab=${value}`
             }
             aria-current={activeTab.value === value ? 'page' : undefined}
             prefetch={false}
@@ -80,6 +86,8 @@ async function PredictionsContent({
               </Suspense>
             </MatchFeedBoundary>
           </>
+        ) : activeTab.value === 'season' ? (
+          <SeasonPredictions competition={seasonCompetition} />
         ) : (
           <EmptyState title="Раздел в разработке" />
         )}

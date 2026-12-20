@@ -1,15 +1,10 @@
 import { Check, ChevronDown } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound, unstable_rethrow } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 
-import { EmptyState } from '@/components/common/empty-state';
-import { SeasonForecastPanel } from '@/components/football/season-forecast-panel';
-import {
-  SeasonForecastUnavailable,
-  SeasonForecastUpdateNotice,
-} from '@/components/football/season-forecast-unavailable';
+import { PublishedSeasonForecast } from '@/components/football/published-season-forecast';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -25,7 +20,6 @@ import {
   competitionConfig,
   findSiteCompetitionBySlug,
   siteCompetitionCodes,
-  type SiteCompetitionCode,
 } from '@/lib/config/competitions';
 import { isCalendarDay } from '@/lib/football/calendar-day';
 
@@ -38,45 +32,6 @@ import { LeagueMatches } from './league-matches';
 import { StandingsVenueControl } from './standings-venue-control';
 
 export const metadata: Metadata = { title: 'Лига' };
-
-async function PublishedSeasonForecast({ code }: { code: SiteCompetitionCode }) {
-  if (!process.env.DATABASE_URL) {
-    return <EmptyState title="Данные прогноза недоступны" />;
-  }
-
-  let published;
-  try {
-    const { getCurrentSeasonForecast } =
-      await import('@/server/queries/season-forecasts');
-    published = await getCurrentSeasonForecast(code);
-  } catch (error) {
-    unstable_rethrow(error);
-    console.error('season forecast could not be loaded');
-    return <EmptyState title="Не удалось загрузить прогноз сезона" />;
-  }
-
-  if (published.status === 'unpublished') {
-    return (
-      <SeasonForecastUnavailable
-        competitionCode={code}
-        failure={published.failure}
-      />
-    );
-  }
-
-  return (
-    <div className="space-y-3">
-      {published.failure && (
-        <SeasonForecastUpdateNotice failure={published.failure} />
-      )}
-      <SeasonForecastPanel
-        key={published.id}
-        published={published.forecast}
-        teamsById={published.teamsById}
-      />
-    </div>
-  );
-}
 
 const defaultLeagueTab: CompetitionTab = 'table';
 

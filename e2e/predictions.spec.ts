@@ -144,6 +144,57 @@ test('filters tournaments, keeps the sort in the URL and allows resetting an emp
   ).toBeLessThanOrEqual(320);
 });
 
+test('shows the same published season forecast as the league and switches tournaments', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/predictions?tab=season');
+  const season = page.getByRole('region', { name: 'Прогноз сезона' });
+  const tournaments = season.getByRole('navigation', {
+    name: 'Турнир прогноза сезона',
+  });
+  await expect(tournaments.getByRole('link')).toHaveCount(6);
+  await expect(tournaments.getByRole('link', { name: 'АПЛ' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  const expectedPoints = season.getByRole('table', { name: 'Ожидаемые очки' });
+  await expect(
+    expectedPoints.getByRole('row', { name: /Northbridge/ }),
+  ).toContainText('71,8');
+  await expect(expectedPoints.getByRole('row', { name: /Westfield/ })).toContainText(
+    '63,2',
+  );
+  await expect(season.getByText('Показан предыдущий прогноз')).toBeVisible();
+
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+
+  await tournaments.getByRole('link', { name: 'Лига чемпионов' }).click();
+  await expect(page).toHaveURL('/predictions?tab=season&comp=cl');
+  await expect(
+    season.getByText('Опубликованного прогноза на этот сезон пока нет'),
+  ).toBeVisible();
+  await expect(expectedPoints).toHaveCount(0);
+  await page.reload();
+  await expect(
+    tournaments.getByRole('link', { name: 'Лига чемпионов' }),
+  ).toHaveAttribute('aria-current', 'page');
+  await tournaments.getByRole('link', { name: 'АПЛ' }).click();
+  await expect(page).toHaveURL('/predictions?tab=season');
+  await expect(
+    expectedPoints.getByRole('row', { name: /Northbridge/ }),
+  ).toContainText('71,8');
+
+  await page.goto('/leagues/pl?tab=forecast');
+  const leagueForecast = page.getByRole('table', { name: 'Ожидаемые очки' });
+  await expect(
+    leagueForecast.getByRole('row', { name: /Northbridge/ }),
+  ).toContainText('71,8');
+  await expect(page.getByText('Показан предыдущий прогноз')).toBeVisible();
+});
+
 test('keeps all prediction tabs accessible at 320 pixels', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 900 });
   await page.goto('/predictions?tab=method');

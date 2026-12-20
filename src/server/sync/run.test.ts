@@ -2,6 +2,7 @@ import type { SQLWrapper } from 'drizzle-orm';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { SyncStageError } from './errors';
 import { runSync, SyncAlreadyRunningError } from './run';
 
 const mocks = vi.hoisted(() => ({
@@ -78,6 +79,27 @@ describe('sync run journal', () => {
       'error',
       4,
       'sync operation failed',
+      42,
+      'running',
+    ]);
+  });
+
+  it('records a sanitized stage failure and its request count', async () => {
+    const error = new SyncStageError(
+      'PL scorers',
+      new DOMException('Sensitive response details', 'TimeoutError'),
+    );
+    await expect(
+      runSync('light', ['PL'], async (requestCounter) => {
+        requestCounter.count = 6;
+        throw error;
+      }),
+    ).rejects.toBe(error);
+
+    expect(getQuery(1).params).toEqual([
+      'error',
+      6,
+      'PL scorers: football-data request timed out',
       42,
       'running',
     ]);

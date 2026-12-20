@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util';
 import { loadEnvConfig } from '@next/env';
 
 import { parseCompetitionOptions } from './command-options';
+import { describeSyncError } from './errors';
 
 const USAGE =
   'Usage: pnpm sync:light --competition CODE [--competition CODE ...]\n' +
@@ -71,10 +72,13 @@ export async function runLightCommand(args: string[]) {
     return 0;
   } catch (error) {
     // Import and environment errors can also contain connection details.
+    const description = describeSyncError(error);
     console.error(
       error instanceof Error && error.name === 'SyncAlreadyRunningError'
         ? 'Another sync run is already running. Check the sync run journal.'
-        : 'Light sync failed. Check DATABASE_URL, FOOTBALL_DATA_TOKEN and API access.',
+        : description
+          ? `Light sync failed: ${description}`
+          : 'Light sync failed. Check DATABASE_URL, FOOTBALL_DATA_TOKEN and API access.',
     );
     return 1;
   }

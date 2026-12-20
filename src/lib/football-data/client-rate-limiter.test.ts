@@ -144,9 +144,16 @@ describe('football-data client rate limiting', () => {
     await vi.advanceTimersByTimeAsync(49);
     expect(signal?.aborted).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
+    expect(signal?.aborted).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(5_949);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(6_050);
 
     await assertion;
-    expect(signal?.aborted).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
     expect(vi.getTimerCount()).toBe(0);
   });
 });

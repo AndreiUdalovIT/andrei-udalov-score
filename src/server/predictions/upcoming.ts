@@ -12,6 +12,7 @@ import { strengthModelOptions } from '@/lib/config/model-strengths';
 import { db } from '../db/client';
 import { competitions, matches } from '../db/schema';
 import { loadCompetitionStrengths } from '../queries/strengths';
+import { withSyncStage } from '../sync/errors';
 import { loadChampionsLeagueDomesticInputs } from './cl-domestic';
 import { calculateFixtureForecast } from './fixture-forecast';
 import { publishPrediction } from './publish';
@@ -161,11 +162,13 @@ export async function publishSyncedPredictions(
     );
     if (code === undefined) continue;
 
-    await publishUpcomingPredictions(code, competition.season, {
-      dataCutoff,
-      until,
-      signal,
-    });
+    await withSyncStage(`${code} predictions`, signal, () =>
+      publishUpcomingPredictions(code, competition.season, {
+        dataCutoff,
+        until,
+        signal,
+      }),
+    );
   }
   signal?.throwIfAborted();
 }

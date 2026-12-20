@@ -8,6 +8,7 @@ import { db } from '../db/client';
 import { syncRuns, type SyncMode, type SyncStatus } from '../db/schema';
 
 import { parseCompetitionOptions } from './command-options';
+import { describeSyncError } from './errors';
 
 export class SyncAlreadyRunningError extends Error {
   constructor() {
@@ -20,6 +21,7 @@ async function finishRun(
   runId: number,
   status: Exclude<SyncStatus, 'running'>,
   requests: number,
+  errorMessage: string | null,
 ) {
   try {
     const [savedRuns] = await db.batch([
@@ -29,7 +31,7 @@ async function finishRun(
           status,
           finishedAt: sql`now()`,
           requests,
-          error: status === 'error' ? 'sync operation failed' : null,
+          error: errorMessage,
         })
         .where(and(eq(syncRuns.id, runId), eq(syncRuns.status, 'running')))
         .returning({ id: syncRuns.id }),
@@ -84,10 +86,15 @@ export async function runSync<T>(
   try {
     result = await task(requestCounter);
   } catch (error) {
-    await finishRun(runId, 'error', requestCounter.count);
+    await finishRun(
+      runId,
+      'error',
+      requestCounter.count,
+      describeSyncError(error) ?? 'sync operation failed',
+    );
     throw error;
   }
 
-  await finishRun(runId, 'ok', requestCounter.count);
+  await finishRun(runId, 'ok', requestCounter.count, null);
   return result;
 }

@@ -63,7 +63,8 @@ function UnexpectedMatchRow({
         className="grid min-w-0 gap-2 px-3 py-3 transition-colors hover:bg-muted
           focus-visible:outline-2 focus-visible:-outline-offset-2
           focus-visible:outline-ring sm:px-4
-          md:grid-cols-[minmax(0,1fr)_minmax(0,2.4fr)_auto] md:items-center md:gap-4"
+          md:grid-cols-[minmax(0,1fr)_minmax(0,2.4fr)_minmax(0,1fr)] md:items-center
+          md:gap-4"
       >
         <span
           className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption

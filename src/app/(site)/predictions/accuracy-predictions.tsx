@@ -5,7 +5,9 @@ import { LocalTime } from '@/components/common/local-time';
 import { Skeleton } from '@/components/ui/skeleton';
 
 import { MatchFeedBoundary } from '../match-feed-boundary';
+import { AccuracyCalibration } from './accuracy-calibration';
 import { AccuracyControls } from './accuracy-controls';
+import { AccuracyOutcomeDistribution, AccuracyTopScores } from './accuracy-outcomes';
 import { accuracyHref, type AccuracySelection } from './accuracy-selection';
 
 const percent = new Intl.NumberFormat('ru-RU', {
@@ -97,6 +99,22 @@ async function AccuracyValues({ selection }: { selection: AccuracySelection }) {
           </div>
         ))}
       </dl>
+      <div
+        className="grid min-w-0 items-start gap-4
+          lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]"
+      >
+        <AccuracyCalibration
+          calibration={metrics.calibration}
+          overallCalibration={metrics.overallCalibration}
+        />
+        <div className="min-w-0 space-y-4">
+          <AccuracyOutcomeDistribution
+            distribution={metrics.outcomeDistribution}
+            sampleSize={sampleSize}
+          />
+          <AccuracyTopScores topThree={metrics.topThreeScore} />
+        </div>
+      </div>
     </div>
   );
 }

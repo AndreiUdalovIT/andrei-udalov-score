@@ -238,6 +238,54 @@ test('reports model accuracy and baselines for the selected period and tournamen
   await expect(accuracy.getByText('0,380', { exact: true })).toBeVisible();
 });
 
+test('shows calibration and outcome distributions from the scored forecasts', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/predictions?tab=accuracy&comp=pl');
+  const calibration = page.getByRole('region', { name: 'Калибровка' });
+  const plot = calibration.getByRole('group', { name: 'График калибровки' });
+  await expect(plot.getByRole('button')).toHaveCount(3);
+  const homeBin = plot.getByRole('button', { name: /Диапазон 50–60 %/ });
+  await homeBin.click();
+  await expect(homeBin).toHaveAttribute('aria-pressed', 'true');
+  await expect(
+    calibration.getByText('Диапазон 50–60 %', { exact: true }),
+  ).toBeVisible();
+
+  const scopes = calibration.getByRole('radiogroup', { name: 'Исходы калибровки' });
+  await scopes.getByRole('radio', { name: 'Х', exact: true }).click();
+  await expect(plot.getByRole('button')).toHaveCount(1);
+  await expect(plot.getByRole('button')).toHaveAccessibleName(
+    /модель 30\s*%, факт 0\s*%/,
+  );
+  await scopes.getByRole('radio', { name: 'Все', exact: true }).click();
+  await expect(plot.getByRole('button')).toHaveCount(3);
+
+  const outcomes = page.getByRole('region', { name: 'Распределение исходов' });
+  await expect(
+    outcomes.getByRole('img', {
+      name: /Выбор наиболее вероятного исхода: П1 100\s*%, Х 0\s*%, П2 0\s*%/,
+    }),
+  ).toBeVisible();
+  await expect(
+    outcomes.getByRole('img', {
+      name: /Средние вероятности модели: П1 50\s*%, Х 30\s*%, П2 20\s*%/,
+    }),
+  ).toBeVisible();
+  await expect(
+    outcomes.getByRole('img', {
+      name: /Фактические исходы: П1 100\s*%, Х 0\s*%, П2 0\s*%/,
+    }),
+  ).toBeVisible();
+
+  const topThree = page.getByRole('region', { name: 'Точный счёт' });
+  await expect(topThree.getByText('0 из 1', { exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+});
+
 test('keeps all prediction tabs accessible at 320 pixels', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 900 });
   await page.goto('/predictions?tab=method');

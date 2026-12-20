@@ -166,6 +166,10 @@ test('shows the same published season forecast as the league and switches tourna
     '63,2',
   );
   await expect(season.getByText('Показан предыдущий прогноз')).toBeVisible();
+  await expect(season.getByRole('button', { name: 'Пересчитать' })).toHaveCount(0);
+  await expect(
+    expectedPoints.getByRole('columnheader', { name: 'Пересчитано' }),
+  ).toHaveCount(0);
 
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
@@ -193,6 +197,10 @@ test('shows the same published season forecast as the league and switches tourna
     leagueForecast.getByRole('row', { name: /Northbridge/ }),
   ).toContainText('71,8');
   await expect(page.getByText('Показан предыдущий прогноз')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Пересчитать' })).toHaveCount(0);
+  await expect(
+    leagueForecast.getByRole('columnheader', { name: 'Пересчитано' }),
+  ).toHaveCount(0);
   await page.getByRole('link', { name: 'Как рассчитан прогноз сезона' }).click();
   await expect(page).toHaveURL('/predictions?tab=method#model-season');
   await expect(

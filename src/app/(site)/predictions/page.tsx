@@ -6,6 +6,8 @@ import { EmptyState } from '@/components/common/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 
 import { MatchFeedBoundary } from '../match-feed-boundary';
+import { AccuracyPredictions } from './accuracy-predictions';
+import { accuracyHref, selectAccuracy } from './accuracy-selection';
 import { SeasonPredictions, seasonHref } from './season-predictions';
 import { UpcomingControls } from './upcoming-controls';
 import { UpcomingPredictions } from './upcoming-predictions';
@@ -27,12 +29,13 @@ async function PredictionsContent({
   const { tab } = query;
   const upcoming = selectUpcoming(query);
   const seasonCompetition = upcoming.competition ?? 'PL';
+  const accuracy = selectAccuracy(query);
   const activeTab =
     predictionTabs.find(({ value }) => value === tab) ?? predictionTabs[0];
   const activeHref = {
     upcoming: upcomingHref(upcoming),
     season: seasonHref(seasonCompetition),
-    accuracy: '/predictions?tab=accuracy',
+    accuracy: accuracyHref(accuracy),
     method: '/predictions?tab=method',
   }[activeTab.value];
 
@@ -88,6 +91,8 @@ async function PredictionsContent({
           </>
         ) : activeTab.value === 'season' ? (
           <SeasonPredictions competition={seasonCompetition} />
+        ) : activeTab.value === 'accuracy' ? (
+          <AccuracyPredictions selection={accuracy} />
         ) : (
           <EmptyState title="Раздел в разработке" />
         )}

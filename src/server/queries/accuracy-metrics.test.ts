@@ -12,6 +12,7 @@ import { calculateMatchProbabilities } from '@/lib/model/match-probabilities';
 
 import * as schema from '../db/schema';
 import {
+  getSiteAccuracyReport,
   getSiteWeeklyAccuracy,
   getTeamSeasonAccuracy,
   loadMatchAccuracyReport,
@@ -501,6 +502,67 @@ describe('site weekly accuracy', () => {
       );
       expect(cacheLife).toHaveBeenCalledWith('minutes');
       expect(cacheTag).toHaveBeenCalledWith('football:matches');
+
+      const weekly = await getSiteAccuracyReport('d7', null);
+      expect(weekly.asOf).toEqual(before);
+      expect(weekly.summary).toMatchObject({
+        sampleSize: 3,
+        correctCount: 2,
+        metrics: { accuracy: 2 / 3, brierScore: result.metrics?.brierScore },
+      });
+      const leagueWeekly = await getSiteAccuracyReport('d7', 'PL');
+      expect(leagueWeekly.summary).toMatchObject({ sampleSize: 2, correctCount: 2 });
+      const leagueMonthly = await getSiteAccuracyReport('d30', 'PL');
+      expect(leagueMonthly.summary).toMatchObject({
+        sampleSize: 3,
+        correctCount: 2,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('uses the latest season of each competition independently for season reports', async () => {
+    await database.insert(schema.teamCompetitions).values([
+      { competitionId: 2021, season: 2019, teamId: 57 },
+      { competitionId: 2021, season: 2020, teamId: 57 },
+      { competitionId: 2001, season: 2019, teamId: 57 },
+    ]);
+    await database
+      .insert(schema.matchObservations)
+      .values([
+        observation(100, { season: 2020, homeGoals90: 2, awayGoals90: 1 }),
+        observation(101, { season: 2019 }),
+        observation(102, { competitionId: 2001, season: 2019 }),
+        observation(103, { competitionId: 2001, season: 2020 }),
+        observation(104, { season: 2020 }),
+      ]);
+    await database
+      .insert(schema.predictions)
+      .values([
+        prediction(100),
+        prediction(101),
+        prediction(102),
+        prediction(103),
+        prediction(104, { source: 'backtest', publishedAt: null }),
+      ]);
+
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(before);
+    try {
+      expect((await getSiteAccuracyReport('season', null)).summary).toMatchObject({
+        sampleSize: 2,
+        correctCount: 1,
+      });
+      expect((await getSiteAccuracyReport('season', 'CL')).summary).toMatchObject({
+        sampleSize: 1,
+        correctCount: 0,
+      });
+      expect((await getSiteAccuracyReport('season', 'PD')).summary).toEqual({
+        sampleSize: 0,
+        correctCount: 0,
+        metrics: null,
+      });
     } finally {
       vi.useRealTimers();
     }

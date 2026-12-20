@@ -19,6 +19,7 @@ import { assessPredictionResult } from '@/lib/model/prediction-result';
 import { footballCacheTags } from '../cache-tags';
 import { db } from '../db/client';
 import { competitions, matchObservations, predictions } from '../db/schema';
+import { getCompetitionSeasons } from './competitions';
 import { publishedPredictionOrder, publicPredictionVersions } from './predictions';
 
 const competitionCodes = Object.keys(competitionConfig) as CompetitionCode[];
@@ -49,6 +50,45 @@ export async function loadMatchAccuracyRows(
 export async function loadMatchAccuracyReport(scope: Readonly<MatchAccuracyScope>) {
   const sample = await loadMatchAccuracySample(scope);
   return { scope: sample.scope, summary: summarizeMatchAccuracy(sample.rows) };
+}
+
+export type SiteAccuracyPeriod = 'd7' | 'd30' | 'season';
+
+/** Evaluate the public prematch forecasts in the requested period and site competitions. */
+export async function getSiteAccuracyReport(
+  period: SiteAccuracyPeriod,
+  competition: SiteCompetitionCode | null,
+) {
+  'use cache';
+
+  const codes = competition === null ? siteCompetitionCodes : [competition];
+  cacheLife('minutes');
+  cacheTag(footballCacheTags.matches, ...codes.map(footballCacheTags.competition));
+
+  const asOf = new Date();
+  const common = { source: 'published' as const, until: asOf, resultsBefore: asOf };
+  const rows =
+    period === 'season'
+      ? (
+          await Promise.all(
+            codes.map(async (code) => {
+              const [season] = await getCompetitionSeasons(code);
+              if (season === undefined) return [];
+              return selectMatchAccuracyRows({
+                ...common,
+                competitionCodes: [code],
+                season,
+              });
+            }),
+          )
+        ).flat()
+      : await selectMatchAccuracyRows({
+          ...common,
+          competitionCodes: codes,
+          from: new Date(asOf.getTime() - (period === 'd7' ? 7 : 30) * 86_400_000),
+        });
+
+  return { asOf, summary: summarizeMatchAccuracy(rows) };
 }
 
 /** A rolling seven-day report for the forecasts shown across site competitions. */

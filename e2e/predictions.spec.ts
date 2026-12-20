@@ -195,6 +195,49 @@ test('shows the same published season forecast as the league and switches tourna
   await expect(page.getByText('Показан предыдущий прогноз')).toBeVisible();
 });
 
+test('reports model accuracy and baselines for the selected period and tournament', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/predictions?tab=accuracy');
+  const accuracy = page.getByRole('region', { name: 'Точность модели' });
+  const periods = accuracy.getByRole('radiogroup', { name: 'Период оценки' });
+  const tournaments = accuracy.getByRole('navigation', {
+    name: 'Турнир точности модели',
+  });
+
+  await expect(periods.getByRole('radio', { name: 'Сезон' })).toBeChecked();
+  await expect(tournaments.getByRole('link')).toHaveCount(7);
+  await expect(accuracy.getByText('Угадано исходов')).toBeVisible();
+  await expect(accuracy.getByText('из 1', { exact: true })).toBeVisible();
+  await expect(accuracy.getByText('0,380', { exact: true })).toBeVisible();
+  await expect(accuracy.getByText('0,667', { exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+
+  await tournaments.getByRole('link', { name: 'Лига чемпионов' }).click();
+  await expect(page).toHaveURL('/predictions?tab=accuracy&comp=cl');
+  await expect(
+    accuracy.getByText(
+      'За этот период ещё нет завершённых матчей с опубликованным прогнозом',
+    ),
+  ).toBeVisible();
+  await periods.getByRole('radio', { name: '7 дней' }).click();
+  await expect(page).toHaveURL('/predictions?tab=accuracy&comp=cl&period=d7');
+  await page.reload();
+  await expect(periods.getByRole('radio', { name: '7 дней' })).toBeChecked();
+  await expect(
+    tournaments.getByRole('link', { name: 'Лига чемпионов' }),
+  ).toHaveAttribute('aria-current', 'page');
+
+  await tournaments.getByRole('link', { name: 'АПЛ' }).click();
+  await expect(page).toHaveURL('/predictions?tab=accuracy&comp=pl&period=d7');
+  await periods.getByRole('radio', { name: 'Сезон' }).click();
+  await expect(page).toHaveURL('/predictions?tab=accuracy&comp=pl');
+  await expect(accuracy.getByText('0,380', { exact: true })).toBeVisible();
+});
+
 test('keeps all prediction tabs accessible at 320 pixels', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 900 });
   await page.goto('/predictions?tab=method');

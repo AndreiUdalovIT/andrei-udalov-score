@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 
+import { FavoriteTeamsHydration } from '@/components/football/favorite-teams-hydration';
+
 import { BottomTabBar } from './bottom-tab-bar';
 import { Footer } from './footer';
 import { Header } from './header';
@@ -21,6 +23,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
       >
         Перейти к содержимому
       </a>
+      <FavoriteTeamsHydration />
       <Header />
       {/* `tabIndex={-1}` lets the skip link move focus here, not just scroll. */}
       <main

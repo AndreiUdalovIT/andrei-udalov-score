@@ -7,6 +7,7 @@ import {
   siteCompetitionCodes,
   type SiteCompetitionCode,
 } from '@/lib/config/competitions';
+import { safeLocalStorage } from '@/lib/storage/safe-local-storage';
 
 import type { SearchIndex, SearchResult } from './search-index';
 
@@ -105,30 +106,7 @@ export const useSearchHistory = create<SearchHistoryState>()(
             ? parseRecentSearches(saved.recent)
             : current.recent,
       }),
-      // Search should still work when private browsing or storage quotas block local storage.
-      storage: createJSONStorage(() => ({
-        getItem(name) {
-          try {
-            return window.localStorage.getItem(name);
-          } catch {
-            return null;
-          }
-        },
-        setItem(name, value) {
-          try {
-            window.localStorage.setItem(name, value);
-          } catch {
-            // Keep the in-memory history.
-          }
-        },
-        removeItem(name) {
-          try {
-            window.localStorage.removeItem(name);
-          } catch {
-            // The in-memory history can still be cleared.
-          }
-        },
-      })),
+      storage: createJSONStorage(() => safeLocalStorage),
     },
   ),
 );

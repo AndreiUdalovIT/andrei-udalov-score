@@ -20,8 +20,8 @@ export function SearchField({ className }: { className?: string }) {
       aria-keyshortcuts="Control+K Meta+K"
       onClick={(event) => openSearch(event.currentTarget)}
       className={cn(
-        `h-9 min-w-45 flex-[0_1_280px] items-center gap-2 rounded-md border bg-card
-        pr-1.5 pl-3 text-body-sm text-muted-foreground outline-none
+        `h-9 min-w-45 flex-[0_1_280px] cursor-pointer items-center gap-2 rounded-md
+        border bg-card pr-1.5 pl-3 text-body-sm text-muted-foreground outline-none
         hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50`,
         className,
       )}
@@ -59,7 +59,12 @@ export function SearchIconButton({
       aria-expanded={open}
       aria-keyshortcuts="Control+K Meta+K"
       onClick={(event) => openSearch(event.currentTarget)}
-      className={cn(!mobile && 'bg-card', mobile && 'text-foreground', className)}
+      className={cn(
+        'cursor-pointer',
+        !mobile && 'bg-card',
+        mobile && 'text-foreground',
+        className,
+      )}
     >
       <Search aria-hidden="true" />
     </Button>

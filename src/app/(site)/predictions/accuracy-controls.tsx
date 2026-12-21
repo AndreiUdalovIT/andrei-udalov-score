@@ -6,10 +6,10 @@ import {
   SegmentedControl,
   type SegmentOption,
 } from '@/components/common/segmented-control';
+import { TournamentNavigation } from '@/components/football/tournament-navigation';
 import type { SiteAccuracyPeriod } from '@/server/queries/accuracy-metrics';
 
 import { accuracyHref, type AccuracySelection } from './accuracy-selection';
-import { PredictionTournamentNavigation } from './prediction-tournament-navigation';
 
 const periods: readonly SegmentOption<SiteAccuracyPeriod>[] = [
   { value: 'd7', label: '7 дней' },
@@ -32,7 +32,7 @@ export function AccuracyControls({ selection }: { selection: AccuracySelection }
         className="max-w-full flex-wrap [&_[role=radio]]:px-2.5
           sm:[&_[role=radio]]:px-3.5"
       />
-      <PredictionTournamentNavigation
+      <TournamentNavigation
         label="Турнир точности модели"
         competition={selection.competition}
         includeAll

@@ -1,13 +1,12 @@
 import { Suspense } from 'react';
 
 import { PublishedSeasonForecast } from '@/components/football/published-season-forecast';
+import { TournamentNavigation } from '@/components/football/tournament-navigation';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   competitionConfig,
   type SiteCompetitionCode,
 } from '@/lib/config/competitions';
-
-import { PredictionTournamentNavigation } from './prediction-tournament-navigation';
 
 export function seasonHref(competition: SiteCompetitionCode | null): string {
   const params = new URLSearchParams({ tab: 'season' });
@@ -24,7 +23,7 @@ export function SeasonPredictions({
 }) {
   return (
     <div className="min-w-0 space-y-3">
-      <PredictionTournamentNavigation
+      <TournamentNavigation
         label="Турнир прогноза сезона"
         competition={competition}
         hrefFor={seasonHref}

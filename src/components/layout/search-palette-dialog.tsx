@@ -1,0 +1,219 @@
+'use client';
+
+import { ChevronRight, X } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useRef } from 'react';
+
+import { TeamLogo } from '@/components/football/team-logo';
+import { Button } from '@/components/ui/button';
+import {
+  Command,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandShortcut,
+} from '@/components/ui/command';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { competitionConfig } from '@/lib/config/competitions';
+import {
+  findSearchResults,
+  type SearchIndex,
+  type SearchResult,
+} from '@/lib/football/search-index';
+
+export type SearchLoadState =
+  { status: 'idle' | 'loading' | 'error' } | { status: 'ready'; index: SearchIndex };
+
+function SearchResultItem({
+  result,
+  onSelect,
+}: {
+  result: SearchResult;
+  onSelect: () => void;
+}) {
+  const team = result.kind === 'team';
+  const label = team ? result.shortName : competitionConfig[result.code].label;
+  const subtitle = team
+    ? [
+        result.name !== result.shortName ? result.name : null,
+        result.competitions.length
+          ? result.competitions
+              .map((code) => competitionConfig[code].label)
+              .join(' · ')
+          : 'Вне текущих турниров',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : result.name;
+  return (
+    <CommandItem
+      value={team ? `team-${result.id}` : `competition-${result.code}`}
+      onSelect={onSelect}
+      className="min-h-13 cursor-pointer gap-3 px-3 py-2"
+    >
+      <TeamLogo src={team ? result.crest : result.emblem} name={label} size={28} />
+      <span className="min-w-0 flex-1" title={subtitle}>
+        <span className="block truncate text-body font-medium">{label}</span>
+        <span className="block truncate text-caption text-muted-foreground">
+          {subtitle}
+        </span>
+      </span>
+      <CommandShortcut>
+        <ChevronRight aria-hidden="true" className="size-4" />
+      </CommandShortcut>
+    </CommandItem>
+  );
+}
+
+export function SearchPaletteDialog({
+  open,
+  onOpenChange,
+  query,
+  onQueryChange,
+  load,
+  onRetry,
+  onCloseAutoFocus,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  query: string;
+  onQueryChange: (query: string) => void;
+  load: SearchLoadState;
+  onRetry: () => void;
+  onCloseAutoFocus: (event: Event) => void;
+}) {
+  const router = useRouter();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const hasQuery = query.trim().length > 0;
+  const results: SearchResult[] =
+    load.status === 'ready'
+      ? hasQuery
+        ? findSearchResults(load.index, query)
+        : load.index.competitions.map((competition) => ({
+            ...competition,
+            kind: 'competition',
+          }))
+      : [];
+
+  function select(result: SearchResult) {
+    onOpenChange(false);
+    router.push(
+      result.kind === 'team'
+        ? `/teams/${result.id}`
+        : `/leagues/${competitionConfig[result.code].slug}`,
+    );
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        showCloseButton={false}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          inputRef.current?.focus({ preventScroll: true });
+        }}
+        onCloseAutoFocus={onCloseAutoFocus}
+        className="top-0 left-0 flex h-dvh max-w-none translate-x-0 translate-y-0
+          flex-col gap-0 rounded-none bg-background p-0 pt-[env(safe-area-inset-top)]
+          pb-[env(safe-area-inset-bottom)] ring-0 sm:max-w-none lg:top-[12dvh]
+          lg:left-1/2 lg:h-auto lg:max-h-[76dvh] lg:max-w-xl lg:-translate-x-1/2
+          lg:rounded-xl lg:bg-popover lg:pt-0 lg:pb-0 lg:ring-1
+          data-open:animate-none data-closed:animate-none"
+      >
+        <div className="flex items-center justify-between gap-2 px-4 pt-3">
+          <DialogTitle className="text-h2 font-semibold">
+            Поиск команд и лиг
+          </DialogTitle>
+          <DialogClose asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-lg"
+              aria-label="Закрыть поиск"
+            >
+              <X aria-hidden="true" />
+            </Button>
+          </DialogClose>
+        </div>
+        <DialogDescription className="sr-only">
+          Введите название команды, лиги или сокращение.
+        </DialogDescription>
+        <Command
+          label="Поиск команды или лиги"
+          shouldFilter={false}
+          loop
+          className="min-h-0 flex-1 rounded-none! bg-transparent p-0
+            [&_[data-slot=command-input-wrapper]]:px-4
+            [&_[data-slot=input-group]]:h-11!"
+        >
+          <CommandInput
+            ref={inputRef}
+            value={query}
+            onValueChange={onQueryChange}
+            placeholder="Название или сокращение"
+            className="text-base lg:text-body"
+          />
+          <CommandList
+            label="Результаты поиска"
+            className="max-h-none min-h-0 flex-1 overscroll-contain px-2 pt-2 pb-3
+              lg:max-h-[min(60dvh,26rem)]"
+          >
+            {load.status === 'idle' || load.status === 'loading' ? (
+              <p
+                role="status"
+                className="px-3 py-6 text-center text-body-sm text-muted-foreground"
+              >
+                Загрузка поиска…
+              </p>
+            ) : load.status === 'error' ? (
+              <div className="space-y-3 px-3 py-6 text-center">
+                <p role="alert" className="text-body-sm text-muted-foreground">
+                  Не удалось загрузить поиск
+                </p>
+                <Button type="button" variant="outline" size="lg" onClick={onRetry}>
+                  Повторить
+                </Button>
+              </div>
+            ) : results.length === 0 ? (
+              <p
+                role="status"
+                className="px-3 py-6 text-center text-body-sm text-muted-foreground"
+              >
+                Ничего не найдено
+              </p>
+            ) : (
+              <CommandGroup heading={hasQuery ? 'Результаты' : 'Турниры'}>
+                {results.map((result) => (
+                  <SearchResultItem
+                    key={
+                      result.kind === 'team'
+                        ? `team-${result.id}`
+                        : `competition-${result.code}`
+                    }
+                    result={result}
+                    onSelect={() => select(result)}
+                  />
+                ))}
+              </CommandGroup>
+            )}
+          </CommandList>
+        </Command>
+        <div
+          className="hidden flex-wrap gap-3 border-t border-border px-4 py-2
+            text-caption text-muted-foreground lg:flex"
+        >
+          <span>↑ ↓ выбор</span>
+          <span>Enter открыть</span>
+          <span>Esc закрыть</span>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

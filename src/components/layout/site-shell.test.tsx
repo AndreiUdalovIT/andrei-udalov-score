@@ -4,7 +4,10 @@ import { expect, it, vi } from 'vitest';
 
 import { SiteShell } from './site-shell';
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/' }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/',
+  useRouter: () => ({ push: vi.fn() }),
+}));
 vi.mock('./site-sync', async () => {
   const { Logo } = await import('./logo');
   return {

@@ -9,17 +9,17 @@ for (const colorScheme of ['light', 'dark'] as const) {
         page,
       }) => {
         await page.setViewportSize({ width, height: 900 });
-        await page.goto('/');
+        await page.goto('/dev/kit/toast');
         await expect(page.locator('html')).toHaveClass(
           new RegExp(`\\b${colorScheme}\\b`),
         );
 
         const navigation = page.getByRole('navigation', { name: 'Разделы' });
         await expect(navigation).toBeVisible();
-        await page.getByRole('button', { name: /Поиск команд и лиг/ }).click();
+        await page.getByRole('button', { name: 'Toast', exact: true }).click();
 
         const toast = page.getByRole('listitem').filter({
-          hasText: 'Поиск команд и лиг появится на этапе 4',
+          hasText: '«Inter» убран из избранного',
         });
         await expect(toast).toBeVisible();
         await expect(toast).toBeInViewport();

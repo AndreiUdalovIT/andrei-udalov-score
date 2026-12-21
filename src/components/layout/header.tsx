@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Logo } from './logo';
 import { NavLinks, NavMenu } from './nav-links';
 import { SearchField, SearchIconButton } from './search-button';
+import { SearchPaletteProvider } from './search-palette';
 import { SiteSyncIndicator, SiteSyncLogo } from './site-sync';
 import { ThemeToggle } from './theme-toggle';
 
@@ -18,7 +19,7 @@ import { ThemeToggle } from './theme-toggle';
  */
 export function Header() {
   return (
-    <>
+    <SearchPaletteProvider>
       <header className="sticky top-0 z-20 hidden border-b bg-background lg:block">
         <div
           className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-8 nav:gap-6"
@@ -55,6 +56,6 @@ export function Header() {
         </Suspense>
         <SearchIconButton mobile />
       </header>
-    </>
+    </SearchPaletteProvider>
   );
 }

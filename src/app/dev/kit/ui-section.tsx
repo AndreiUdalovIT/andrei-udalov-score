@@ -2,7 +2,6 @@
 
 import { CalendarDays, ChevronDown, Search, Star } from 'lucide-react';
 import { useState } from 'react';
-import { toast } from 'sonner';
 
 import { Chips } from '@/components/common/chips';
 import { EmptyState } from '@/components/common/empty-state';
@@ -59,6 +58,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 import { Demo, Section } from './section';
+import { ToastDemo } from './toast-demo';
 
 const VENUES = [
   { value: 'all', label: 'Все' },
@@ -252,17 +252,7 @@ export function UiSection() {
               </DropdownMenuContent>
             </DropdownMenu>
 
-            <Button
-              variant="outline"
-              onClick={() =>
-                toast('«Inter» убран из избранного', {
-                  duration: 5000,
-                  action: { label: 'Вернуть', onClick: () => {} },
-                })
-              }
-            >
-              Toast
-            </Button>
+            <ToastDemo />
           </Demo>
 
           <Demo label="Command · основа палитры Ctrl K">

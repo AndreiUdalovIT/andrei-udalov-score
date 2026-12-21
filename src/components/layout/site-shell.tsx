@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { FavoriteTeamsHydration } from '@/components/football/favorite-teams-hydration';
+import { SearchIndexProvider } from '@/components/football/search-index-provider';
 
 import { BottomTabBar } from './bottom-tab-bar';
 import { Footer } from './footer';
@@ -12,7 +13,7 @@ import { Header } from './header';
  */
 export function SiteShell({ children }: { children: ReactNode }) {
   return (
-    <>
+    <SearchIndexProvider>
       {/* First stop for the keyboard: skips the header straight to the content.
           Padding sits under `focus:` too, since `not-sr-only` resets it. */}
       <a
@@ -36,6 +37,6 @@ export function SiteShell({ children }: { children: ReactNode }) {
       </main>
       <Footer />
       <BottomTabBar />
-    </>
+    </SearchIndexProvider>
   );
 }

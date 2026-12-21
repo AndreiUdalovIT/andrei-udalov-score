@@ -10,10 +10,11 @@ import {
   type ReactNode,
 } from 'react';
 
+import { useSearchIndex } from '@/components/football/search-index-provider';
 import { useSearchHistory } from '@/lib/football/search-history';
-import type { SearchIndex, SearchResult } from '@/lib/football/search-index';
+import type { SearchResult } from '@/lib/football/search-index';
 
-import { SearchPaletteDialog, type SearchLoadState } from './search-palette-dialog';
+import { SearchPaletteDialog } from './search-palette-dialog';
 
 const SearchPaletteContext = createContext<{
   open: boolean;
@@ -30,41 +31,8 @@ export function SearchPaletteProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [actionTarget, setActionTarget] = useState<SearchResult | null>(null);
-  const [load, setLoad] = useState<SearchLoadState>({ status: 'idle' });
-  const request = useRef<AbortController | null>(null);
+  const { load, loadIndex } = useSearchIndex();
   const focusBeforeOpen = useRef<HTMLElement | null>(null);
-
-  const loadIndex = useCallback(async () => {
-    if (request.current) return;
-    const controller = new AbortController();
-    request.current = controller;
-    setLoad({ status: 'loading' });
-
-    try {
-      const response = await fetch('/api/search', {
-        signal: controller.signal,
-        cache: 'no-store',
-      });
-      if (!response.ok) throw new Error('search unavailable');
-      const index: SearchIndex = await response.json();
-      if (!Array.isArray(index.teams) || !Array.isArray(index.competitions)) {
-        throw new Error('invalid search index');
-      }
-      if (!controller.signal.aborted) setLoad({ status: 'ready', index });
-    } catch {
-      if (!controller.signal.aborted) setLoad({ status: 'error' });
-    } finally {
-      if (request.current === controller) request.current = null;
-    }
-  }, []);
-
-  useEffect(
-    () => () => {
-      request.current?.abort();
-      request.current = null;
-    },
-    [],
-  );
 
   const openSearch = useCallback(
     (trigger?: HTMLElement) => {

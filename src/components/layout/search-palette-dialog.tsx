@@ -4,6 +4,7 @@ import { ChevronRight, Ellipsis, Trash2, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useRef } from 'react';
 
+import type { SearchLoadState } from '@/components/football/search-index-provider';
 import { TeamLogo } from '@/components/football/team-logo';
 import { Button } from '@/components/ui/button';
 import {
@@ -27,16 +28,9 @@ import {
   searchResultKey,
   useSearchHistory,
 } from '@/lib/football/search-history';
-import {
-  findSearchResults,
-  type SearchIndex,
-  type SearchResult,
-} from '@/lib/football/search-index';
+import { findSearchResults, type SearchResult } from '@/lib/football/search-index';
 
 import { SearchPaletteActions } from './search-palette-actions';
-
-export type SearchLoadState =
-  { status: 'idle' | 'loading' | 'error' } | { status: 'ready'; index: SearchIndex };
 
 function SearchResultItem({
   result,

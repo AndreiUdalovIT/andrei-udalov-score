@@ -123,3 +123,42 @@ test('retries search when its index is unavailable', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Повторить' }).click();
   await expect(dialog.getByRole('option', { name: /АПЛ/ })).toBeVisible();
 });
+
+test('restores recent searches after reload, deduplicates results and clears history', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const trigger = page.getByRole('button', { name: 'Поиск команд и лиг' });
+  const dialog = page.getByRole('dialog', { name: 'Поиск команд и лиг' });
+  const input = dialog.getByRole('combobox', { name: 'Поиск команды или лиги' });
+
+  await trigger.click();
+  await input.fill('NOR');
+  await dialog.getByRole('option', { name: /Northbridge/ }).click();
+  await expect(page).toHaveURL('/teams/901');
+  await trigger.click();
+  await dialog.getByRole('option', { name: /^АПЛ/ }).click();
+  await expect(page).toHaveURL('/leagues/pl');
+
+  await page.reload();
+  await trigger.click();
+  const recent = dialog.getByRole('group', { name: 'Недавние' });
+  const popular = dialog.getByRole('group', { name: 'Популярные турниры' });
+  await expect(recent.getByRole('option').nth(0)).toContainText('АПЛ');
+  await expect(recent.getByRole('option').nth(1)).toContainText('Northbridge');
+  await expect(popular.getByRole('option', { name: /АПЛ/ })).toHaveCount(0);
+
+  await recent.getByRole('option', { name: /Northbridge/ }).click();
+  await expect(page).toHaveURL('/teams/901');
+  await trigger.click();
+  await expect(recent.getByRole('option').nth(0)).toContainText('Northbridge');
+  await expect(recent.getByRole('option', { name: /Northbridge/ })).toHaveCount(1);
+
+  await recent.getByRole('option', { name: 'Очистить историю' }).click();
+  await expect(recent).toHaveCount(0);
+  await expect(popular.getByRole('option')).toHaveCount(6);
+  await page.reload();
+  await trigger.click();
+  await expect(popular.getByRole('option')).toHaveCount(6);
+  await expect(recent).toHaveCount(0);
+});

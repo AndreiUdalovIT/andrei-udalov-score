@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 
+import { useSearchHistory } from '@/lib/football/search-history';
 import type { SearchIndex } from '@/lib/football/search-index';
 
 import { SearchPaletteDialog, type SearchLoadState } from './search-palette-dialog';
@@ -72,6 +73,9 @@ export function SearchPaletteProvider({ children }: { children: ReactNode }) {
         (document.activeElement instanceof HTMLElement
           ? document.activeElement
           : null);
+      if (!useSearchHistory.persist.hasHydrated()) {
+        void useSearchHistory.persist.rehydrate();
+      }
       setQuery('');
       setOpen(true);
       if (load.status !== 'ready') void loadIndex();

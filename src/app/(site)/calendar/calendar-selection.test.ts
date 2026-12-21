@@ -4,9 +4,11 @@ import { calendarDayFormatter } from '@/lib/football/calendar-day';
 
 import {
   calendarHref,
+  calendarMonth,
   calendarWeek,
   groupCalendarMatches,
   selectCalendar,
+  shiftCalendarMonth,
 } from './calendar-selection';
 
 const today = '2026-12-21';
@@ -39,6 +41,20 @@ describe('calendar selection', () => {
       '2027-01-02',
       '2027-01-03',
     ]);
+  });
+
+  it('aligns the month grid to Monday and handles leap years', () => {
+    const february = calendarMonth('2028-02-20');
+    expect(february[0]).toBeNull();
+    expect(february[1]).toBe('2028-02-01');
+    expect(february.at(-1)).toBe('2028-02-29');
+    expect(calendarMonth('2026-02-01').at(-1)).toBe('2026-02-28');
+  });
+
+  it('moves between month starts across year boundaries and shorter months', () => {
+    expect(shiftCalendarMonth('2026-12-31', 1)).toBe('2027-01-01');
+    expect(shiftCalendarMonth('2027-01-15', -1)).toBe('2026-12-01');
+    expect(shiftCalendarMonth('2026-01-31', 1)).toBe('2026-02-01');
   });
 
   it('groups the padded UTC query by local dates and the selected competition', () => {

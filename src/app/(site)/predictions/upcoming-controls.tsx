@@ -6,8 +6,8 @@ import {
   SegmentedControl,
   type SegmentOption,
 } from '@/components/common/segmented-control';
+import { TournamentNavigation } from '@/components/football/tournament-navigation';
 
-import { PredictionTournamentNavigation } from './prediction-tournament-navigation';
 import {
   upcomingHref,
   type UpcomingSelection,
@@ -49,7 +49,7 @@ export function UpcomingControls({ selection }: { selection: UpcomingSelection }
 
   return (
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-      <PredictionTournamentNavigation
+      <TournamentNavigation
         label="Турнир прогнозов"
         competition={selection.competition}
         includeAll

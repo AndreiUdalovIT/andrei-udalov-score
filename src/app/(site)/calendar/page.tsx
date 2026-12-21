@@ -6,6 +6,7 @@ import { Suspense } from 'react';
 
 import { EmptyState } from '@/components/common/empty-state';
 import { MatchDayGroups } from '@/components/football/match-day-groups';
+import { TournamentNavigation } from '@/components/football/tournament-navigation';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   browserTimeZoneCookie,
@@ -17,6 +18,7 @@ import {
 import { BrowserTimeZone } from '../browser-time-zone';
 import { MatchFeedBoundary } from '../match-feed-boundary';
 import {
+  calendarHref,
   calendarWeek,
   groupCalendarMatches,
   selectCalendar,
@@ -118,6 +120,12 @@ async function CalendarContent({
   return (
     <>
       <BrowserTimeZone stored={stored} />
+      <TournamentNavigation
+        label="Турнир календаря"
+        competition={selection.competition}
+        includeAll
+        hrefFor={(competition) => calendarHref({ ...selection, competition })}
+      />
       <MatchFeedBoundary
         key={`${selection.day}:${selection.competition ?? 'all'}`}
         title="Не удалось загрузить матчи"

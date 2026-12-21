@@ -12,7 +12,7 @@ const tournaments = siteCompetitionCodes.map((code) => ({
   label: competitionConfig[code].label,
 }));
 
-export function PredictionTournamentNavigation({
+export function TournamentNavigation({
   label,
   competition,
   includeAll = false,

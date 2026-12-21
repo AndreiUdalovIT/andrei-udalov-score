@@ -41,6 +41,27 @@ export function calendarWeek(day: string): string[] {
   ).filter(isCalendarDay);
 }
 
+/** Move between month starts without overflowing shorter months. */
+export function shiftCalendarMonth(day: string, offset: number): string {
+  const date = utcMidnight(day);
+  date.setUTCDate(1);
+  date.setUTCMonth(date.getUTCMonth() + offset);
+  return date.toISOString().slice(0, 10);
+}
+
+/** Leading blanks align the first date with its weekday. */
+export function calendarMonth(day: string): (string | null)[] {
+  const start = shiftCalendarMonth(day, 0);
+  const last = shiftCalendarDay(shiftCalendarMonth(start, 1), -1);
+  const leading = (utcMidnight(start).getUTCDay() + 6) % 7;
+  return [
+    ...Array<null>(leading).fill(null),
+    ...Array.from({ length: utcMidnight(last).getUTCDate() }, (_, index) =>
+      shiftCalendarDay(start, index),
+    ),
+  ];
+}
+
 export function groupCalendarMatches<
   T extends { utcDate: Date; competition: { code: string } },
 >(

@@ -37,6 +37,50 @@ test('opens the selected day from home and navigates the calendar week', async (
   ).toBeLessThanOrEqual(320);
 });
 
+test('filters tournaments and chooses a date in another month', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/calendar?date=2026-09-10');
+  const tournaments = page.getByRole('navigation', { name: 'Турнир календаря' });
+  const week = page.getByRole('navigation', { name: 'Неделя матчей' });
+  const selected = week.locator('[aria-current="date"]');
+  await expect(tournaments.getByRole('link')).toHaveCount(7);
+  await expect(
+    tournaments.getByRole('link', { name: 'Все турниры' }),
+  ).toHaveAttribute('aria-current', 'page');
+
+  await tournaments.getByRole('link', { name: 'Лига чемпионов' }).click();
+  await expect(page).toHaveURL('/calendar?date=2026-09-10&comp=cl');
+  await expect(selected).toHaveAccessibleName(/0 матчей/);
+  await expect(page.getByText('В этот день матчей нет')).toBeVisible();
+
+  await tournaments.getByRole('link', { name: 'АПЛ' }).click();
+  await expect(page).toHaveURL('/calendar?date=2026-09-10&comp=pl');
+  await expect(selected).toHaveAccessibleName(/1 матч/);
+  await week.getByRole('button', { name: 'Выбрать дату' }).click();
+  const picker = page.getByRole('dialog', { name: 'Выбор даты' });
+  await expect(picker).toBeVisible();
+  await expect(picker.getByText('сентябрь 2026 г.', { exact: true })).toBeVisible();
+  await picker.getByRole('button', { name: 'Предыдущий месяц' }).click();
+  await expect(picker.getByText('август 2026 г.', { exact: true })).toBeVisible();
+  await picker.getByRole('link', { name: /30 августа 2026 г./ }).click();
+  await expect(page).toHaveURL('/calendar?date=2026-08-30&comp=pl');
+  await expect(picker).toBeHidden();
+  await expect(
+    page.locator(
+      'section[aria-labelledby="calendar-day-heading"] a[href="/matches/900110"]',
+    ),
+  ).toBeVisible();
+  await expect(selected).toHaveAccessibleName(/30 августа 2026 г., 1 матч/);
+  await page.reload();
+  await expect(tournaments.getByRole('link', { name: 'АПЛ' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+});
+
 test.describe('Asia/Tokyo', () => {
   test.use({ timezoneId: 'Asia/Tokyo' });
 

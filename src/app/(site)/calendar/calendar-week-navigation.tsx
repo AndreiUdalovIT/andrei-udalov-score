@@ -10,6 +10,7 @@ import {
 import { cn } from '@/lib/utils';
 import { plural } from '@/lib/utils/plural';
 
+import { CalendarMonthPicker } from './calendar-month-picker';
 import { calendarHref, type CalendarSelection } from './calendar-selection';
 
 const rangeFormat = new Intl.DateTimeFormat('ru-RU', {
@@ -55,7 +56,7 @@ export function CalendarWeekNavigation({
         <h2 className="text-h2 font-semibold">
           {rangeFormat.formatRange(utcMidnight(days[0]!), utcMidnight(days.at(-1)!))}
         </h2>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {moves.map(({ offset, label, Icon }) => {
             const day = shiftCalendarDay(selection.day, offset);
             return isCalendarDay(day) ? (
@@ -90,6 +91,7 @@ export function CalendarWeekNavigation({
               Сегодня
             </Link>
           </Button>
+          <CalendarMonthPicker selection={selection} today={today} />
         </div>
       </div>
       <div className="grid grid-cols-7 gap-1">

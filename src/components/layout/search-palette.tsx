@@ -11,7 +11,7 @@ import {
 } from 'react';
 
 import { useSearchHistory } from '@/lib/football/search-history';
-import type { SearchIndex } from '@/lib/football/search-index';
+import type { SearchIndex, SearchResult } from '@/lib/football/search-index';
 
 import { SearchPaletteDialog, type SearchLoadState } from './search-palette-dialog';
 
@@ -29,6 +29,7 @@ export function useSearchPalette() {
 export function SearchPaletteProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [actionTarget, setActionTarget] = useState<SearchResult | null>(null);
   const [load, setLoad] = useState<SearchLoadState>({ status: 'idle' });
   const request = useRef<AbortController | null>(null);
   const focusBeforeOpen = useRef<HTMLElement | null>(null);
@@ -77,6 +78,7 @@ export function SearchPaletteProvider({ children }: { children: ReactNode }) {
         void useSearchHistory.persist.rehydrate();
       }
       setQuery('');
+      setActionTarget(null);
       setOpen(true);
       if (load.status !== 'ready') void loadIndex();
     },
@@ -127,6 +129,8 @@ export function SearchPaletteProvider({ children }: { children: ReactNode }) {
         onOpenChange={setOpen}
         query={query}
         onQueryChange={setQuery}
+        actionTarget={actionTarget}
+        onActionTargetChange={setActionTarget}
         load={load}
         onRetry={loadIndex}
         onCloseAutoFocus={restoreFocus}

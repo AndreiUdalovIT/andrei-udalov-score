@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronRight, Trash2, X } from 'lucide-react';
+import { ChevronRight, Ellipsis, Trash2, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useRef } from 'react';
 
@@ -33,15 +33,19 @@ import {
   type SearchResult,
 } from '@/lib/football/search-index';
 
+import { SearchPaletteActions } from './search-palette-actions';
+
 export type SearchLoadState =
   { status: 'idle' | 'loading' | 'error' } | { status: 'ready'; index: SearchIndex };
 
 function SearchResultItem({
   result,
   onSelect,
+  onActions,
 }: {
   result: SearchResult;
   onSelect: () => void;
+  onActions: () => void;
 }) {
   const team = result.kind === 'team';
   const label = team ? result.shortName : competitionConfig[result.code].label;
@@ -58,22 +62,35 @@ function SearchResultItem({
         .join(' · ')
     : result.name;
   return (
-    <CommandItem
-      value={searchResultKey(result)}
-      onSelect={onSelect}
-      className="min-h-13 cursor-pointer gap-3 px-3 py-2"
-    >
-      <TeamLogo src={team ? result.crest : result.emblem} name={label} size={28} />
-      <span className="min-w-0 flex-1" title={subtitle}>
-        <span className="block truncate text-body font-medium">{label}</span>
-        <span className="block truncate text-caption text-muted-foreground">
-          {subtitle}
+    <div role="presentation" className="flex items-stretch gap-1">
+      <CommandItem
+        value={searchResultKey(result)}
+        onSelect={onSelect}
+        className="min-h-13 min-w-0 flex-1 cursor-pointer gap-3 px-3 py-2"
+      >
+        <TeamLogo src={team ? result.crest : result.emblem} name={label} size={28} />
+        <span className="min-w-0 flex-1" title={subtitle}>
+          <span className="block truncate text-body font-medium">{label}</span>
+          <span className="block truncate text-caption text-muted-foreground">
+            {subtitle}
+          </span>
         </span>
-      </span>
-      <CommandShortcut>
-        <ChevronRight aria-hidden="true" className="size-4" />
-      </CommandShortcut>
-    </CommandItem>
+        <CommandShortcut>
+          <ChevronRight aria-hidden="true" className="size-4" />
+        </CommandShortcut>
+      </CommandItem>
+      <CommandItem
+        value={`actions-${searchResultKey(result)}`}
+        aria-label={`Действия · ${label}`}
+        title={`Действия · ${label}`}
+        onSelect={onActions}
+        className="min-h-13 w-11 shrink-0 cursor-pointer justify-center px-0
+          text-muted-foreground hover:bg-muted hover:text-foreground"
+      >
+        <Ellipsis aria-hidden="true" className="size-5" />
+        <CommandShortcut className="hidden" />
+      </CommandItem>
+    </div>
   );
 }
 
@@ -82,6 +99,8 @@ export function SearchPaletteDialog({
   onOpenChange,
   query,
   onQueryChange,
+  actionTarget,
+  onActionTargetChange,
   load,
   onRetry,
   onCloseAutoFocus,
@@ -90,6 +109,8 @@ export function SearchPaletteDialog({
   onOpenChange: (open: boolean) => void;
   query: string;
   onQueryChange: (query: string) => void;
+  actionTarget: SearchResult | null;
+  onActionTargetChange: (result: SearchResult | null) => void;
   load: SearchLoadState;
   onRetry: () => void;
   onCloseAutoFocus: (event: Event) => void;
@@ -117,13 +138,19 @@ export function SearchPaletteDialog({
             .filter((competition) => !recentKeys.has(searchResultKey(competition)))
       : [];
 
-  function select(result: SearchResult) {
+  function showActions(result: SearchResult | null) {
+    onActionTargetChange(result);
+    inputRef.current?.focus({ preventScroll: true });
+  }
+
+  function select(result: SearchResult, href?: string) {
     remember(result);
     onOpenChange(false);
     router.push(
-      result.kind === 'team'
-        ? `/teams/${result.id}`
-        : `/leagues/${competitionConfig[result.code].slug}`,
+      href ??
+        (result.kind === 'team'
+          ? `/teams/${result.id}`
+          : `/leagues/${competitionConfig[result.code].slug}`),
     );
   }
 
@@ -172,7 +199,10 @@ export function SearchPaletteDialog({
           <CommandInput
             ref={inputRef}
             value={query}
-            onValueChange={onQueryChange}
+            onValueChange={(value) => {
+              onActionTargetChange(null);
+              onQueryChange(value);
+            }}
             placeholder="Название или сокращение"
             className="text-base lg:text-body"
           />
@@ -181,7 +211,13 @@ export function SearchPaletteDialog({
             className="max-h-none min-h-0 flex-1 overscroll-contain px-2 pt-2 pb-3
               lg:max-h-[min(60dvh,26rem)]"
           >
-            {load.status === 'idle' || load.status === 'loading' ? (
+            {actionTarget ? (
+              <SearchPaletteActions
+                result={actionTarget}
+                onNavigate={(href) => select(actionTarget, href)}
+                onBack={() => showActions(null)}
+              />
+            ) : load.status === 'idle' || load.status === 'loading' ? (
               <p
                 role="status"
                 className="px-3 py-6 text-center text-body-sm text-muted-foreground"
@@ -213,6 +249,7 @@ export function SearchPaletteDialog({
                         key={searchResultKey(result)}
                         result={result}
                         onSelect={() => select(result)}
+                        onActions={() => showActions(result)}
                       />
                     ))}
                     <CommandItem
@@ -235,6 +272,7 @@ export function SearchPaletteDialog({
                         key={searchResultKey(result)}
                         result={result}
                         onSelect={() => select(result)}
+                        onActions={() => showActions(result)}
                       />
                     ))}
                   </CommandGroup>

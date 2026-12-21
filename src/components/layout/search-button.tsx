@@ -1,23 +1,27 @@
 'use client';
 
 import { Search } from 'lucide-react';
-import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
-// Stub until the Ctrl K command palette (stage 4).
-const announce = () => toast('Поиск команд и лиг появится на этапе 4');
+import { useSearchPalette } from './search-palette';
 
 /** Full search field from 1280px: looks like an input, opens the palette. */
 export function SearchField({ className }: { className?: string }) {
+  const { open, openSearch } = useSearchPalette();
   return (
     <button
       type="button"
-      onClick={announce}
+      data-search-trigger
+      aria-label="Поиск команд и лиг"
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      aria-keyshortcuts="Control+K Meta+K"
+      onClick={(event) => openSearch(event.currentTarget)}
       className={cn(
-        `h-9 min-w-45 flex-[0_1_280px] items-center gap-2 rounded-md border bg-card
-        pr-1.5 pl-3 text-body-sm text-muted-foreground outline-none
+        `h-9 min-w-45 flex-[0_1_280px] cursor-pointer items-center gap-2 rounded-md
+        border bg-card pr-1.5 pl-3 text-body-sm text-muted-foreground outline-none
         hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50`,
         className,
       )}
@@ -25,6 +29,7 @@ export function SearchField({ className }: { className?: string }) {
       <Search aria-hidden="true" className="size-4 shrink-0" />
       <span className="min-w-0 flex-1 truncate text-left">Поиск команд и лиг</span>
       <kbd
+        aria-hidden="true"
         className="h-5.5 shrink-0 rounded-xs border bg-background px-1.5 font-mono
           text-micro leading-5 font-normal"
       >
@@ -42,14 +47,24 @@ export function SearchIconButton({
   className?: string;
   mobile?: boolean;
 }) {
+  const { open, openSearch } = useSearchPalette();
   return (
     <Button
       variant={mobile ? 'ghost' : 'outline'}
       size={mobile ? 'icon-lg' : 'icon'}
       aria-label="Поиск команд и лиг"
       title="Поиск команд и лиг · Ctrl K"
-      onClick={announce}
-      className={cn(!mobile && 'bg-card', mobile && 'text-foreground', className)}
+      data-search-trigger
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      aria-keyshortcuts="Control+K Meta+K"
+      onClick={(event) => openSearch(event.currentTarget)}
+      className={cn(
+        'cursor-pointer',
+        !mobile && 'bg-card',
+        mobile && 'text-foreground',
+        className,
+      )}
     >
       <Search aria-hidden="true" />
     </Button>

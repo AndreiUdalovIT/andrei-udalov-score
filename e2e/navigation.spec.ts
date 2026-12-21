@@ -390,14 +390,19 @@ test('the compact desktop menu opens a section', async ({ page }) => {
   await expect(page.getByRole('menu')).toHaveCount(0);
 });
 
-test('search explains that the feature is still in development', async ({
+test('opens and closes team and competition search from the header', async ({
   page,
 }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: /Поиск команд и лиг/ }).click();
+  const trigger = page.getByRole('button', { name: 'Поиск команд и лиг' });
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: 'Поиск команд и лиг' });
   await expect(
-    page.getByText('Поиск команд и лиг появится на этапе 4', { exact: true }),
-  ).toBeVisible();
+    dialog.getByRole('combobox', { name: 'Поиск команды или лиги' }),
+  ).toBeFocused();
+  await dialog.getByRole('button', { name: 'Закрыть поиск' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
 });
 
 for (const width of [360, 768, 1024, 1100, 1440]) {

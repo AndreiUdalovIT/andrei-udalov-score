@@ -3,7 +3,10 @@ import { expect, it, vi } from 'vitest';
 
 import NotFound from './not-found';
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/nope' }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/nope',
+  useRouter: () => ({ push: vi.fn() }),
+}));
 vi.mock('@/components/layout/site-sync', async () => {
   const { Logo } = await import('@/components/layout/logo');
   return {

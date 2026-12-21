@@ -20,6 +20,24 @@ export function parseFavoriteTeamIds(value: unknown): number[] {
   return Array.isArray(value) ? [...new Set(value.filter(isTeamId))] : [];
 }
 
+/** Restore a removed team near its surviving neighbors if the list has changed. */
+export function favoriteRestorePosition(
+  originalIds: readonly number[],
+  position: number,
+  currentIds: readonly number[],
+): number {
+  const next = originalIds.slice(position + 1).find((id) => currentIds.includes(id));
+  if (next !== undefined) return currentIds.indexOf(next);
+
+  const previous = originalIds
+    .slice(0, position)
+    .reverse()
+    .find((id) => currentIds.includes(id));
+  return previous !== undefined
+    ? currentIds.indexOf(previous) + 1
+    : Math.min(position, currentIds.length);
+}
+
 type FavoriteTeamsState = {
   teamIds: number[];
   hydrated: boolean;

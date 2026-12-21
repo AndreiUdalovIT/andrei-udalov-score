@@ -3,6 +3,7 @@ import type { StateStorage } from 'zustand/middleware';
 
 import {
   createFavoriteTeamsStore,
+  favoriteRestorePosition,
   favoriteTeamsStorageKey,
   parseFavoriteTeamIds,
 } from './favorite-teams';
@@ -145,5 +146,44 @@ describe('guest favorite teams', () => {
     expect(store.getState()).toMatchObject({ hydrated: true, teamIds: [901] });
     expect(store.getState().removeTeam(901)).toBe(0);
     expect(store.getState().teamIds).toEqual([]);
+  });
+});
+
+describe('favorite removal undo position', () => {
+  it('restores a team before the nearest surviving following team', () => {
+    expect(favoriteRestorePosition([1, 2, 3, 4], 1, [1, 4, 5])).toBe(1);
+    expect(favoriteRestorePosition([1, 2, 3, 4], 1, [4, 5])).toBe(0);
+  });
+
+  it('restores after a preceding team or clamps the position if no neighbors remain', () => {
+    expect(favoriteRestorePosition([1, 2, 3], 2, [1, 4])).toBe(1);
+    expect(favoriteRestorePosition([1, 2, 3], 2, [4])).toBe(1);
+    expect(favoriteRestorePosition([1], 0, [])).toBe(0);
+  });
+
+  it('keeps the original order when nearby removals are undone in either order', async () => {
+    for (const undoOrder of [
+      [1, 2],
+      [2, 1],
+    ]) {
+      const store = createFavoriteTeamsStore(memoryStorage());
+      await store.persist.rehydrate();
+      store.getState().setTeamIds([1, 2, 3]);
+      const firstOrder = store.getState().teamIds;
+      const firstPosition = store.getState().removeTeam(1)!;
+      const secondOrder = store.getState().teamIds;
+      const secondPosition = store.getState().removeTeam(2)!;
+      for (const id of undoOrder) {
+        const original = id === 1 ? firstOrder : secondOrder;
+        const position = id === 1 ? firstPosition : secondPosition;
+        store
+          .getState()
+          .addTeam(
+            id,
+            favoriteRestorePosition(original, position, store.getState().teamIds),
+          );
+      }
+      expect(store.getState().teamIds).toEqual([1, 2, 3]);
+    }
   });
 });

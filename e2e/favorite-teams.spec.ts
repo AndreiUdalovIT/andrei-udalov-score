@@ -106,3 +106,59 @@ test('retries the club index after a loading error', async ({ page }) => {
   await picker.getByRole('button', { name: 'Повторить' }).click();
   await expect(picker.getByRole('checkbox', { name: /Northbridge/ })).toBeVisible();
 });
+
+test('adds a favorite from the club profile and restores a removed club at its previous position', async ({
+  page,
+}) => {
+  await page.goto('/teams/901');
+  const star = page.getByRole('button', { name: 'Избранное: Northbridge' });
+  await expect(star).toBeEnabled();
+  await expect(star).toHaveAttribute('aria-pressed', 'false');
+  await star.click();
+  await expect(star).toHaveAttribute('aria-pressed', 'true');
+
+  await page.goto('/');
+  const section = page.getByRole('region', { name: 'Мои команды' });
+  const list = section.getByRole('list', { name: 'Избранные команды' });
+  await expect(list.getByRole('link')).toHaveText(['Northbridge']);
+
+  await section.getByRole('button', { name: 'Изменить команды' }).click();
+  const picker = page.getByRole('dialog', { name: 'Выбрать команды' });
+  await picker.getByRole('checkbox', { name: /Westfield/ }).check();
+  await picker.getByRole('checkbox', { name: /Eastlake/ }).check();
+  await picker.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(list.getByRole('link')).toHaveText([
+    'Northbridge',
+    'Westfield',
+    'Eastlake',
+  ]);
+
+  await list.getByRole('button', { name: 'Избранное: Westfield' }).click();
+  await expect(list.getByRole('link')).toHaveText(['Northbridge', 'Eastlake']);
+  const toast = page
+    .getByRole('listitem')
+    .filter({ hasText: '«Westfield» убран из избранного' });
+  await expect(toast).toBeVisible();
+  await toast.getByRole('button', { name: 'Вернуть' }).click();
+  await expect(list.getByRole('link')).toHaveText([
+    'Northbridge',
+    'Westfield',
+    'Eastlake',
+  ]);
+  await page.reload();
+  await expect(list.getByRole('link')).toHaveText([
+    'Northbridge',
+    'Westfield',
+    'Eastlake',
+  ]);
+
+  await page.goto('/teams/901');
+  await expect(star).toHaveAttribute('aria-pressed', 'true');
+  await star.click();
+  await expect(star).toHaveAttribute('aria-pressed', 'false');
+  const profileToast = page
+    .getByRole('listitem')
+    .filter({ hasText: '«Northbridge» убран из избранного' });
+  await profileToast.getByRole('button', { name: 'Вернуть' }).click();
+  await expect(star).toHaveAttribute('aria-pressed', 'true');
+});

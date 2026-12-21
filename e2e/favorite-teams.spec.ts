@@ -34,7 +34,10 @@ test('chooses, filters and saves favorites in order and restores them after relo
   await expect(picker).toBeHidden();
 
   const list = section.getByRole('list', { name: 'Избранные команды' });
-  await expect(list.getByRole('link')).toHaveText(['Westfield', 'Northbridge']);
+  await expect(list.getByRole('heading', { level: 3 })).toHaveText([
+    'Westfield',
+    'Northbridge',
+  ]);
   await page.getByRole('button', { name: 'Поиск команд и лиг' }).click();
   const search = page.getByRole('dialog', { name: 'Поиск команд и лиг' });
   await expect(search.getByRole('option', { name: /^АПЛ/ })).toBeVisible();
@@ -42,7 +45,10 @@ test('chooses, filters and saves favorites in order and restores them after relo
   await search.getByRole('button', { name: 'Закрыть поиск' }).click();
 
   await page.reload();
-  await expect(list.getByRole('link')).toHaveText(['Westfield', 'Northbridge']);
+  await expect(list.getByRole('heading', { level: 3 })).toHaveText([
+    'Westfield',
+    'Northbridge',
+  ]);
 
   const edit = section.getByRole('button', { name: 'Изменить команды' });
   await edit.click();
@@ -51,7 +57,10 @@ test('chooses, filters and saves favorites in order and restores them after relo
   await picker.getByRole('button', { name: 'Сбросить' }).click();
   await expect(picker.getByText('Выбрано: 0')).toBeVisible();
   await picker.getByRole('button', { name: 'Закрыть выбор команд' }).click();
-  await expect(list.getByRole('link')).toHaveText(['Westfield', 'Northbridge']);
+  await expect(list.getByRole('heading', { level: 3 })).toHaveText([
+    'Westfield',
+    'Northbridge',
+  ]);
 
   await edit.click();
   await expect(westfield).toBeChecked();
@@ -120,33 +129,36 @@ test('adds a favorite from the club profile and restores a removed club at its p
   await page.goto('/');
   const section = page.getByRole('region', { name: 'Мои команды' });
   const list = section.getByRole('list', { name: 'Избранные команды' });
-  await expect(list.getByRole('link')).toHaveText(['Northbridge']);
+  await expect(list.getByRole('heading', { level: 3 })).toHaveText(['Northbridge']);
 
   await section.getByRole('button', { name: 'Изменить команды' }).click();
   const picker = page.getByRole('dialog', { name: 'Выбрать команды' });
   await picker.getByRole('checkbox', { name: /Westfield/ }).check();
   await picker.getByRole('checkbox', { name: /Eastlake/ }).check();
   await picker.getByRole('button', { name: 'Сохранить' }).click();
-  await expect(list.getByRole('link')).toHaveText([
+  await expect(list.getByRole('heading', { level: 3 })).toHaveText([
     'Northbridge',
     'Westfield',
     'Eastlake',
   ]);
 
   await list.getByRole('button', { name: 'Избранное: Westfield' }).click();
-  await expect(list.getByRole('link')).toHaveText(['Northbridge', 'Eastlake']);
+  await expect(list.getByRole('heading', { level: 3 })).toHaveText([
+    'Northbridge',
+    'Eastlake',
+  ]);
   const toast = page
     .getByRole('listitem')
     .filter({ hasText: '«Westfield» убран из избранного' });
   await expect(toast).toBeVisible();
   await toast.getByRole('button', { name: 'Вернуть' }).click();
-  await expect(list.getByRole('link')).toHaveText([
+  await expect(list.getByRole('heading', { level: 3 })).toHaveText([
     'Northbridge',
     'Westfield',
     'Eastlake',
   ]);
   await page.reload();
-  await expect(list.getByRole('link')).toHaveText([
+  await expect(list.getByRole('heading', { level: 3 })).toHaveText([
     'Northbridge',
     'Westfield',
     'Eastlake',
@@ -161,4 +173,135 @@ test('adds a favorite from the club profile and restores a removed club at its p
     .filter({ hasText: '«Northbridge» убран из избранного' });
   await profileToast.getByRole('button', { name: 'Вернуть' }).click();
   await expect(star).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('loads favorite card data with standings, last and next fixtures and the saved forecast', async ({
+  request,
+}) => {
+  const response = await request.get(
+    '/api/favorite-teams?ids=903,901,904,999999999',
+  );
+  expect(response.ok()).toBe(true);
+  const { cards } = await response.json();
+  expect(cards.map((entry: { teamId: number }) => entry.teamId)).toEqual([
+    903, 901, 904, 999999999,
+  ]);
+  expect(cards[0].card).toMatchObject({
+    team: { id: 903, name: 'Eastlake' },
+    league: { code: 'CL' },
+    nextMatch: {
+      id: 900004,
+      prediction: {
+        percentages: { home: 50, draw: 30, away: 20 },
+        favorite: 'home',
+      },
+    },
+  });
+  expect(cards[1].card).toMatchObject({
+    team: { id: 901, name: 'Northbridge' },
+    league: { code: 'PL', standing: { position: 3, points: 9 } },
+    form: ['L', 'W', 'L', 'W', 'W'],
+    lastMatch: {
+      id: 900001,
+      homeTeam: 'Northbridge',
+      awayTeam: 'Westfield',
+      score: { home: 2, away: 1 },
+      result: 'W',
+    },
+    nextMatch: { id: 900005 },
+  });
+  expect(cards[1].card.nextMatch.prediction).toBeUndefined();
+  expect(cards[2].card).toMatchObject({
+    team: { id: 904, name: 'Hillcrest' },
+    form: [],
+    lastMatch: null,
+    nextMatch: null,
+  });
+  expect(cards[3].card).toBeNull();
+});
+
+test('shows populated favorite cards and retries unavailable card data', async ({
+  page,
+}) => {
+  await page.route('**/api/favorite-teams?*', (route) =>
+    route.fulfill({ status: 503, json: { error: 'unavailable' } }),
+  );
+  await page.goto('/');
+  const section = page.getByRole('region', { name: 'Мои команды' });
+  await section.getByRole('button', { name: 'Выбрать команды' }).click();
+  const picker = page.getByRole('dialog', { name: 'Выбрать команды' });
+  await picker.getByRole('checkbox', { name: /Northbridge/ }).check();
+  await picker.getByRole('checkbox', { name: /Eastlake/ }).check();
+  await picker.getByRole('button', { name: 'Сохранить' }).click();
+  const list = section.getByRole('list', { name: 'Избранные команды' });
+  const northbridge = list
+    .getByRole('article')
+    .filter({ has: page.getByRole('heading', { name: 'Northbridge' }) });
+  const eastlake = list
+    .getByRole('article')
+    .filter({ has: page.getByRole('heading', { name: 'Eastlake' }) });
+  await expect(northbridge.getByRole('alert')).toHaveText(
+    'Не удалось загрузить данные команды',
+  );
+  await expect(eastlake.getByRole('alert')).toBeVisible();
+
+  await page.unroute('**/api/favorite-teams?*');
+  await northbridge.getByRole('button', { name: 'Повторить' }).click();
+  await eastlake.getByRole('button', { name: 'Повторить' }).click();
+  await expect(northbridge.getByText(/3-е место · 9 очк/)).toBeVisible();
+  await expect(
+    northbridge
+      .getByRole('list', { name: 'Форма от раннего матча к последнему' })
+      .getByRole('listitem'),
+  ).toHaveCount(5);
+  await expect(northbridge.locator('a[href="/matches/900001"]')).toContainText(
+    '2 : 1',
+  );
+  await expect(northbridge.locator('a[href="/matches/900005"]')).toContainText(
+    'Без прогноза',
+  );
+  await expect(eastlake.locator('a[href="/matches/900004"]')).toContainText(
+    'Прогноз: победа хозяев 50%',
+  );
+});
+
+test('loads a selection larger than one card batch in its original order', async ({
+  page,
+}) => {
+  const ids = Array.from({ length: 10 }, (_, index) => 10 - index);
+  const batches: number[][] = [];
+  await page.addInitScript(
+    (teamIds) =>
+      localStorage.setItem(
+        'football-favorite-teams',
+        JSON.stringify({ state: { teamIds }, version: 1 }),
+      ),
+    ids,
+  );
+  await page.route('**/api/favorite-teams?*', (route) => {
+    const requested = new URL(route.request().url()).searchParams
+      .get('ids')!
+      .split(',')
+      .map(Number);
+    batches.push(requested);
+    return route.fulfill({
+      json: {
+        cards: requested.map((id) => ({
+          teamId: id,
+          card: {
+            team: { id, name: `Club ${id}` },
+            form: [],
+            lastMatch: null,
+            nextMatch: null,
+          },
+        })),
+      },
+    });
+  });
+  await page.goto('/');
+  const list = page.getByRole('list', { name: 'Избранные команды' });
+  await expect(list.getByRole('heading', { level: 3 })).toHaveText(
+    ids.map((id) => `Club ${id}`),
+  );
+  expect(batches.map((batch) => batch.length)).toEqual([8, 2]);
 });

@@ -155,7 +155,7 @@ async function CalendarContent({
 
 export default function CalendarPage({ searchParams }: PageProps<'/calendar'>) {
   return (
-    <div className="min-w-0 space-y-4 py-6 sm:py-8">
+    <div className="flex min-w-0 flex-col gap-4 py-6 sm:py-8">
       <h1 className="text-h1">Календарь</h1>
       <Suspense fallback={<CalendarSkeleton />}>
         <CalendarContent searchParams={searchParams} />

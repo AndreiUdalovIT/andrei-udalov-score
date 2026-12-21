@@ -123,6 +123,52 @@ test('offers the next recorded match across weeks and resets an empty tournament
   await expect(next).toHaveCount(0);
 });
 
+test('keeps the compact date controls below the mobile header while scrolling', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 320 });
+  await page.goto('/calendar?date=2026-09-10&comp=pl');
+  const week = page.getByRole('navigation', { name: 'Неделя матчей' });
+  const compact = page.getByRole('navigation', { name: 'Быстрый выбор даты' });
+  await expect(week).toBeVisible();
+  await expect(compact).toBeHidden();
+
+  await week.evaluate((element) => {
+    window.scrollTo(0, window.scrollY + element.getBoundingClientRect().bottom - 48);
+  });
+  await expect(compact).toBeVisible();
+  await expect(compact.locator('time')).toHaveAttribute('datetime', '2026-09-10');
+  await expect(compact.getByText('АПЛ')).toBeVisible();
+  await expect
+    .poll(async () => {
+      const top = (await compact.boundingBox())?.y ?? -100;
+      const bottom = await page
+        .getByRole('banner')
+        .evaluate((element) => element.getBoundingClientRect().bottom);
+      return Math.abs(top - bottom);
+    })
+    .toBeLessThanOrEqual(1);
+  await expect(
+    compact.getByRole('link', { name: 'Предыдущий день' }),
+  ).toHaveAttribute('href', '/calendar?date=2026-09-09&comp=pl');
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+
+  await compact.getByRole('link', { name: 'Следующий день' }).click();
+  await expect(page).toHaveURL('/calendar?date=2026-09-11&comp=pl');
+  await expect(week.locator('[aria-current="date"] time')).toHaveAttribute(
+    'datetime',
+    '2026-09-11',
+  );
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(compact).toBeHidden();
+
+  await page.setViewportSize({ width: 1440, height: 320 });
+  await page.evaluate(() => window.scrollTo(0, 600));
+  await expect(compact).toBeHidden();
+});
+
 test.describe('Asia/Tokyo', () => {
   test.use({ timezoneId: 'Asia/Tokyo' });
 

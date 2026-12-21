@@ -17,6 +17,8 @@ import {
 
 import { BrowserTimeZone } from '../browser-time-zone';
 import { MatchFeedBoundary } from '../match-feed-boundary';
+import { CalendarDaySummary } from './calendar-day-summary';
+import { CalendarEmptyDay } from './calendar-empty-day';
 import {
   calendarHref,
   calendarWeek,
@@ -61,9 +63,10 @@ async function CalendarWeekMatches({
 
   const { getMatchFeed } = await import('@/server/queries/matches');
   // A local week can include parts of the neighboring UTC days.
+  const until = utcMidnight(shiftCalendarDay(days.at(-1)!, 2));
   const matches = await getMatchFeed(
     utcMidnight(shiftCalendarDay(days[0]!, -1)),
-    utcMidnight(shiftCalendarDay(days.at(-1)!, 2)),
+    until,
   );
   const groups = groupCalendarMatches(
     matches,
@@ -89,9 +92,17 @@ async function CalendarWeekMatches({
           {dayFormat.format(utcMidnight(selection.day))}
         </h2>
         {selectedMatches.length ? (
-          <MatchDayGroups matches={selectedMatches} />
+          <>
+            <CalendarDaySummary matches={selectedMatches} />
+            <MatchDayGroups matches={selectedMatches} />
+          </>
         ) : (
-          <EmptyState icon={CalendarDays} title="В этот день матчей нет" />
+          <CalendarEmptyDay
+            selection={selection}
+            formatter={formatter}
+            matches={matches}
+            until={until}
+          />
         )}
       </section>
     </>

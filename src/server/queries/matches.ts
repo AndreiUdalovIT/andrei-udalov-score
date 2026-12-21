@@ -572,6 +572,34 @@ export async function getMatchFeed(from: Date, until: Date) {
   }
 }
 
+/** Earliest saved match on or after the UTC boundary, excluding cancelled and postponed fixtures. */
+export async function getNextCalendarMatch(
+  from: Date,
+  competition: SiteCompetitionCode | null,
+) {
+  'use cache';
+
+  cacheLife('minutes');
+  cacheTag(footballCacheTags.matches, footballCacheTags.teams);
+
+  try {
+    const [match] = await loadMatchFeed(
+      and(
+        competition === null
+          ? inArray(competitions.code, siteCompetitionCodes)
+          : eq(competitions.code, competition),
+        gte(matches.utcDate, from),
+        ne(matches.status, 'CANCELLED'),
+        ne(matches.status, 'POSTPONED'),
+      ),
+      1,
+    );
+    return match ?? null;
+  } catch {
+    throw new Error('next calendar match could not be loaded');
+  }
+}
+
 /** Season fixtures with the same published predictions as the home feed. */
 export async function getCompetitionMatchFeed(
   competitionCode: CompetitionCode,

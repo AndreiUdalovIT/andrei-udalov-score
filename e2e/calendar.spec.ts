@@ -20,10 +20,15 @@ test('opens the selected day from home and navigates the calendar week', async (
     'section[aria-labelledby="calendar-day-heading"] a[href="/matches/900001"]',
   );
   await expect(match).toBeVisible();
+  const summary = page.getByRole('region', { name: 'Итоги прогнозов за день' });
+  await expect(summary.getByText('Завершено 1 из 1')).toBeVisible();
+  await expect(summary.getByText('Нет оценённых прогнозов')).toBeVisible();
 
   await week.getByRole('link', { name: 'Следующая неделя' }).click();
   await expect(page).toHaveURL('/calendar?date=2026-09-17');
-  await expect(page.getByText('В этот день матчей нет')).toBeVisible();
+  await expect(
+    page.getByText('В этот день матчей нет').filter({ visible: true }),
+  ).toBeVisible();
   await expect(week.locator('time').first()).toHaveAttribute(
     'datetime',
     '2026-09-14',
@@ -51,7 +56,9 @@ test('filters tournaments and chooses a date in another month', async ({ page })
   await tournaments.getByRole('link', { name: 'Лига чемпионов' }).click();
   await expect(page).toHaveURL('/calendar?date=2026-09-10&comp=cl');
   await expect(selected).toHaveAccessibleName(/0 матчей/);
-  await expect(page.getByText('В этот день матчей нет')).toBeVisible();
+  await expect(
+    page.getByText('В этот день матчей нет').filter({ visible: true }),
+  ).toBeVisible();
 
   await tournaments.getByRole('link', { name: 'АПЛ' }).click();
   await expect(page).toHaveURL('/calendar?date=2026-09-10&comp=pl');
@@ -71,6 +78,9 @@ test('filters tournaments and chooses a date in another month', async ({ page })
     ),
   ).toBeVisible();
   await expect(selected).toHaveAccessibleName(/30 августа 2026 г., 1 матч/);
+  const summary = page.getByRole('region', { name: 'Итоги прогнозов за день' });
+  await expect(summary.getByText('1 из 1', { exact: true })).toBeVisible();
+  await expect(summary.getByText(/100\s*%/)).toBeVisible();
   await page.reload();
   await expect(tournaments.getByRole('link', { name: 'АПЛ' })).toHaveAttribute(
     'aria-current',
@@ -79,6 +89,38 @@ test('filters tournaments and chooses a date in another month', async ({ page })
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(320);
+});
+
+test('offers the next recorded match across weeks and resets an empty tournament filter', async ({
+  page,
+}) => {
+  await page.goto('/calendar?date=2026-09-06&comp=pl');
+  const next = page.getByRole('link', { name: 'К следующей дате с матчами' });
+  await expect(
+    page.getByText('В этот день матчей нет').filter({ visible: true }),
+  ).toBeVisible();
+  await expect(next).toHaveAttribute('href', '/calendar?date=2026-09-10&comp=pl');
+  await next.click();
+  await expect(page).toHaveURL('/calendar?date=2026-09-10&comp=pl');
+
+  await page
+    .getByRole('navigation', { name: 'Турнир календаря' })
+    .getByRole('link', { name: 'Лига чемпионов' })
+    .click();
+  await expect(page).toHaveURL('/calendar?date=2026-09-10&comp=cl');
+  await page.getByRole('link', { name: 'Показать все турниры' }).click();
+  await expect(page).toHaveURL('/calendar?date=2026-09-10');
+  await expect(
+    page.locator(
+      'section[aria-labelledby="calendar-day-heading"] a[href="/matches/900001"]',
+    ),
+  ).toBeVisible();
+
+  await page.goto('/calendar?date=2030-01-01');
+  await expect(
+    page.getByText('В загруженном расписании нет матчей после этой даты.'),
+  ).toBeVisible();
+  await expect(next).toHaveCount(0);
 });
 
 test.describe('Asia/Tokyo', () => {
@@ -98,7 +140,9 @@ test.describe('Asia/Tokyo', () => {
     );
     await week.locator('a[href="/calendar?date=2026-09-10&comp=pl"]').click();
     await expect(page).toHaveURL('/calendar?date=2026-09-10&comp=pl');
-    await expect(page.getByText('В этот день матчей нет')).toBeVisible();
+    await expect(
+      page.getByText('В этот день матчей нет').filter({ visible: true }),
+    ).toBeVisible();
     await expect(match).toHaveCount(0);
   });
 });

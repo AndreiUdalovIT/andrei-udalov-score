@@ -1,6 +1,7 @@
 'use client';
 
 import { Star } from 'lucide-react';
+import Link from 'next/link';
 
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -19,11 +20,27 @@ export function FavoriteTeamsSection() {
   const { loaded, retry } = useFavoriteTeamCards(teamIds, hydrated);
 
   return (
-    <section aria-label="Мои команды" className="@container min-w-0 space-y-3">
+    <section
+      id="favorite-teams"
+      aria-label="Мои команды"
+      className="@container min-w-0 scroll-mt-20 space-y-3"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-h2 font-semibold">Мои команды</h2>
         <TeamPicker />
       </div>
+      <p className="text-caption text-muted-foreground">
+        Избранное сохраняется в этом браузере.{' '}
+        <Link
+          href="/profile"
+          prefetch={false}
+          className="rounded-sm font-medium text-primary hover:underline
+            focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          Вход в аккаунт
+        </Link>{' '}
+        для синхронизации появится позже.
+      </p>
       {!hydrated ? (
         <Skeleton
           role="status"

@@ -231,3 +231,52 @@ test('opens contextual actions for clubs and competitions with keyboard and touc
   await domesticActions.getByRole('option', { name: 'Прогноз сезона' }).click();
   await expect(page).toHaveURL('/leagues/pl?tab=forecast');
 });
+
+test('adds and restores favorites from search actions and explains guest storage', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/');
+  const section = page.getByRole('region', { name: 'Мои команды' });
+  await expect(
+    section.getByText('Избранное сохраняется в этом браузере.', { exact: false }),
+  ).toBeVisible();
+  const trigger = page.getByRole('button', { name: 'Поиск команд и лиг' });
+  const dialog = page.getByRole('dialog', { name: 'Поиск команд и лиг' });
+  const input = dialog.getByRole('combobox', { name: 'Поиск команды или лиги' });
+  const club = dialog.getByRole('option', { name: /^Northbridge/ });
+  const clubActions = dialog.getByRole('group', { name: 'Действия · Northbridge' });
+
+  await trigger.click();
+  await input.fill('NOR');
+  await expect(club.locator('[data-favorite-team]')).toHaveCount(0);
+  await dialog.getByRole('option', { name: 'Действия · Northbridge' }).click();
+  await clubActions.getByRole('option', { name: 'Добавить в избранное' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(section.getByRole('heading', { name: 'Northbridge' })).toBeVisible();
+
+  await trigger.click();
+  await input.fill('NOR');
+  await expect(club.locator('[data-favorite-team]')).toHaveCount(1);
+  await dialog.getByRole('option', { name: 'Действия · Northbridge' }).click();
+  await clubActions.getByRole('option', { name: 'Убрать из избранного' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(section.getByRole('heading', { name: 'Northbridge' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Вернуть' }).click();
+  await expect(section.getByRole('heading', { name: 'Northbridge' })).toBeVisible();
+  await page.reload();
+  await expect(section.getByRole('heading', { name: 'Northbridge' })).toBeVisible();
+
+  await section.getByRole('link', { name: 'Вход в аккаунт' }).click();
+  await expect(page).toHaveURL('/profile');
+  await expect(page.getByText('Гостевой режим', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText(/При очистке данных сайта список сбросится/),
+  ).toBeVisible();
+  await page.getByRole('link', { name: 'Мои команды', exact: true }).click();
+  await expect(page).toHaveURL('/#favorite-teams');
+  await expect(section.getByRole('heading', { name: 'Northbridge' })).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+});

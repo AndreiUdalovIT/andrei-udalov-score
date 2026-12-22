@@ -305,3 +305,53 @@ test('loads a selection larger than one card batch in its original order', async
   );
   expect(batches.map((batch) => batch.length)).toEqual([8, 2]);
 });
+
+test('highlights a favorite club in standings and the season forecast at 320 pixels', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'football-favorite-teams',
+      JSON.stringify({ state: { teamIds: [901] }, version: 1 }),
+    );
+  });
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/leagues/pl');
+  const standings = page.getByRole('table', { name: 'Турнирная таблица' });
+  const standing = standings.getByRole('row', { name: /Northbridge/ });
+  await expect(standing.locator('[data-favorite-team]')).toHaveCount(1);
+  await expect(standing.getByRole('cell').first()).toHaveText(/^3/);
+  await expect(standing.getByRole('link')).toHaveAttribute('href', '/teams/901');
+  for (const cell of [
+    standing.getByRole('cell').first(),
+    standing.getByRole('rowheader'),
+  ]) {
+    expect(
+      await cell.evaluate((element) => getComputedStyle(element).backgroundImage),
+    ).toContain('linear-gradient');
+  }
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+
+  await page
+    .getByRole('navigation', { name: 'Вкладки лиги' })
+    .getByRole('link', { name: 'Прогноз сезона' })
+    .click();
+  await expect(page).toHaveURL('/leagues/pl?tab=forecast');
+  const forecast = page.getByRole('table', { name: 'Ожидаемые очки' });
+  const favoriteRow = forecast.getByRole('row', { name: /Northbridge/ });
+  const otherRow = forecast.getByRole('row', { name: /Westfield/ });
+  await expect(favoriteRow.locator('[data-favorite-team]')).toHaveCount(1);
+  await expect(otherRow.locator('[data-favorite-team]')).toHaveCount(0);
+  expect(
+    await favoriteRow.evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    ),
+  ).not.toBe(
+    await otherRow.evaluate((element) => getComputedStyle(element).backgroundColor),
+  );
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+});

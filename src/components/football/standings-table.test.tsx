@@ -1,6 +1,8 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
+
+import { useFavoriteTeams } from '@/lib/football/favorite-teams';
 
 import { StandingsTable } from './standings-table';
 
@@ -65,6 +67,21 @@ it('sorts by points without changing official places or qualification zones', as
   const first = table.getByRole('row', { name: /Первый/ });
   expect(within(third).getAllByRole('cell')[0]).toHaveTextContent(/^3$/);
   expect(within(first).getAllByRole('cell')[0]).toHaveTextContent('Лига чемпионов');
+
+  try {
+    act(() => useFavoriteTeams.setState({ hydrated: true, teamIds: [3] }));
+    expect(within(third).getByText('В избранном')).toBeInTheDocument();
+    expect(within(first).queryByText('В избранном')).toBeNull();
+    expect(table.getAllByRole('rowheader')[0]).toHaveTextContent('Третий');
+    expect(within(third).getAllByRole('cell')[0]).toHaveTextContent(/^3$/);
+    expect(within(third).getByRole('link')).toHaveAccessibleName('Третий клуб');
+    act(() => {
+      useFavoriteTeams.getState().removeTeam(3);
+    });
+    expect(within(third).queryByText('В избранном')).toBeNull();
+  } finally {
+    act(() => useFavoriteTeams.setState(useFavoriteTeams.getInitialState()));
+  }
 });
 
 it('toggles detailed columns and returns to place sorting when that column is hidden', async () => {

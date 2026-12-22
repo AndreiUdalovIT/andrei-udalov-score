@@ -1,7 +1,8 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 
+import { useFavoriteTeams } from '@/lib/football/favorite-teams';
 import {
   CHAMPIONS_LEAGUE_FORECAST_ALGORITHM,
   type ChampionsLeagueForecastResult,
@@ -422,3 +423,29 @@ it('shows why a saved forecast was not updated and the cutoff of the attempt', (
   ).toBeVisible();
   expect(container.querySelector('time')).toHaveAttribute('datetime', cutoff);
 });
+
+it.each([
+  { name: 'Ожидаемые очки', forecast: league },
+  { name: 'Шанс на титул', forecast: championsLeague },
+])(
+  'marks a favorite club in the $name ranking without changing its number',
+  ({ name, forecast }) => {
+    render(
+      <SeasonForecastPanel published={forecast} teamsById={{ 1: arsenalClub }} />,
+    );
+    const table = screen.getByRole('table', { name });
+    const row = within(table).getByRole('row', { name: /Арсенал/ });
+    try {
+      expect(within(row).queryByText('В избранном')).toBeNull();
+      act(() => useFavoriteTeams.setState({ hydrated: true, teamIds: [1] }));
+      expect(within(row).getByText('В избранном')).toBeInTheDocument();
+      expect(within(row).getAllByRole('cell')[0]).toHaveTextContent(/^1$/);
+      act(() => {
+        useFavoriteTeams.getState().removeTeam(1);
+      });
+      expect(within(row).queryByText('В избранном')).toBeNull();
+    } finally {
+      act(() => useFavoriteTeams.setState(useFavoriteTeams.getInitialState()));
+    }
+  },
+);

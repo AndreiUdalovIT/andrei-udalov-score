@@ -48,17 +48,22 @@ async function DayMatches({
 
   if (matches.length === 0) {
     return (
-      <EmptyState
-        icon={CalendarDays}
-        title="В этот день матчей нет"
-        actions={
-          day !== today && (
-            <Button asChild variant="outline" size="lg">
-              <Link href="/" scroll={false}>
-                К сегодняшним матчам
-              </Link>
-            </Button>
-          )
+      <MatchDayGroups
+        matches={matches}
+        empty={
+          <EmptyState
+            icon={CalendarDays}
+            title="В этот день матчей нет"
+            actions={
+              day !== today && (
+                <Button asChild variant="outline" size="lg">
+                  <Link href="/" scroll={false}>
+                    К сегодняшним матчам
+                  </Link>
+                </Button>
+              )
+            }
+          />
         }
       />
     );

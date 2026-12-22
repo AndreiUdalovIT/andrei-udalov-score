@@ -1,9 +1,8 @@
 import { render, screen, within } from '@testing-library/react';
 import { expect, it } from 'vitest';
 
+import { MatchDaySummary } from '@/components/football/match-day-summary';
 import type { MatchRowProps } from '@/components/football/match-row';
-
-import { CalendarDaySummary } from './calendar-day-summary';
 
 const prediction = {
   percentages: { home: 50, draw: 30, away: 20 },
@@ -21,7 +20,7 @@ it('counts only assessed finished predictions and preserves missing assessments'
     { status: 'IN_PLAY', prediction },
     { status: 'POSTPONED', prediction: null },
   ];
-  render(<CalendarDaySummary matches={matches} />);
+  render(<MatchDaySummary matches={matches} />);
   const summary = screen.getByRole('region', { name: 'Итоги прогнозов за день' });
   expect(within(summary).getByText('Завершено 4 из 7')).toBeVisible();
   expect(within(summary).getByText('1 из 2')).toBeVisible();
@@ -30,9 +29,7 @@ it('counts only assessed finished predictions and preserves missing assessments'
 });
 
 it('does not present a zero-accuracy result when no finished forecast can be evaluated', () => {
-  render(
-    <CalendarDaySummary matches={[{ status: 'FINISHED', prediction: null }]} />,
-  );
+  render(<MatchDaySummary matches={[{ status: 'FINISHED', prediction: null }]} />);
   const summary = screen.getByRole('region', { name: 'Итоги прогнозов за день' });
   expect(within(summary).getByText('Нет оценённых прогнозов')).toBeVisible();
   expect(within(summary).getByText('Без оценки: 1')).toBeVisible();
@@ -40,7 +37,7 @@ it('does not present a zero-accuracy result when no finished forecast can be eva
 });
 
 it('hides the summary before any match has finished', () => {
-  render(<CalendarDaySummary matches={[{ status: 'TIMED', prediction }]} />);
+  render(<MatchDaySummary matches={[{ status: 'TIMED', prediction }]} />);
   expect(
     screen.queryByRole('region', { name: 'Итоги прогнозов за день' }),
   ).toBeNull();

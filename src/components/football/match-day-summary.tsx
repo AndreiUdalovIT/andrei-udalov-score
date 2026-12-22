@@ -5,7 +5,7 @@ const percentFormat = new Intl.NumberFormat('ru-RU', {
   maximumFractionDigits: 0,
 });
 
-export function CalendarDaySummary({
+export function MatchDaySummary({
   matches,
 }: {
   matches: readonly Pick<MatchRowProps, 'status' | 'prediction'>[];

@@ -164,7 +164,11 @@ test('adds a favorite from the club profile and restores a removed club at its p
     'Eastlake',
   ]);
 
-  await page.goto('/teams/901');
+  const clubLink = list.getByRole('link', { name: 'Northbridge', exact: true });
+  const crest = clubLink.locator('img, [data-slot="team-logo-fallback"]');
+  await expect(crest).toBeVisible();
+  await crest.click();
+  await expect(page).toHaveURL('/teams/901');
   await expect(star).toHaveAttribute('aria-pressed', 'true');
   await star.click();
   await expect(star).toHaveAttribute('aria-pressed', 'false');

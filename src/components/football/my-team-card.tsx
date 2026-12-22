@@ -46,35 +46,40 @@ export function MyTeamCard({
         bg-card p-3 sm:p-4"
     >
       <div className="flex min-w-0 items-center gap-2.5">
-        <TeamLogo
-          src={team.crest}
-          name={team.fullName ?? team.name}
-          tla={team.tla}
-          size={40}
-        />
-        <div className="min-w-0 flex-1">
-          <h3 className="truncate font-semibold" title={team.fullName ?? team.name}>
-            <Link
-              href={`/teams/${team.id}`}
-              prefetch={false}
-              className="hover:underline"
+        <Link
+          href={`/teams/${team.id}`}
+          prefetch={false}
+          aria-label={team.name}
+          className="group/team-profile flex min-w-0 flex-1 items-center gap-2.5
+            rounded-md focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          <TeamLogo
+            src={team.crest}
+            name={team.fullName ?? team.name}
+            tla={team.tla}
+            size={40}
+          />
+          <div className="min-w-0 flex-1">
+            <h3
+              className="truncate font-semibold group-hover/team-profile:underline"
+              title={team.fullName ?? team.name}
             >
               {team.name}
-            </Link>
-          </h3>
-          {league && (
-            <p className="text-caption text-muted-foreground">
-              {competitionConfig[league.code].label}
-              {league.standing && (
-                <>
-                  {' '}
-                  · {league.standing.position}-е место · {league.standing.points}{' '}
-                  очк.
-                </>
-              )}
-            </p>
-          )}
-        </div>
+            </h3>
+            {league && (
+              <p className="text-caption text-muted-foreground">
+                {competitionConfig[league.code].label}
+                {league.standing && (
+                  <>
+                    {' '}
+                    · {league.standing.position}-е место · {league.standing.points}{' '}
+                    очк.
+                  </>
+                )}
+              </p>
+            )}
+          </div>
+        </Link>
         {showFavorite && (
           <FavoriteTeamButton teamId={team.id} teamName={team.name} />
         )}

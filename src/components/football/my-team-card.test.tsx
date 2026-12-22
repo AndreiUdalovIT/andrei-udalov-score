@@ -4,7 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { MyTeamCard, MyTeams, type MyTeamCardProps } from './my-team-card';
 
 const arsenal: MyTeamCardProps = {
-  team: { id: 57, name: 'Arsenal' },
+  team: {
+    id: 57,
+    name: 'Arsenal',
+    crest: 'https://crests.football-data.org/57.png',
+  },
   league: { code: 'PL', standing: { position: 18, points: 0 } },
   form: ['W', 'L', 'D', 'W', 'W', 'D'],
   lastMatch: {
@@ -26,10 +30,10 @@ const arsenal: MyTeamCardProps = {
 describe('MyTeamCard', () => {
   it('shows five recent results and links to a club and both fixtures', () => {
     render(<MyTeamCard {...arsenal} />);
-    expect(screen.getByRole('link', { name: 'Arsenal' })).toHaveAttribute(
-      'href',
-      '/teams/57',
-    );
+    const clubLink = screen.getByRole('link', { name: 'Arsenal' });
+    expect(clubLink).toHaveAttribute('href', '/teams/57');
+    expect(clubLink.querySelector('img')).toHaveAttribute('alt', '');
+    expect(within(clubLink).getByRole('heading', { name: 'Arsenal' })).toBeVisible();
     expect(screen.getByText(/АПЛ.*18-е место.*0 очк\./)).toBeVisible();
     const form = screen.getByRole('list', { name: /Форма от раннего/ });
     expect(

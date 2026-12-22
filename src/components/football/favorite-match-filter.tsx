@@ -29,7 +29,11 @@ export function FavoriteMatchFilter() {
   );
 }
 
-export function FavoriteMatchEmptyState() {
+export function FavoriteMatchEmptyState({
+  hint = 'Измените дату или отключите фильтр.',
+}: {
+  hint?: string;
+}) {
   const hasFavorites = useFavoriteTeams((state) => state.teamIds.length > 0);
   const setOnlyFavorites = useFavoriteMatchFilter((state) => state.setOnlyFavorites);
 
@@ -43,7 +47,7 @@ export function FavoriteMatchEmptyState() {
       }
       text={
         hasFavorites
-          ? 'Измените дату или отключите фильтр.'
+          ? hint
           : 'Добавьте любимые команды на главной или в профиле клуба.'
       }
       actions={

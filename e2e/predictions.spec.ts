@@ -409,3 +409,50 @@ test('keeps all prediction tabs accessible at 320 pixels', async ({ page }) => {
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(320);
 });
+
+test('shares the favorite match filter between league matches and upcoming predictions', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'football-favorite-teams',
+      JSON.stringify({ state: { teamIds: [903] }, version: 1 }),
+    );
+  });
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/leagues/pl?tab=matches&round=4');
+  const league = page.locator('section[aria-labelledby="league-section-heading"]');
+  await expect(league.locator('a[href="/matches/900001"]')).toBeVisible();
+  await league.getByRole('switch', { name: 'Только мои команды' }).click();
+  await expect(league.getByText('Матчей избранных команд нет')).toBeVisible();
+
+  await page
+    .getByRole('link', { name: 'Прогнозы', exact: true })
+    .filter({ visible: true })
+    .click();
+  await expect(page).toHaveURL('/predictions');
+  const upcoming = page.getByRole('region', { name: 'Ближайшие матчи' });
+  const filter = upcoming.getByRole('switch', { name: 'Только мои команды' });
+  const links = upcoming.locator('a[href^="/matches/"]');
+  await expect(filter).toBeChecked();
+  await expect(links).toHaveCount(1);
+  await expect(links).toHaveAttribute('href', '/matches/900004');
+  await expect(upcoming.getByText('1 матч · с прогнозом: 1')).toBeVisible();
+  await expect(upcoming.getByRole('heading', { name: /1 матч/ })).toHaveCount(1);
+  await expect(links.locator('[data-favorite-team]')).toHaveCount(1);
+
+  await upcoming
+    .getByRole('navigation', { name: 'Турнир прогнозов' })
+    .getByRole('link', { name: 'АПЛ' })
+    .click();
+  await expect(page).toHaveURL('/predictions?tab=upcoming&comp=pl');
+  await expect(filter).toBeChecked();
+  await expect(upcoming.getByText('Матчей избранных команд нет')).toBeVisible();
+  await upcoming.getByRole('button', { name: 'Показать все матчи' }).click();
+  await expect(filter).not.toBeChecked();
+  await expect(links).toHaveCount(3);
+  await expect(upcoming.getByText('3 матча · с прогнозом: 0')).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+});

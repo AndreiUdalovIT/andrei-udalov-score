@@ -1,6 +1,9 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+import { useFavoriteMatchFilter } from '@/lib/football/favorite-matches';
+import { useFavoriteTeams } from '@/lib/football/favorite-teams';
 
 import { LeagueMatches } from './league-matches';
 
@@ -39,6 +42,8 @@ function match(
     stage,
     utcDate: new Date(kickoff),
     status: 'FINISHED',
+    homeTeamId: 1,
+    awayTeamId: 2,
     homeTeam: { id: 1, name: 'Хозяева', shortName: 'Хозяева' },
     awayTeam: { id: 2, name: 'Гости', shortName: 'Гости' },
     homeGoals: 2,
@@ -58,6 +63,10 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  act(() => {
+    useFavoriteMatchFilter.setState(useFavoriteMatchFilter.getInitialState());
+    useFavoriteTeams.setState(useFavoriteTeams.getInitialState());
+  });
   vi.useRealTimers();
   vi.clearAllMocks();
   vi.unstubAllEnvs();
@@ -202,10 +211,10 @@ const club = { id: 3, name: 'Третий клуб', shortName: 'Третий к
 
 it('filters home and away matches in the selected round and keeps the filter on navigation', async () => {
   mocks.matches.mockResolvedValue([
-    { ...match(10, 1, '2026-08-15T13:00:00Z'), homeTeam: club },
+    { ...match(10, 1, '2026-08-15T13:00:00Z'), homeTeam: club, homeTeamId: club.id },
     match(12, 1, '2026-08-16T13:00:00Z'),
     match(30, 3, '2026-08-29T13:00:00Z'),
-    { ...match(11, 1, '2026-09-11T22:30:00Z'), awayTeam: club },
+    { ...match(11, 1, '2026-09-11T22:30:00Z'), awayTeam: club, awayTeamId: club.id },
   ]);
 
   render(await LeagueMatches({ code: 'PL', view: 'rounds', round: '1', team: '3' }));
@@ -234,7 +243,7 @@ it('keeps the selected week and its navigation when the team has no matches that
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-09-11T15:00:00Z'));
   mocks.matches.mockResolvedValue([
-    { ...match(10, 1, '2026-08-15T13:00:00Z'), homeTeam: club },
+    { ...match(10, 1, '2026-08-15T13:00:00Z'), homeTeam: club, homeTeamId: club.id },
     match(20, 2, '2026-08-22T13:00:00Z'),
     match(30, 3, '2026-08-29T13:00:00Z'),
   ]);
@@ -285,5 +294,39 @@ it.each([{ team: '999999' }, { team: ['1', '2'] }])(
       'Все команды',
     );
     expect(screen.getAllByRole('link')).toHaveLength(2);
+  },
+);
+
+it.each(['rounds', 'dates'] as const)(
+  'combines the favorite filter with the selected period and team in %s view',
+  async (view) => {
+    useFavoriteTeams.setState({ hydrated: true, teamIds: [3] });
+    mocks.matches.mockResolvedValue([
+      { ...match(10, 1, '2026-08-15T13:00:00Z'), homeTeam: club, homeTeamId: 3 },
+      match(12, 1, '2026-08-15T15:00:00Z'),
+      { ...match(11, 1, '2026-08-16T13:00:00Z'), awayTeam: club, awayTeamId: 3 },
+    ]);
+    const selection = { code: 'PL', view, round: '1', week: '2026-08-10' } as const;
+    const { rerender } = render(await LeagueMatches(selection));
+    const filter = screen.getByRole('switch', { name: 'Только мои команды' });
+    await userEvent.click(filter);
+    expect(
+      screen.getAllByRole('link').map((link) => link.getAttribute('href')),
+    ).toEqual(['/matches/10', '/matches/11']);
+
+    rerender(await LeagueMatches({ ...selection, team: '2' }));
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/matches/10');
+
+    act(() => useFavoriteTeams.getState().setTeamIds([999]));
+    expect(screen.getByText('Матчей избранных команд нет')).toBeVisible();
+    expect(screen.getByRole('combobox', { name: 'Команда' })).toHaveTextContent(
+      'Гости',
+    );
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Показать все матчи' }),
+    );
+    expect(
+      screen.getAllByRole('link').map((link) => link.getAttribute('href')),
+    ).toEqual(['/matches/10', '/matches/12']);
   },
 );

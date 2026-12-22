@@ -4,7 +4,7 @@ import { siteCompetitionCodes } from '@/lib/config/competitions';
 import type { getMatchFeed } from '@/server/queries/matches';
 
 import { MatchDayGroupsView, type MatchDayGroup } from './match-day-groups-view';
-import { MatchRow } from './match-row';
+import { createMatchListEntry } from './match-list-entry';
 
 export function MatchDayGroups({
   matches,
@@ -24,25 +24,7 @@ export function MatchDayGroups({
       {
         code,
         emblem: competition.emblem,
-        matches: group.map((match) => ({
-          id: match.id,
-          homeTeamId: match.homeTeamId,
-          awayTeamId: match.awayTeamId,
-          status: match.status,
-          prediction: match.prediction,
-          content: (
-            <MatchRow
-              id={match.id}
-              status={match.status}
-              kickoff={match.utcDate.toISOString()}
-              homeTeam={match.homeTeam}
-              awayTeam={match.awayTeam}
-              homeGoals={match.homeGoals}
-              awayGoals={match.awayGoals}
-              prediction={match.prediction}
-            />
-          ),
-        })),
+        matches: group.map((match) => createMatchListEntry(match)),
       },
     ];
   });

@@ -2,8 +2,8 @@ import { cookies } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
 
 import { EmptyState } from '@/components/common/empty-state';
-import { MatchRow } from '@/components/football/match-row';
-import { PredictionLegend } from '@/components/football/prediction-legend';
+import { MatchDateGroups } from '@/components/football/match-date-groups';
+import { createMatchListEntry } from '@/components/football/match-list-entry';
 import { getCompetitionSeasonConfig } from '@/lib/config/competition-seasons';
 import {
   competitionConfig,
@@ -204,49 +204,25 @@ export async function LeagueMatches({
         team={selectedTeam}
         teams={teams}
       />
-      {visibleDays.length === 0 && (
-        <EmptyState
-          title={
-            period && selectedTeam !== null
-              ? 'У выбранной команды нет матчей за этот период'
-              : view === 'dates'
-                ? 'На этой неделе нет матчей'
-                : 'Матчи по турам пока недоступны'
-          }
-        />
-      )}
-      {visibleDays.some(([, matches]) =>
-        matches.some((match) => match.prediction),
-      ) && <PredictionLegend />}
-      {visibleDays.map(([day, matches]) => (
-        <div
-          key={day}
-          className="overflow-hidden rounded-lg border border-border bg-card"
-        >
-          <h3
-            className="border-b border-border px-3 py-2 text-body-sm font-semibold
-              capitalize sm:px-4"
-          >
-            <time dateTime={day}>{dateLabel.format(utcMidnight(day))}</time>
-          </h3>
-          <ul className="divide-y divide-border">
-            {matches.map((match) => (
-              <li key={match.id}>
-                <MatchRow
-                  id={match.id}
-                  status={match.status}
-                  kickoff={match.utcDate.toISOString()}
-                  homeTeam={match.homeTeam}
-                  awayTeam={match.awayTeam}
-                  homeGoals={match.homeGoals}
-                  awayGoals={match.awayGoals}
-                  prediction={match.prediction}
-                />
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
+      <MatchDateGroups
+        groups={visibleDays.map(([day, matches]) => ({
+          day,
+          label: dateLabel.format(utcMidnight(day)),
+          matches: matches.map((match) => createMatchListEntry(match)),
+        }))}
+        favoriteEmptyHint="Измените команду, период или отключите фильтр."
+        empty={
+          <EmptyState
+            title={
+              period && selectedTeam !== null
+                ? 'У выбранной команды нет матчей за этот период'
+                : view === 'dates'
+                  ? 'На этой неделе нет матчей'
+                  : 'Матчи по турам пока недоступны'
+            }
+          />
+        }
+      />
     </div>
   );
 }

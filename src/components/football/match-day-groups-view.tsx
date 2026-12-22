@@ -11,7 +11,6 @@ import {
   filterFavoriteMatches,
   isFavoriteMatch,
   useFavoriteMatchFilter,
-  type MatchTeamIds,
 } from '@/lib/football/favorite-matches';
 import { useFavoriteTeams } from '@/lib/football/favorite-teams';
 
@@ -19,7 +18,7 @@ import {
   FavoriteMatchEmptyState,
   FavoriteMatchFilter,
 } from './favorite-match-filter';
-import type { MatchRowProps } from './match-row';
+import type { MatchListEntry } from './match-list-entry';
 import { MatchDaySummary } from './match-day-summary';
 import { PredictionLegend } from './prediction-legend';
 import { TeamLogo } from './team-logo';
@@ -27,8 +26,7 @@ import { TeamLogo } from './team-logo';
 export type MatchDayGroup = {
   code: SiteCompetitionCode;
   emblem: string | null;
-  matches: readonly (MatchTeamIds &
-    Pick<MatchRowProps, 'id' | 'status' | 'prediction'> & { content: ReactNode })[];
+  matches: readonly MatchListEntry[];
 };
 
 export function MatchDayGroupsView({

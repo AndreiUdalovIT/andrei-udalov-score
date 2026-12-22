@@ -4,6 +4,7 @@ import { ArrowLeftRight, ChevronDown, Plus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 
+import { FavoriteTeamMark } from '@/components/football/favorite-team-mark';
 import { TeamLogo } from '@/components/football/team-logo';
 import { Button } from '@/components/ui/button';
 import {
@@ -64,8 +65,9 @@ function CompareTeamPicker({
             `flex min-w-0 flex-col items-center justify-center gap-2 rounded-lg
             border border-t-2 border-border bg-card p-3 text-center transition-colors
             hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring
-            disabled:opacity-60 sm:flex-row sm:justify-start sm:gap-3 sm:p-4
-            sm:text-left`,
+            disabled:opacity-60 has-[[data-favorite-team]]:bg-primary-soft
+            has-[[data-favorite-team]]:hover:bg-primary/20 sm:flex-row
+            sm:justify-start sm:gap-3 sm:p-4 sm:text-left`,
             side === 'a' ? 'border-t-team-a' : 'border-t-team-b',
           )}
         >
@@ -80,8 +82,14 @@ function CompareTeamPicker({
             </span>
           )}
           <span className="w-full min-w-0 sm:w-auto sm:flex-1">
-            <span className="block text-body font-semibold wrap-anywhere">
-              {team?.shortName || 'Выбрать команду'}
+            <span
+              className="flex min-w-0 items-center justify-center gap-1.5 text-body
+                font-semibold sm:justify-start"
+            >
+              <span className="min-w-0 wrap-anywhere">
+                {team?.shortName || 'Выбрать команду'}
+              </span>
+              <FavoriteTeamMark teamId={team?.id} />
             </span>
             {team && (
               <span
@@ -141,6 +149,7 @@ function CompareTeamPicker({
                       {leagues.join(' · ')}
                     </span>
                   </span>
+                  <FavoriteTeamMark teamId={club.id} />
                 </CommandItem>
               );
             })}
@@ -249,8 +258,14 @@ export function CompareControls({
               size={20}
               className="rounded-full ring-2 ring-team-a"
             />
-            <span className="truncate text-body-sm font-semibold" title={teamA.name}>
-              {teamA.shortName}
+            <span className="flex min-w-0 items-center gap-1">
+              <span
+                className="min-w-0 truncate text-body-sm font-semibold"
+                title={teamA.name}
+              >
+                {teamA.shortName}
+              </span>
+              <FavoriteTeamMark teamId={teamA.id} />
             </span>
           </span>
           <span className="text-caption text-muted-foreground" aria-hidden="true">
@@ -260,11 +275,14 @@ export function CompareControls({
             className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center
               gap-2"
           >
-            <span
-              className="truncate text-right text-body-sm font-semibold"
-              title={teamB.name}
-            >
-              {teamB.shortName}
+            <span className="flex min-w-0 items-center justify-end gap-1">
+              <FavoriteTeamMark teamId={teamB.id} />
+              <span
+                className="min-w-0 truncate text-right text-body-sm font-semibold"
+                title={teamB.name}
+              >
+                {teamB.shortName}
+              </span>
             </span>
             <TeamLogo
               src={teamB.crest}

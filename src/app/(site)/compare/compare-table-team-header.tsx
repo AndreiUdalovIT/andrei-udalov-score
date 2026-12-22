@@ -1,3 +1,4 @@
+import { FavoriteTeamMark } from '@/components/football/favorite-team-mark';
 import { TeamLogo } from '@/components/football/team-logo';
 import {
   competitionConfig,
@@ -20,7 +21,10 @@ export function CompareTableTeamHeader({
   return (
     <th
       scope="col"
-      className={cn('px-2 py-3 sm:px-4', first ? 'text-right' : 'text-left')}
+      className={cn(
+        'px-2 py-3 has-[[data-favorite-team]]:bg-primary-soft sm:px-4',
+        first ? 'text-right' : 'text-left',
+      )}
     >
       <div
         className={cn('flex flex-wrap items-center gap-1.5', first && 'justify-end')}
@@ -34,6 +38,7 @@ export function CompareTableTeamHeader({
           aria-hidden="true"
         />
         <span className="min-w-0 wrap-anywhere">{team.shortName}</span>
+        <FavoriteTeamMark teamId={team.id} />
       </div>
       <span className="mt-1 block text-caption font-normal text-muted-foreground">
         {context

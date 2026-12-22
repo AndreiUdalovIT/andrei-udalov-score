@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { LocalTime } from '@/components/common/local-time';
+import { FavoriteTeamMark } from '@/components/football/favorite-team-mark';
 import { MatchStatus, statusKind } from '@/components/football/match-status';
 import { SeasonForecastUpdateNotice } from '@/components/football/season-forecast-unavailable';
 import { TeamLogo } from '@/components/football/team-logo';
@@ -56,7 +57,11 @@ function FixtureCard({ match, leg }: { match: Fixture; leg: string | undefined }
   }));
 
   return (
-    <div className="relative space-y-2 px-3 py-2.5 hover:bg-muted/50">
+    <div
+      className="relative space-y-2 px-3 py-2.5 hover:bg-muted/50
+        has-[[data-favorite-team]]:bg-primary-soft
+        has-[[data-favorite-team]]:hover:bg-primary/20"
+    >
       <Link
         href={`/matches/${match.id}`}
         prefetch={false}
@@ -80,6 +85,7 @@ function FixtureCard({ match, leg }: { match: Fixture; leg: string | undefined }
             >
               <TeamLogo src={team.crest} name={name} size={20} />
               <span className="min-w-0 wrap-anywhere">{name}</span>
+              <FavoriteTeamMark teamId={team.id} />
             </Link>
           ) : (
             <span className="min-w-0 flex-1 wrap-anywhere">{name}</span>
@@ -209,7 +215,10 @@ function ScenarioClub({
   const chance =
     probability === undefined ? null : probabilityFormat.format(probability);
   return (
-    <li className="flex min-w-0 items-center gap-2 px-3 py-2 text-body-sm">
+    <li
+      className="flex min-w-0 items-center gap-2 px-3 py-2 text-body-sm
+        has-[[data-favorite-team]]:bg-primary-soft"
+    >
       <Link
         href={`/teams/${teamId}`}
         prefetch={false}
@@ -217,6 +226,7 @@ function ScenarioClub({
       >
         {team && <TeamLogo src={team.crest} name={name} size={20} />}
         <span className="min-w-0 wrap-anywhere">{name}</span>
+        <FavoriteTeamMark teamId={teamId} />
       </Link>
       {winner && (
         <>

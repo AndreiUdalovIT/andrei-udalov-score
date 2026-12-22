@@ -565,7 +565,7 @@ describe('match form', () => {
       {
         id: 206,
         kickoff: recent.toISOString(),
-        opponent: { name: 'Liverpool', crest },
+        opponent: { id: 62, name: 'Liverpool', crest },
         venue: 'away',
         goalsFor: 0,
         goalsAgainst: 1,
@@ -629,12 +629,19 @@ describe('head-to-head meetings', () => {
     expect(result.goals).toEqual({ home: 4, away: 2 });
     expect(result.games.map(({ id }) => id)).toEqual([301, 302, 303, 304, 305]);
     expect(result.games[0]).toMatchObject({
+      homeTeamId: 57,
+      awayTeamId: 61,
       home: 'Arsenal',
       away: 'Chelsea',
       homeGoals: 1,
       awayGoals: 0,
     });
-    expect(result.games[1]).toMatchObject({ home: 'Chelsea', away: 'Arsenal' });
+    expect(result.games[1]).toMatchObject({
+      homeTeamId: 61,
+      awayTeamId: 57,
+      home: 'Chelsea',
+      away: 'Arsenal',
+    });
     expect(result.games[2]?.competition).toBe('Champions League');
 
     const reversed = await getHeadToHead(61, 57, kickoffAt);

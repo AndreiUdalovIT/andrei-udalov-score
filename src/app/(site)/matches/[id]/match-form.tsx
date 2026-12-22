@@ -52,11 +52,13 @@ export async function MatchForm({
     <MatchFormPanel
       competition={match.competition.name}
       home={{
+        id: homeTeamId,
         name: homeName,
         crest: match.homeTeam?.crest ?? null,
         history: form.home,
       }}
       away={{
+        id: awayTeamId,
         name: awayName,
         crest: match.awayTeam?.crest ?? null,
         history: form.away,

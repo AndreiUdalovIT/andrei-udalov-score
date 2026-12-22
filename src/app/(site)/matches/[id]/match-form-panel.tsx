@@ -6,6 +6,7 @@ import {
   SegmentedControl,
   type SegmentOption,
 } from '@/components/common/segmented-control';
+import { FavoriteTeamMark } from '@/components/football/favorite-team-mark';
 import { MatchFormList } from '@/components/football/match-form-list';
 import { TeamLogo } from '@/components/football/team-logo';
 import type { StandingsVenue } from '@/lib/football/venue-stats';
@@ -17,7 +18,12 @@ const venueOptions: readonly SegmentOption<StandingsVenue>[] = [
   { value: 'away', label: 'В гостях' },
 ];
 
-type TeamForm = { name: string; crest: string | null; history: MatchFormHistory };
+type TeamForm = {
+  id: number;
+  name: string;
+  crest: string | null;
+  history: MatchFormHistory;
+};
 
 export function MatchFormPanel({
   competition,
@@ -52,11 +58,13 @@ export function MatchFormPanel({
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
         <TeamFormList
+          id={home.id}
           name={home.name}
           crest={home.crest}
           games={home.history[venue]}
         />
         <TeamFormList
+          id={away.id}
           name={away.name}
           crest={away.crest}
           games={away.history[venue]}
@@ -67,17 +75,22 @@ export function MatchFormPanel({
 }
 
 function TeamFormList({
+  id,
   name,
   crest,
   games,
-}: Pick<TeamForm, 'name' | 'crest'> & {
+}: Pick<TeamForm, 'id' | 'name' | 'crest'> & {
   games: readonly MatchFormGame[];
 }) {
   return (
     <div className="min-w-0 overflow-hidden rounded-md border border-border">
-      <h3 className="flex items-center gap-2 border-b border-border p-3 text-h3">
+      <h3
+        className="flex items-center gap-2 border-b border-border p-3 text-h3
+          has-[[data-favorite-team]]:bg-primary-soft"
+      >
         <TeamLogo src={crest} name={name} size={24} />
         <span className="min-w-0 wrap-anywhere">{name}</span>
+        <FavoriteTeamMark teamId={id} />
       </h3>
       <MatchFormList games={games} />
     </div>

@@ -2,6 +2,7 @@ import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 
 import { LocalTime } from '@/components/common/local-time';
+import { FavoriteTeamMark } from '@/components/football/favorite-team-mark';
 import { TeamLogo } from '@/components/football/team-logo';
 import { competitionConfig } from '@/lib/config/competitions';
 import type { MatchAccuracyMetrics } from '@/lib/model/accuracy-metrics';
@@ -36,6 +37,7 @@ function MatchClub({
     >
       <TeamLogo src={team?.crest} name={name} size={20} />
       <span className="min-w-0 truncate">{team?.shortName ?? name}</span>
+      <FavoriteTeamMark teamId={team?.id} />
     </span>
   );
 }
@@ -62,7 +64,8 @@ function UnexpectedMatchRow({
         prefetch={false}
         className="grid min-w-0 gap-2 px-3 py-3 transition-colors hover:bg-muted
           focus-visible:outline-2 focus-visible:-outline-offset-2
-          focus-visible:outline-ring sm:px-4
+          focus-visible:outline-ring has-[[data-favorite-team]]:bg-primary-soft
+          has-[[data-favorite-team]]:hover:bg-primary/20 sm:px-4
           md:grid-cols-[minmax(0,1fr)_minmax(0,2.4fr)_minmax(0,1fr)] md:items-center
           md:gap-4"
       >

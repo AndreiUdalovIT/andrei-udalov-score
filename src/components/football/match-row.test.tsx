@@ -1,5 +1,7 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+
+import { useFavoriteTeams } from '@/lib/football/favorite-teams';
 
 import { MatchRow, type MatchRowProps } from './match-row';
 
@@ -38,6 +40,38 @@ describe('MatchRow', () => {
     expect(container.querySelector('time')).not.toBeNull();
     expect(screen.getAllByTitle('Прогноз до матча')).toHaveLength(2);
     expect(container.querySelector('[data-verdict]')).toBeNull();
+  });
+
+  it('updates favorite markers for both teams when the saved selection changes', () => {
+    const { container } = render(
+      <MatchRow
+        {...match}
+        homeTeam={{ id: 901, name: 'Arsenal' }}
+        awayTeam={{ id: 902, name: 'Chelsea' }}
+      />,
+    );
+
+    const marker = '[data-favorite-team]';
+    const home = screen.getByText('Arsenal').parentElement!;
+    const away = screen.getByText('Chelsea').parentElement!;
+    expect(container.querySelector(marker)).toBeNull();
+
+    try {
+      act(() => useFavoriteTeams.setState({ hydrated: true, teamIds: [902] }));
+      expect(home.querySelector(marker)).toBeNull();
+      expect(away.querySelector(marker)).toBeInTheDocument();
+
+      act(() => useFavoriteTeams.getState().addTeam(901));
+      expect(container.querySelectorAll(marker)).toHaveLength(2);
+
+      act(() => {
+        useFavoriteTeams.getState().removeTeam(902);
+      });
+      expect(home.querySelector(marker)).toBeInTheDocument();
+      expect(away.querySelector(marker)).toBeNull();
+    } finally {
+      act(() => useFavoriteTeams.setState(useFavoriteTeams.getInitialState()));
+    }
   });
 
   it('keeps a knockout fixture with an unknown opponent and no prediction', () => {

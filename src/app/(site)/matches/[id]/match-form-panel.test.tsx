@@ -1,7 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
 
+import { useFavoriteTeams } from '@/lib/football/favorite-teams';
 import type { MatchFormGame } from '@/server/queries/matches';
 
 import { MatchFormPanel } from './match-form-panel';
@@ -12,7 +13,7 @@ const evertonCrest = 'https://crests.football-data.org/62.png';
 const homeGame: MatchFormGame = {
   id: 10,
   kickoff: '2026-12-01T18:00:00Z',
-  opponent: { name: 'Everton', crest: evertonCrest },
+  opponent: { id: 62, name: 'Everton', crest: evertonCrest },
   venue: 'home',
   goalsFor: 2,
   goalsAgainst: 0,
@@ -21,12 +22,12 @@ const homeGame: MatchFormGame = {
 const otherGame: MatchFormGame = {
   ...homeGame,
   id: 12,
-  opponent: { name: 'Fulham', crest: null },
+  opponent: { id: 63, name: 'Fulham', crest: null },
 };
 const awayGame: MatchFormGame = {
   ...homeGame,
   id: 11,
-  opponent: { name: 'Chelsea', crest: null },
+  opponent: { id: 61, name: 'Chelsea', crest: null },
   venue: 'away',
   goalsFor: 0,
   goalsAgainst: 1,
@@ -38,11 +39,13 @@ it('switches both teams between all, home and away results', async () => {
     <MatchFormPanel
       competition="Premier League"
       home={{
+        id: 57,
         name: 'Arsenal',
         crest: arsenalCrest,
         history: { all: [awayGame, homeGame], home: [homeGame], away: [awayGame] },
       }}
       away={{
+        id: 64,
         name: 'Liverpool',
         crest: null,
         history: { all: [otherGame], home: [otherGame], away: [] },
@@ -75,6 +78,21 @@ it('switches both teams between all, home and away results', async () => {
     'data-slot',
     'team-logo-fallback',
   );
+
+  try {
+    act(() => useFavoriteTeams.setState({ hydrated: true, teamIds: [57, 62] }));
+    expect(
+      screen.getByRole('heading', { name: /Arsenal.*В избранном/ }),
+    ).toBeVisible();
+    expect(screen.getByRole('link', { name: /Everton.*В избранном/ })).toBeVisible();
+    expect(
+      screen
+        .getByRole('link', { name: /Chelsea/ })
+        .querySelector('[data-favorite-team]'),
+    ).toBeNull();
+  } finally {
+    act(() => useFavoriteTeams.setState(useFavoriteTeams.getInitialState()));
+  }
 
   await userEvent.click(screen.getByRole('radio', { name: 'Дома' }));
   expect(screen.queryByRole('link', { name: /Chelsea/ })).not.toBeInTheDocument();

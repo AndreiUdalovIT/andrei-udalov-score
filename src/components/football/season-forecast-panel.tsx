@@ -15,6 +15,7 @@ import type { LeagueTeamForecast } from '@/lib/model/league-forecast-accumulator
 import type { LeagueSimulationResult } from '@/lib/model/league-simulation';
 import type { SeasonCalendarFixture } from '@/lib/model/season-calendar-sampler';
 
+import { FavoriteTeamMark } from './favorite-team-mark';
 import { MethodologyLink } from './methodology-link';
 import { SeasonForecastDataNotes } from './season-forecast-data-notes';
 import { TeamLogo } from './team-logo';
@@ -64,6 +65,7 @@ function ForecastClub({
       <span className="min-w-0 wrap-anywhere">
         {label ? `${name} · ${label}` : name}
       </span>
+      <FavoriteTeamMark teamId={teamId} className="self-center" />
     </span>
   );
 }
@@ -108,7 +110,8 @@ function ForecastProbabilityRanges({
               : [
                   <li
                     key={teamId + ':' + key}
-                    className="flex flex-wrap justify-between gap-x-3 py-1.5"
+                    className="flex flex-wrap justify-between gap-x-3 py-1.5
+                      has-[[data-favorite-team]]:bg-primary-soft"
                   >
                     <ForecastClub
                       teamId={teamId}
@@ -333,7 +336,11 @@ export function SeasonForecastPanel({
           </thead>
           <tbody>
             {publishedRows.map((row, index) => (
-              <tr key={row.teamId} className="border-t border-border">
+              <tr
+                key={row.teamId}
+                className="border-t border-border
+                  has-[[data-favorite-team]]:bg-primary-soft"
+              >
                 <td
                   className="py-2 text-center align-baseline text-caption
                     text-muted-foreground lg:text-body-sm"

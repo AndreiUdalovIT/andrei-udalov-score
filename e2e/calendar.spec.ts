@@ -94,6 +94,8 @@ test('filters tournaments and chooses a date in another month', async ({ page })
 test('offers the next recorded match across weeks and resets an empty tournament filter', async ({
   page,
 }) => {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
   await page.goto('/calendar?date=2026-09-06&comp=pl');
   const next = page.getByRole('link', { name: 'К следующей дате с матчами' });
   await expect(
@@ -121,6 +123,7 @@ test('offers the next recorded match across weeks and resets an empty tournament
     page.getByText('В загруженном расписании нет матчей после этой даты.'),
   ).toBeVisible();
   await expect(next).toHaveCount(0);
+  expect(pageErrors).toEqual([]);
 });
 
 test('keeps the compact date controls below the mobile header while scrolling', async ({
@@ -191,4 +194,46 @@ test.describe('Asia/Tokyo', () => {
     ).toBeVisible();
     await expect(match).toHaveCount(0);
   });
+});
+
+test('keeps the favorite match filter across dates and from home to calendar', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'football-favorite-teams',
+      JSON.stringify({ state: { teamIds: [903] }, version: 1 }),
+    );
+  });
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/?date=2026-09-10');
+  const home = page.locator('section[aria-labelledby="home-matches"]');
+  const homeFilter = home.getByRole('switch', { name: 'Только мои команды' });
+  await expect(home.locator('a[href="/matches/900001"]')).toBeVisible();
+  await homeFilter.click();
+  await expect(home.getByText('Матчей избранных команд нет')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Весь календарь' }).click();
+  await expect(page).toHaveURL('/calendar?date=2026-09-10');
+  const day = page.locator('section[aria-labelledby="calendar-day-heading"]');
+  const filter = day.getByRole('switch', { name: 'Только мои команды' });
+  const week = page.getByRole('navigation', { name: 'Неделя матчей' });
+  const selected = week.locator('[aria-current="date"]');
+  await expect(filter).toBeChecked();
+  await expect(selected).toHaveAccessibleName(/0 матчей/);
+  await expect(day.getByText('Матчей избранных команд нет')).toBeVisible();
+  await week.getByRole('link', { name: 'Следующая неделя' }).click();
+  await expect(page).toHaveURL('/calendar?date=2026-09-17');
+  await expect(filter).toBeChecked();
+  await week.getByRole('link', { name: 'Предыдущая неделя' }).click();
+  await expect(page).toHaveURL('/calendar?date=2026-09-10');
+  await expect(filter).toBeChecked();
+  await day.getByRole('button', { name: 'Показать все матчи' }).click();
+  await expect(filter).not.toBeChecked();
+  await expect(selected).toHaveAccessibleName(/1 матч/);
+  await expect(day.locator('a[href="/matches/900001"]')).toBeVisible();
+  await expect(day.getByText('Завершено 1 из 1')).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
 });

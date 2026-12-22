@@ -6,6 +6,7 @@ import { cache, Suspense } from 'react';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { LocalTime } from '@/components/common/local-time';
+import { FavoriteTeamMark } from '@/components/football/favorite-team-mark';
 import { MatchStatus, statusKind } from '@/components/football/match-status';
 import { TeamLogo } from '@/components/football/team-logo';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -74,7 +75,10 @@ function MatchHeaderTeam({
   const content = (
     <>
       <TeamLogo src={team?.crest} name={name} tla={team?.tla} size={40} />
-      <span className="text-body font-semibold wrap-anywhere">{name}</span>
+      <span className="flex min-w-0 items-center justify-center gap-1.5">
+        <span className="min-w-0 text-body font-semibold wrap-anywhere">{name}</span>
+        <FavoriteTeamMark teamId={team?.id} />
+      </span>
     </>
   );
 
@@ -84,7 +88,7 @@ function MatchHeaderTeam({
       prefetch={false}
       aria-label={name}
       className={`${layout} rounded-md hover:underline focus-visible:outline-2
-        focus-visible:outline-ring`}
+        focus-visible:outline-ring has-[[data-favorite-team]]:bg-primary-soft`}
     >
       {content}
     </Link>

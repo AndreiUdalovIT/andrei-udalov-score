@@ -1,15 +1,17 @@
-import { ChevronRight, Star } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import type { MatchStatus as Status, Outcome } from '@/lib/types/football';
 import { cn } from '@/lib/utils';
 
+import { FavoriteTeamMark } from './favorite-team-mark';
 import { MatchStatus, statusKind } from './match-status';
 import { PredictionBar } from './prediction-bar';
 import { TeamLogo } from './team-logo';
 
 type MatchRowTeam = Readonly<{
+  id?: number;
   name: string;
   shortName?: string;
   crest?: string | null;
@@ -72,6 +74,8 @@ export function MatchRow({
           grid-rows-[repeat(2,auto)] items-center gap-x-2 gap-y-1.5 px-2.5 py-2.5
           text-foreground transition-colors hover:bg-muted focus-visible:outline-2
           focus-visible:-outline-offset-2 focus-visible:outline-ring
+          has-[[data-favorite-team]]:bg-primary-soft
+          has-[[data-favorite-team]]:hover:bg-primary/20
           @xs:grid-cols-[3.5rem_minmax(0,1fr)_5.25rem] @xs:gap-x-2.5 @xs:px-3
           @2xl:min-h-15
           @2xl:grid-cols-[6rem_minmax(0,1fr)_3.5rem_minmax(0,1fr)_10.5rem_0.875rem]
@@ -194,12 +198,11 @@ function MatchTeam({
       <span className={cn('min-w-0 truncate', winner && 'font-semibold')}>
         {team?.shortName ?? name}
       </span>
-      {team?.favorite && (
-        <span className={cn('shrink-0 text-primary', home && '@2xl:order-first')}>
-          <Star aria-hidden="true" className="size-3 fill-current" />
-          <span className="sr-only">В избранном</span>
-        </span>
-      )}
+      <FavoriteTeamMark
+        teamId={team?.id}
+        favorite={team?.favorite}
+        className={cn(home && '@2xl:order-first')}
+      />
       <span
         aria-hidden="true"
         className={cn(

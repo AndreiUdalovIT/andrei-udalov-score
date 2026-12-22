@@ -9,6 +9,7 @@ import type { CompetitionSeasonConfig } from '@/lib/config/competition-seasons';
 import type { VenueStats } from '@/lib/football/venue-stats';
 import { cn } from '@/lib/utils';
 
+import { FavoriteTeamMark } from './favorite-team-mark';
 import { TeamLogo } from './team-logo';
 import { ZONE_COLOR } from './zone-badge';
 
@@ -47,6 +48,8 @@ const initialSort = { column: 'position', direction: 'ascending' } as const;
 const positionColumn = 'sticky left-0 z-10 w-10 bg-card sm:static sm:w-12';
 const statisticColumn = 'w-10 sm:w-12 lg:w-14';
 const bodyCell = 'border-t border-border px-2 py-2.5';
+const favoriteStickyCell =
+  'group-has-[[data-favorite-team]]/standing:bg-[linear-gradient(var(--primary-soft),var(--primary-soft))]';
 
 function isDetailedColumn(column: Column) {
   return statistics.some(({ key, compact }) => key === column && !compact);
@@ -193,11 +196,16 @@ export function StandingsTable({
                 ({ from, to }) => from <= row.position && row.position <= to,
               );
               return (
-                <tr key={row.teamId}>
+                <tr
+                  key={row.teamId}
+                  className="group/standing
+                    has-[[data-favorite-team]]:bg-primary-soft"
+                >
                   <td
                     className={cn(
                       bodyCell,
                       positionColumn,
+                      favoriteStickyCell,
                       'text-right text-muted-foreground',
                     )}
                   >
@@ -216,28 +224,36 @@ export function StandingsTable({
                   </td>
                   <th
                     scope="row"
-                    className={cn(bodyCell, clubColumn, 'text-left font-medium')}
+                    className={cn(
+                      bodyCell,
+                      clubColumn,
+                      favoriteStickyCell,
+                      'text-left font-medium',
+                    )}
                   >
-                    <Link
-                      href={`/teams/${row.teamId}`}
-                      prefetch={false}
-                      aria-label={row.team.name}
-                      className="flex min-w-0 items-center gap-2 rounded-sm
-                        hover:underline focus-visible:outline-2
-                        focus-visible:outline-ring"
-                    >
-                      <TeamLogo
-                        src={row.team.crest}
-                        name={row.team.name}
-                        size={24}
-                      />
-                      <span
-                        className="line-clamp-2 min-w-0 wrap-break-word"
-                        title={row.team.name}
+                    <div className="flex min-w-0 items-center gap-1">
+                      <Link
+                        href={`/teams/${row.teamId}`}
+                        prefetch={false}
+                        aria-label={row.team.name}
+                        className="flex min-w-0 items-center gap-2 rounded-sm
+                          hover:underline focus-visible:outline-2
+                          focus-visible:outline-ring"
                       >
-                        {row.team.shortName}
-                      </span>
-                    </Link>
+                        <TeamLogo
+                          src={row.team.crest}
+                          name={row.team.name}
+                          size={24}
+                        />
+                        <span
+                          className="line-clamp-2 min-w-0 wrap-break-word"
+                          title={row.team.name}
+                        >
+                          {row.team.shortName}
+                        </span>
+                      </Link>
+                      <FavoriteTeamMark teamId={row.teamId} />
+                    </div>
                   </th>
                   {statistics.map(({ key, compact }) => (
                     <td

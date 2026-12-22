@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 
+import { FavoriteTeamMark } from '@/components/football/favorite-team-mark';
 import { TeamLogo } from '@/components/football/team-logo';
 
 type ScorerRow = {
@@ -117,7 +118,11 @@ export function ScorersTable({
           </thead>
           <tbody>
             {sortedRows.map((row, index) => (
-              <tr key={row.playerId} className="border-t border-border">
+              <tr
+                key={row.playerId}
+                className="border-t border-border
+                  has-[[data-favorite-team]]:bg-primary-soft"
+              >
                 <td
                   className="pt-2.5 text-center align-top text-caption
                     text-muted-foreground lg:pt-2 lg:text-body-sm"
@@ -138,6 +143,7 @@ export function ScorersTable({
                     <span className="min-w-0 wrap-break-word">
                       {row.team.shortName}
                     </span>
+                    <FavoriteTeamMark teamId={row.team.id} />
                   </Link>
                 </th>
                 {columns.map(({ key }) => (

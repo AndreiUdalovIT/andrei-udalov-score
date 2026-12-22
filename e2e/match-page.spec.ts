@@ -53,3 +53,39 @@ test('opens a match from the home feed through its league and supports going bac
   await expect(page).toHaveURL('/leagues/pl?tab=matches');
   await expect(matchLink).toBeVisible();
 });
+
+test('marks favorite clubs in the match header and team standings', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'football-favorite-teams',
+      JSON.stringify({ state: { teamIds: [901] }, version: 1 }),
+    );
+  });
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto(matchPath);
+  const matchHeader = page.locator('main header').first();
+  await expect(
+    matchHeader.locator('a[href="/teams/901"] [data-favorite-team]'),
+  ).toHaveCount(1);
+  await expect(
+    matchHeader.locator('a[href="/teams/902"] [data-favorite-team]'),
+  ).toHaveCount(0);
+  const table = page.getByRole('table', { name: 'Команды в таблице' });
+  await expect(
+    table.getByRole('row', { name: /Northbridge/ }).locator('[data-favorite-team]'),
+  ).toHaveCount(1);
+  await expect(
+    table.getByRole('row', { name: /Westfield/ }).locator('[data-favorite-team]'),
+  ).toHaveCount(0);
+  const form = page.getByRole('region', { name: 'Форма команд' });
+  await expect(
+    form
+      .getByRole('heading', { name: /Northbridge/ })
+      .locator('[data-favorite-team]'),
+  ).toHaveCount(1);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+});

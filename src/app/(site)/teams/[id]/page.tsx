@@ -7,6 +7,7 @@ import { cache, Suspense } from 'react';
 import { compareHref } from '@/app/(site)/compare/compare-selection';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
+import { FavoriteTeamButton } from '@/components/football/favorite-team-button';
 import { TeamLogo } from '@/components/football/team-logo';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -79,9 +80,10 @@ async function TeamContent({ params, searchParams }: PageProps<'/teams/[id]'>) {
       >
         <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-4">
           <TeamLogo src={team.crest} name={team.name} tla={team.tla} size={40} />
-          <h1 className="min-w-0 text-h1 font-semibold wrap-anywhere">
+          <h1 className="min-w-0 flex-1 text-h1 font-semibold wrap-anywhere">
             {team.name}
           </h1>
+          <FavoriteTeamButton teamId={team.id} teamName={team.shortName} />
         </div>
         <Button asChild variant="outline" size="lg" className="w-full sm:w-auto">
           <Link href={compareHref({ a: team.id, b: null })} prefetch={false}>

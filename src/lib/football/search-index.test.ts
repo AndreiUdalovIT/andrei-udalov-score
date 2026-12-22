@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   findSearchResults,
+  findTeamOptions,
   normalizeSearchText,
   type SearchIndex,
   type SearchTeam,
@@ -114,5 +115,27 @@ describe('search result ranking', () => {
     expect(
       results.map((result) => (result.kind === 'team' ? result.id : result.code)),
     ).toEqual(Array.from({ length: 20 }, (_, offset) => offset + 1));
+  });
+});
+
+describe('team picker options', () => {
+  it('filters by current competition and keeps historical clubs available in All', () => {
+    expect(findTeamOptions(index, '', 'CL').map(({ id }) => id)).toEqual([
+      2, 3, 4, 1,
+    ]);
+    expect(findTeamOptions(index, '', 'all').at(-1)?.id).toBe(5);
+    expect(findTeamOptions(index, 'sao paulo', 'CL')).toEqual([]);
+    expect(findTeamOptions(index, 'sao paulo', 'all')[0]?.id).toBe(5);
+  });
+
+  it('reuses ranked search without the palette limit or league results', () => {
+    const teams = Array.from({ length: 25 }, (_, offset) =>
+      team(25 - offset, 'Example Club', 'Example', 'EXA'),
+    );
+    expect(
+      findTeamOptions({ teams, competitions: index.competitions }, 'example', 'all'),
+    ).toHaveLength(25);
+    expect(findTeamOptions(index, 'ЛЧ', 'all')).toEqual([]);
+    expect(findTeamOptions(index, 'BODO glimt', 'CL')[0]?.id).toBe(2);
   });
 });

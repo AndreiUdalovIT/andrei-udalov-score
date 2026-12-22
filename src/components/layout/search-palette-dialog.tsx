@@ -4,6 +4,8 @@ import { ChevronRight, Ellipsis, Trash2, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useRef } from 'react';
 
+import { FavoriteTeamMark } from '@/components/football/favorite-team-mark';
+import type { SearchLoadState } from '@/components/football/search-index-provider';
 import { TeamLogo } from '@/components/football/team-logo';
 import { Button } from '@/components/ui/button';
 import {
@@ -27,16 +29,9 @@ import {
   searchResultKey,
   useSearchHistory,
 } from '@/lib/football/search-history';
-import {
-  findSearchResults,
-  type SearchIndex,
-  type SearchResult,
-} from '@/lib/football/search-index';
+import { findSearchResults, type SearchResult } from '@/lib/football/search-index';
 
 import { SearchPaletteActions } from './search-palette-actions';
-
-export type SearchLoadState =
-  { status: 'idle' | 'loading' | 'error' } | { status: 'ready'; index: SearchIndex };
 
 function SearchResultItem({
   result,
@@ -66,7 +61,8 @@ function SearchResultItem({
       <CommandItem
         value={searchResultKey(result)}
         onSelect={onSelect}
-        className="min-h-13 min-w-0 flex-1 cursor-pointer gap-3 px-3 py-2"
+        className="min-h-13 min-w-0 flex-1 cursor-pointer gap-3 px-3 py-2
+          has-[[data-favorite-team]]:data-[selected=false]:bg-primary-soft"
       >
         <TeamLogo src={team ? result.crest : result.emblem} name={label} size={28} />
         <span className="min-w-0 flex-1" title={subtitle}>
@@ -75,6 +71,7 @@ function SearchResultItem({
             {subtitle}
           </span>
         </span>
+        {team && <FavoriteTeamMark teamId={result.id} />}
         <CommandShortcut>
           <ChevronRight aria-hidden="true" className="size-4" />
         </CommandShortcut>
@@ -216,6 +213,7 @@ export function SearchPaletteDialog({
                 result={actionTarget}
                 onNavigate={(href) => select(actionTarget, href)}
                 onBack={() => showActions(null)}
+                onClose={() => onOpenChange(false)}
               />
             ) : load.status === 'idle' || load.status === 'loading' ? (
               <p

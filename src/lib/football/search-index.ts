@@ -83,6 +83,7 @@ function matchRank(
 export function findSearchResults(
   index: SearchIndex,
   query: string,
+  limit = resultLimit,
 ): SearchResult[] {
   const normalized = normalizeSearchText(query);
   if (!normalized) return [];
@@ -128,6 +129,33 @@ export function findSearchResults(
         collator.compare(left.label, right.label) ||
         collator.compare(left.key, right.key),
     )
-    .slice(0, resultLimit)
+    .slice(0, limit)
     .map(({ result }) => result);
+}
+
+/** Team selection can show all matching clubs, including historical participants. */
+export function findTeamOptions(
+  index: SearchIndex,
+  query: string,
+  competition: SiteCompetitionCode | 'all',
+): SearchTeam[] {
+  const teams = index.teams.filter(
+    (team) => competition === 'all' || team.competitions.includes(competition),
+  );
+
+  if (query.trim()) {
+    return findSearchResults(
+      { teams, competitions: [] },
+      query,
+      teams.length,
+    ).filter((result) => result.kind === 'team');
+  }
+
+  return teams.sort(
+    (left, right) =>
+      Number(left.competitions.length === 0) -
+        Number(right.competitions.length === 0) ||
+      collator.compare(left.shortName, right.shortName) ||
+      left.id - right.id,
+  );
 }

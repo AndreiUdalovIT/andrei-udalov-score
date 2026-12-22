@@ -1,6 +1,8 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+import { useFavoriteTeams } from '@/lib/football/favorite-teams';
 
 import { CurrentScorers } from './current-scorers';
 
@@ -87,6 +89,18 @@ it('loads the latest season, links clubs and distinguishes unknown values from z
   expect(first.getByRole('cell', { name: '0' })).toHaveTextContent('0');
   expect(second.getByRole('cell', { name: 'Нет данных' })).toHaveTextContent('—');
   expect(second.getByRole('cell', { name: '0' })).toHaveTextContent('0');
+
+  try {
+    act(() => useFavoriteTeams.setState({ hydrated: true, teamIds: [team.id] }));
+    expect(table.getAllByText('В избранном')).toHaveLength(3);
+    expect(first.getByRole('link')).toHaveAttribute('href', '/teams/64');
+    act(() => {
+      useFavoriteTeams.getState().removeTeam(team.id);
+    });
+    expect(table.queryAllByText('В избранном')).toHaveLength(0);
+  } finally {
+    act(() => useFavoriteTeams.setState(useFavoriteTeams.getInitialState()));
+  }
 });
 
 it('sorts assists in both directions and keeps unknown values after known values', async () => {

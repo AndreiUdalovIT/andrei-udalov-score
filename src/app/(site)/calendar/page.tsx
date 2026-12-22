@@ -17,7 +17,6 @@ import {
 
 import { BrowserTimeZone } from '../browser-time-zone';
 import { MatchFeedBoundary } from '../match-feed-boundary';
-import { CalendarDaySummary } from './calendar-day-summary';
 import { CalendarEmptyDay } from './calendar-empty-day';
 import {
   calendarHref,
@@ -54,7 +53,7 @@ async function CalendarWeekMatches({
           selection={selection}
           today={today}
           days={days}
-          matchCounts={new Map()}
+          matchesByDay={new Map()}
         />
         <EmptyState icon={CalendarDays} title="Данные матчей недоступны" />
       </>
@@ -74,8 +73,11 @@ async function CalendarWeekMatches({
     formatter,
     selection.competition,
   );
-  const matchCounts = new Map(
-    Array.from(groups, ([day, fixtures]) => [day, fixtures.length]),
+  const matchesByDay = new Map(
+    Array.from(groups, ([day, fixtures]) => [
+      day,
+      fixtures.map(({ homeTeamId, awayTeamId }) => ({ homeTeamId, awayTeamId })),
+    ]),
   );
   const selectedMatches = groups.get(selection.day) ?? [];
 
@@ -85,25 +87,26 @@ async function CalendarWeekMatches({
         selection={selection}
         today={today}
         days={days}
-        matchCounts={matchCounts}
+        matchesByDay={matchesByDay}
       />
       <section aria-labelledby="calendar-day-heading" className="space-y-3">
         <h2 id="calendar-day-heading" className="text-h2 font-semibold capitalize">
           {dayFormat.format(utcMidnight(selection.day))}
         </h2>
-        {selectedMatches.length ? (
-          <>
-            <CalendarDaySummary matches={selectedMatches} />
-            <MatchDayGroups matches={selectedMatches} />
-          </>
-        ) : (
-          <CalendarEmptyDay
-            selection={selection}
-            formatter={formatter}
-            matches={matches}
-            until={until}
-          />
-        )}
+        <MatchDayGroups
+          matches={selectedMatches}
+          showSummary
+          empty={
+            selectedMatches.length === 0 && (
+              <CalendarEmptyDay
+                selection={selection}
+                formatter={formatter}
+                matches={matches}
+                until={until}
+              />
+            )
+          }
+        />
       </section>
     </>
   );

@@ -108,7 +108,7 @@ export async function getCompetitionMatches(
 export type MatchFormGame = {
   id: number;
   kickoff: string;
-  opponent: { name: string; crest: string | null };
+  opponent: { id: number; name: string; crest: string | null };
   venue: Exclude<StandingsVenue, 'all'>;
   goalsFor: number;
   goalsAgainst: number;
@@ -143,7 +143,11 @@ function formHistoryForTeam(
       {
         id: row.id,
         kickoff: row.utcDate.toISOString(),
-        opponent: { name: opponent.shortName, crest: opponent.crest },
+        opponent: {
+          id: opponent.id,
+          name: opponent.shortName,
+          crest: opponent.crest,
+        },
         venue: atHome ? 'home' : 'away',
         goalsFor,
         goalsAgainst,
@@ -298,6 +302,8 @@ export async function getHeadToHead(
           id: row.id,
           kickoff: row.utcDate.toISOString(),
           competition: row.competition.name,
+          homeTeamId: homeTeam.id,
+          awayTeamId: awayTeam.id,
           home: homeTeam.shortName,
           away: awayTeam.shortName,
           homeCrest: homeTeam.crest,

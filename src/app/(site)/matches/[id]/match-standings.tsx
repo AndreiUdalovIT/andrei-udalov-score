@@ -2,6 +2,7 @@ import { unstable_rethrow } from 'next/navigation';
 
 import { ErrorState } from '@/components/common/error-state';
 import { LocalTime } from '@/components/common/local-time';
+import { FavoriteTeamMark } from '@/components/football/favorite-team-mark';
 import { TeamLogo } from '@/components/football/team-logo';
 import { getCompetitionSeasonConfig } from '@/lib/config/competition-seasons';
 import { siteCompetitionCodes } from '@/lib/config/competitions';
@@ -132,7 +133,10 @@ export async function MatchStandings({
             </thead>
             <tbody className="divide-y divide-border">
               {rows.map(({ teamId, name, crest, standings: row }) => (
-                <tr key={teamId} className="text-right">
+                <tr
+                  key={teamId}
+                  className="text-right has-[[data-favorite-team]]:bg-primary-soft"
+                >
                   <td className="py-3 text-center text-muted-foreground">
                     {row?.position ?? '—'}
                   </td>
@@ -149,6 +153,7 @@ export async function MatchStandings({
                           </span>
                         )}
                       </span>
+                      <FavoriteTeamMark teamId={teamId} />
                     </span>
                   </th>
                   <td className="py-3">{row?.playedGames ?? '—'}</td>

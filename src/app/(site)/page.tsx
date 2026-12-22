@@ -6,7 +6,7 @@ import { Suspense } from 'react';
 
 import { EmptyState } from '@/components/common/empty-state';
 import { MatchDayGroups } from '@/components/football/match-day-groups';
-import { MyTeams } from '@/components/football/my-team-card';
+import { FavoriteTeamsSection } from '@/components/football/favorite-teams-section';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { competitionConfig, siteCompetitionCodes } from '@/lib/config/competitions';
@@ -48,17 +48,22 @@ async function DayMatches({
 
   if (matches.length === 0) {
     return (
-      <EmptyState
-        icon={CalendarDays}
-        title="В этот день матчей нет"
-        actions={
-          day !== today && (
-            <Button asChild variant="outline" size="lg">
-              <Link href="/" scroll={false}>
-                К сегодняшним матчам
-              </Link>
-            </Button>
-          )
+      <MatchDayGroups
+        matches={matches}
+        empty={
+          <EmptyState
+            icon={CalendarDays}
+            title="В этот день матчей нет"
+            actions={
+              day !== today && (
+                <Button asChild variant="outline" size="lg">
+                  <Link href="/" scroll={false}>
+                    К сегодняшним матчам
+                  </Link>
+                </Button>
+              )
+            }
+          />
         }
       />
     );
@@ -170,7 +175,7 @@ export default function HomePage({ searchParams }: PageProps<'/'>) {
       </div>
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-6">
-          <MyTeams />
+          <FavoriteTeamsSection />
           <HomeLeagues />
           <section aria-labelledby="home-matches" className="space-y-3">
             <h2 id="home-matches" className="text-h2 font-semibold">

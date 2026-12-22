@@ -425,3 +425,50 @@ test('leaves invalid or duplicate team parameters unselected', async ({ page }) 
     page.getByRole('button', { name: 'Поменять команды местами' }),
   ).toBeDisabled();
 });
+
+test('shows favorites in the comparison controls, sticky header and matchup history', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'football-favorite-teams',
+      JSON.stringify({ state: { teamIds: [901] }, version: 1 }),
+    );
+  });
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/compare?a=901&b=902');
+  const controls = page.getByRole('group', { name: 'Команды для сравнения' });
+  const first = controls.getByRole('button', { name: firstNorthbridge });
+  const second = controls.getByRole('button', { name: secondWestfield });
+  await expect(first.locator('[data-favorite-team]')).toHaveCount(1);
+  await expect(second.locator('[data-favorite-team]')).toHaveCount(0);
+
+  await page.evaluate(() => window.scrollTo(0, 600));
+  const selected = page.getByRole('group', { name: 'Выбранные команды' });
+  await expect(selected).toBeVisible();
+  await expect(selected.locator('[data-favorite-team]')).toHaveCount(1);
+  await expect
+    .poll(() =>
+      selected
+        .locator('.truncate')
+        .evaluateAll(
+          (labels) =>
+            labels.length === 2 &&
+            labels.every((label) => label.scrollWidth <= label.clientWidth),
+        ),
+    )
+    .toBe(true);
+  await page
+    .getByRole('region', { name: 'Личные встречи' })
+    .scrollIntoViewIfNeeded();
+  await expect(
+    page
+      .getByRole('region', { name: 'Личные встречи' })
+      .locator('a[href^="/matches/"]')
+      .first()
+      .locator('[data-favorite-team]'),
+  ).toHaveCount(1);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+});

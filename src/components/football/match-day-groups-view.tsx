@@ -70,7 +70,7 @@ export function MatchDayGroupsView({
               <section
                 key={code}
                 aria-label={label}
-                className="rounded-lg border border-border bg-card"
+                className="overflow-hidden rounded-lg border border-border bg-card"
               >
                 <h3 className="border-b border-border">
                   <Link

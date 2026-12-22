@@ -191,7 +191,7 @@ export function MyTeamCardList({
     <ul
       aria-label={label}
       tabIndex={0}
-      className="flex min-w-0 snap-x snap-mandatory gap-3 overflow-x-auto
+      className="relative flex min-w-0 snap-x snap-mandatory gap-3 overflow-x-auto
         overscroll-x-contain rounded-lg p-1 focus-visible:outline-2
         focus-visible:outline-ring @xl:grid
         @xl:grid-cols-[repeat(auto-fit,minmax(16rem,1fr))] @xl:gap-4

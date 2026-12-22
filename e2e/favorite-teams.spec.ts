@@ -310,6 +310,38 @@ test('loads a selection larger than one card batch in its original order', async
   expect(batches.map((batch) => batch.length)).toEqual([8, 2]);
 });
 
+test('keeps favorite card scrolling inside the mobile viewport', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'football-favorite-teams',
+      JSON.stringify({ state: { teamIds: [901, 902, 903] }, version: 1 }),
+    );
+  });
+  await page.goto('/');
+  const list = page.getByRole('list', { name: 'Избранные команды' });
+  await expect(list.getByRole('heading', { level: 3 })).toHaveText([
+    'Northbridge',
+    'Westfield',
+    'Eastlake',
+  ]);
+  await page.setViewportSize({ width: 393, height: 852 });
+  expect(
+    await list.evaluate((element) => element.scrollWidth > element.clientWidth),
+  ).toBe(true);
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBe(393);
+  const navigation = page.getByRole('navigation', { name: 'Разделы' });
+  await expect
+    .poll(async () => {
+      const box = await navigation.boundingBox();
+      return box ? Math.abs(box.y + box.height - 852) : Infinity;
+    })
+    .toBeLessThanOrEqual(1);
+});
+
 test('highlights a favorite club in standings and the season forecast at 320 pixels', async ({
   page,
 }) => {

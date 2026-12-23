@@ -1,8 +1,8 @@
 'use client';
 
 import { Star } from 'lucide-react';
-import Link from 'next/link';
 
+import { useAuth } from '@/components/auth/auth-provider';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useFavoriteTeams } from '@/lib/football/favorite-teams';
@@ -14,6 +14,7 @@ import { TeamPicker } from './team-picker';
 import { useFavoriteTeamCards } from './use-favorite-team-cards';
 
 export function FavoriteTeamsSection() {
+  const { username, openAuth } = useAuth();
   const teamIds = useFavoriteTeams((state) => state.teamIds);
   const hydrated = useFavoriteTeams((state) => state.hydrated);
   const { load } = useSearchIndex();
@@ -31,15 +32,18 @@ export function FavoriteTeamsSection() {
       </div>
       <p className="text-caption text-muted-foreground">
         Избранное сохраняется в этом браузере.{' '}
-        <Link
-          href="/profile"
-          prefetch={false}
-          className="rounded-sm font-medium text-primary hover:underline
-            focus-visible:outline-2 focus-visible:outline-ring"
-        >
-          Вход в аккаунт
-        </Link>{' '}
-        для синхронизации появится позже.
+        {username ? (
+          'Синхронизация между устройствами появится позже.'
+        ) : (
+          <button
+            type="button"
+            onClick={openAuth}
+            className="cursor-pointer rounded-sm font-medium text-primary
+              hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            Вход в аккаунт
+          </button>
+        )}
       </p>
       {!hydrated ? (
         <Skeleton

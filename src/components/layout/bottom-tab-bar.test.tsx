@@ -1,15 +1,22 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BottomTabBar } from './bottom-tab-bar';
 
 const navigation = vi.hoisted(() => ({ pathname: '/' }));
+const auth = vi.hoisted(() => ({
+  username: null as string | null,
+  openAuth: vi.fn(),
+}));
+vi.mock('@/components/auth/auth-provider', () => ({ useAuth: () => auth }));
 
 vi.mock('next/navigation', () => ({ usePathname: () => navigation.pathname }));
 
 describe('BottomTabBar', () => {
   beforeEach(() => {
     navigation.pathname = '/';
+    auth.username = null;
+    auth.openAuth.mockClear();
   });
 
   it('shows four sections and «Войти» for a guest', () => {
@@ -19,12 +26,14 @@ describe('BottomTabBar', () => {
       'Лиги',
       'Календарь',
       'Прогнозы',
-      'Войти',
     ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Войти' }));
+    expect(auth.openAuth).toHaveBeenCalledOnce();
   });
 
   it('shows «Профиль» once signed in', () => {
-    render(<BottomTabBar signedIn />);
+    auth.username = 'fan_77';
+    render(<BottomTabBar />);
     expect(screen.getByRole('link', { name: 'Профиль' })).toBeInTheDocument();
   });
 

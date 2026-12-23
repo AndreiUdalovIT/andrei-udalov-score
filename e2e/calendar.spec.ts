@@ -120,7 +120,9 @@ test('offers the next recorded match across weeks and resets an empty tournament
 
   await page.goto('/calendar?date=2030-01-01');
   await expect(
-    page.getByText('В загруженном расписании нет матчей после этой даты.'),
+    page
+      .getByText('В загруженном расписании нет матчей после этой даты.')
+      .filter({ visible: true }),
   ).toBeVisible();
   await expect(next).toHaveCount(0);
   expect(pageErrors).toEqual([]);

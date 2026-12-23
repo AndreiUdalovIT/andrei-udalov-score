@@ -144,7 +144,10 @@ test('shows only team fixtures and preserves the tournament when switching views
 test('opens a played match from a direct link to team results', async ({ page }) => {
   await page.goto('/teams/901?tab=matches&comp=pl&view=results');
 
-  const result = page.locator('a[href="/matches/900001"]');
+  const result = page
+    .getByRole('region', { name: 'Матчи' })
+    .locator('a[href="/matches/900001"]')
+    .filter({ visible: true });
   await expect(result.getByText('Счёт 2:1', { exact: true })).toBeVisible();
   await result.click();
   await expect(page).toHaveURL('/matches/900001');

@@ -36,7 +36,9 @@
     "*.{css,json,md,yml,yaml}": "prettier --write"
   },
   "dependencies": {
+    "@better-auth/drizzle-adapter": "1.7.31",
     "@neondatabase/serverless": "^1.2.0",
+    "better-auth": "1.7.31",
     "class-variance-authority": "^0.7.1",
     "cmdk": "^1.1.1",
     "cn": "^0.5.0",

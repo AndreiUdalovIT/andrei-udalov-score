@@ -64,6 +64,13 @@
       "when": 1796329589201,
       "tag": "0008_season_forecast_failures",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797969240791,
+      "tag": "0009_auth",
+      "breakpoints": true
     }
   ]
 }

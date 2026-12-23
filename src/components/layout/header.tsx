@@ -1,7 +1,6 @@
-import Link from 'next/link';
 import { Suspense } from 'react';
 
-import { Button } from '@/components/ui/button';
+import { AccountMenu } from '@/components/auth/account-menu';
 
 import { Logo } from './logo';
 import { NavLinks, NavMenu } from './nav-links';
@@ -37,10 +36,7 @@ export function Header() {
               <SiteSyncIndicator className="hidden h-9 px-2.5 text-body-sm xl:flex" />
             </Suspense>
             <ThemeToggle />
-            {/* Until sign-in exists (stage 5), «Войти» leads to the profile stub. */}
-            <Button asChild>
-              <Link href="/profile">Войти</Link>
-            </Button>
+            <AccountMenu />
           </div>
         </div>
       </header>

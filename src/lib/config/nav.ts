@@ -29,8 +29,7 @@ export function tabBarNav(signedIn: boolean): readonly NavItem[] {
     ...mainNav.slice(0, 4),
     signedIn
       ? { href: '/profile', label: 'Профиль', icon: User }
-      : // Until sign-in exists (stage 5), «Войти» leads to the profile stub.
-        { href: '/profile', label: 'Войти', icon: LogIn },
+      : { href: '/profile', label: 'Войти', icon: LogIn },
   ];
 }
 

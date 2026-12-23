@@ -267,7 +267,10 @@ test('adds and restores favorites from search actions and explains guest storage
   await page.reload();
   await expect(section.getByRole('heading', { name: 'Northbridge' })).toBeVisible();
 
-  await section.getByRole('link', { name: 'Вход в аккаунт' }).click();
+  await section.getByRole('button', { name: 'Вход в аккаунт' }).click();
+  const authDialog = page.getByRole('dialog', { name: 'Войти в аккаунт' });
+  await expect(authDialog).toBeVisible();
+  await authDialog.getByRole('link', { name: 'Настройки профиля' }).click();
   await expect(page).toHaveURL('/profile');
   await expect(page.getByText('Гостевой режим', { exact: true })).toBeVisible();
   await expect(

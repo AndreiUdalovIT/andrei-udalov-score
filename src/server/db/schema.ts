@@ -447,3 +447,11 @@ export const syncRuns = pgTable('sync_runs', {
   requests: integer().notNull().default(0),
   error: text(),
 });
+
+export {
+  authAccounts,
+  authRateLimits,
+  authSessions,
+  authUsers,
+  authVerifications,
+} from './auth-schema';

@@ -1,0 +1,262 @@
+import { PGlite } from '@electric-sql/pglite';
+import { eq } from 'drizzle-orm';
+import { drizzle, type PgliteDatabase } from 'drizzle-orm/pglite';
+import { migrate } from 'drizzle-orm/pglite/migrator';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import * as schema from '../db/schema';
+import { createAuth, readAuthConfig } from './config';
+import { handleAuthRequest } from './handler';
+
+vi.mock('server-only', () => ({}));
+
+const baseURL = 'https://score-branch.vercel.app';
+const password = 'a-test-password';
+let client: PGlite;
+let database: PgliteDatabase<typeof schema>;
+let auth: ReturnType<typeof createAuth>;
+
+beforeAll(async () => {
+  client = new PGlite();
+  database = drizzle(client, { schema, casing: 'snake_case' });
+  await migrate(database, { migrationsFolder: 'src/server/db/migrations' });
+  auth = createAuth(
+    database,
+    readAuthConfig({
+      BETTER_AUTH_SECRET:
+        'test-secret-with-sufficient-length-for-handler-tests-only',
+      VERCEL: '1',
+      VERCEL_ENV: 'preview',
+      VERCEL_URL: 'score-preview.vercel.app',
+      VERCEL_BRANCH_URL: 'score-branch.vercel.app',
+    }),
+  );
+}, 15_000);
+
+afterAll(async () => {
+  await client?.close();
+});
+
+type RequestOptions = {
+  body?: unknown;
+  cookie?: string;
+  ip?: string;
+  origin?: string;
+  forwardedFor?: string;
+  contentType?: string;
+};
+
+function request(path: string, options: RequestOptions = {}) {
+  const body = options.body === undefined ? undefined : JSON.stringify(options.body);
+  return handleAuthRequest(
+    new Request(`${baseURL}/api/auth${path}`, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: {
+        'Content-Type': options.contentType ?? 'application/json',
+        Origin: options.origin ?? baseURL,
+        'X-Vercel-Forwarded-For': options.ip ?? '192.0.2.1',
+        ...(options.forwardedFor ? { 'X-Forwarded-For': options.forwardedFor } : {}),
+        ...(options.cookie ? { Cookie: options.cookie } : {}),
+      },
+      body,
+    }),
+    auth,
+  );
+}
+
+function sessionCookie(response: Response) {
+  const cookie = response.headers
+    .getSetCookie()
+    .find((value) => value.startsWith('__Secure-better-auth.session_token='));
+  expect(cookie).toContain('HttpOnly');
+  expect(cookie).toContain('Secure');
+  expect(cookie).toContain('SameSite=Lax');
+  return cookie?.split(';')[0] ?? '';
+}
+
+describe('authentication HTTP handler', () => {
+  it('registers with a nickname, stores a technical email and revokes sessions on sign-out', async () => {
+    const response = await request('/sign-up/username', {
+      body: { username: 'Arsenal_77', password },
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    const cookie = sessionCookie(response);
+    expect(await response.json()).toMatchObject({
+      user: { username: 'arsenal_77', displayUsername: 'Arsenal_77' },
+    });
+
+    const [storedUser] = await database
+      .select()
+      .from(schema.authUsers)
+      .where(eq(schema.authUsers.username, 'arsenal_77'));
+    expect(storedUser?.email).toMatch(/^[a-f0-9-]+@accounts\.invalid$/);
+    expect(storedUser?.emailVerified).toBe(false);
+
+    const session = await request('/get-session', { cookie });
+    expect(session.status).toBe(200);
+    expect(await session.json()).toMatchObject({
+      user: { id: storedUser?.id, username: 'arsenal_77' },
+    });
+
+    expect((await request('/sign-out', { body: {}, cookie })).status).toBe(200);
+    expect(await (await request('/get-session', { cookie })).json()).toBeNull();
+
+    const signIn = await request('/sign-in/username', {
+      body: { username: 'ARSENAL_77', password },
+    });
+    expect(signIn.status).toBe(200);
+    const newCookie = sessionCookie(signIn);
+    expect(newCookie).not.toBe(cookie);
+    expect(
+      await (await request('/get-session', { cookie: newCookie })).json(),
+    ).toMatchObject({
+      user: { id: storedUser?.id },
+    });
+    expect(await database.select().from(schema.authSessions)).toHaveLength(1);
+  });
+
+  it('rejects duplicate nicknames without regard to case and reports availability', async () => {
+    const first = await request('/sign-up/username', {
+      body: { username: 'City_10', password },
+      ip: '192.0.2.2',
+    });
+    expect(first.status).toBe(200);
+
+    expect(
+      await (
+        await request('/is-username-available', {
+          body: { username: 'CITY_10' },
+        })
+      ).json(),
+    ).toEqual({ available: false });
+
+    const duplicate = await request('/sign-up/username', {
+      body: { username: 'CITY_10', password },
+      ip: '192.0.2.2',
+    });
+    expect(duplicate.status).toBe(400);
+    expect(await duplicate.json()).toMatchObject({
+      code: 'USERNAME_IS_ALREADY_TAKEN',
+    });
+  });
+
+  it('validates input on the server and blocks email-based and cross-origin registration', async () => {
+    const email = 'real@example.com';
+    const body = { username: 'blocked_club', password, email, name: 'Blocked' };
+    expect((await request('/sign-up/email', { body })).status).toBe(404);
+    expect(
+      (await request('/sign-in/email', { body: { email, password } })).status,
+    ).toBe(404);
+    expect(
+      (await request('/change-email', { body: { newEmail: email } })).status,
+    ).toBe(404);
+    expect((await request('/sign-up/username', { body })).status).toBe(400);
+    expect(
+      (
+        await request('/sign-up/username', {
+          body: { username: 'bad.name', password },
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await request('/sign-up/username', {
+          body: { username: 'short_pass', password: 'short' },
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await request('/sign-up/username', {
+          body: { username: 'blocked_club', password },
+          contentType: 'text/plain',
+        })
+      ).status,
+    ).toBe(415);
+    expect(
+      (
+        await request('/sign-up/username', {
+          body: { username: 'blocked_club', password },
+          origin: 'https://untrusted.example',
+          ip: '192.0.2.3',
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await request('/sign-in/username', {
+          body: { username: 'arsenal_77', password },
+          origin: 'https://untrusted.example',
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      await database
+        .select()
+        .from(schema.authUsers)
+        .where(eq(schema.authUsers.username, 'blocked_club')),
+    ).toHaveLength(0);
+  });
+
+  it('rejects concurrent registrations of the same nickname without duplicating accounts', async () => {
+    const responses = await Promise.all([
+      request('/sign-up/username', {
+        body: { username: 'Race_Club', password },
+        ip: '192.0.2.5',
+      }),
+      request('/sign-up/username', {
+        body: { username: 'RACE_CLUB', password },
+        ip: '192.0.2.6',
+      }),
+    ]);
+    expect(responses.filter((response) => response.ok)).toHaveLength(1);
+
+    const users = await database
+      .select()
+      .from(schema.authUsers)
+      .where(eq(schema.authUsers.username, 'race_club'));
+    expect(users).toHaveLength(1);
+    const user = users[0]!;
+    expect(
+      await database
+        .select()
+        .from(schema.authAccounts)
+        .where(eq(schema.authAccounts.userId, user.id)),
+    ).toHaveLength(1);
+    expect(
+      await database
+        .select()
+        .from(schema.authSessions)
+        .where(eq(schema.authSessions.userId, user.id)),
+    ).toHaveLength(1);
+  });
+
+  it('uses one credential error and enforces the limit by trusted client IP', async () => {
+    const ip = '192.0.2.4';
+    const response = await request('/sign-in/username', {
+      body: { username: 'arsenal_77', password: 'incorrect-password' },
+      ip,
+    });
+    expect(response.status).toBe(401);
+    const error = await response.json();
+
+    for (let count = 0; count < 4; count++) {
+      const wrong = await request('/sign-in/username', {
+        body: { username: 'unknown_club', password },
+        ip,
+        forwardedFor: `198.51.100.${count + 1}`,
+      });
+      expect(wrong.status).toBe(401);
+      expect(await wrong.json()).toEqual(error);
+    }
+
+    const limited = await request('/sign-in/username', {
+      body: { username: 'arsenal_77', password },
+      ip,
+      forwardedFor: '198.51.100.99',
+    });
+    expect(limited.status).toBe(429);
+    expect(Number(limited.headers.get('X-Retry-After'))).toBeGreaterThan(0);
+  });
+});

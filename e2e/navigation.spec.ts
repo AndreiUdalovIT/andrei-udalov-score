@@ -417,11 +417,10 @@ for (const width of [360, 768, 1024, 1100, 1440]) {
 
     const navigation = page.getByRole('navigation', { name: 'Разделы' });
     if (width < 1024) {
-      await expect(navigation.getByRole('link')).toHaveCount(5);
-      await expect(navigation.getByRole('link', { name: 'Войти' })).toHaveAttribute(
-        'aria-current',
-        'page',
-      );
+      await expect(navigation.getByRole('link')).toHaveCount(4);
+      await expect(
+        navigation.getByRole('button', { name: 'Войти' }),
+      ).toHaveAttribute('aria-current', 'page');
       await expect(navigation).toBeInViewport();
     } else if (width < 1100) {
       await expect(

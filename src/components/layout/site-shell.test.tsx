@@ -4,6 +4,11 @@ import { expect, it, vi } from 'vitest';
 
 import { SiteShell } from './site-shell';
 
+vi.mock('@/lib/auth/client', () => ({
+  authClient: {
+    useSession: () => ({ data: null, isPending: false, refetch: vi.fn() }),
+  },
+}));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/',
   useRouter: () => ({ push: vi.fn() }),

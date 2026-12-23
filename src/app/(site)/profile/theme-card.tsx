@@ -19,7 +19,7 @@ function describe(theme: ThemeName | null, dark: boolean | null) {
 
 /**
  * «Тема» card from the profile mockup. Guests get it too: on phones the
- * header has no theme toggle, and «Войти» in the tab bar leads here.
+ * header has no theme toggle, and the auth sheet links here.
  */
 export function ThemeCard() {
   const { theme, dark } = useThemeChoice();

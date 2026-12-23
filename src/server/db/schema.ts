@@ -29,6 +29,8 @@ import type { PromotionAdjustmentOptions } from '@/lib/model/promotion-adjustmen
 import type { RandomSeed } from '@/lib/model/seeded-random';
 import type { MatchDuration, MatchStatus } from '@/lib/types/football';
 
+import { authUsers } from './auth-schema';
+
 export const competitions = pgTable('competitions', {
   id: integer().primaryKey(),
   /** Upper case, as in the API: 'PL'. URLs use lower case. */
@@ -47,6 +49,51 @@ export const teams = pgTable('teams', {
   crest: text(),
   clubColors: text(),
 });
+
+// A settings row is created lazily when an account first synchronizes.
+export type AccountTheme = 'system' | 'light' | 'dark';
+
+export const userPreferences = pgTable(
+  'user_preferences',
+  {
+    userId: text()
+      .primaryKey()
+      .references(() => authUsers.id, { onDelete: 'cascade' }),
+    // Null means the account has no saved theme preference yet.
+    theme: text().$type<AccountTheme>(),
+    favoritesRevision: integer().notNull().default(0),
+  },
+  (t) => [
+    check(
+      'user_preferences_theme_check',
+      sql`${t.theme} in ('system', 'light', 'dark')`,
+    ),
+    check(
+      'user_preferences_favorites_revision_check',
+      sql`${t.favoritesRevision} >= 0`,
+    ),
+  ],
+);
+
+/** An ordered list of clubs owned by a single account. */
+export const favoriteTeams = pgTable(
+  'favorite_teams',
+  {
+    userId: text()
+      .notNull()
+      .references(() => userPreferences.userId, { onDelete: 'cascade' }),
+    teamId: integer()
+      .notNull()
+      .references(() => teams.id),
+    position: integer().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.teamId] }),
+    uniqueIndex('favorite_teams_user_position_idx').on(t.userId, t.position),
+    index('favorite_teams_team_idx').on(t.teamId),
+    check('favorite_teams_position_check', sql`${t.position} >= 0`),
+  ],
+);
 
 /** Which teams play in a competition in a given season. */
 export const teamCompetitions = pgTable(

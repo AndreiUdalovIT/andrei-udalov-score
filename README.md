@@ -4,6 +4,33 @@
 
 **Сайт:** [andrei-udalov-score.vercel.app](https://andrei-udalov-score.vercel.app)
 
+## Авторизация
+
+Для локальной разработки укажите в `.env.local` подключения к ветке Neon `dev`
+(`DATABASE_URL` и `DATABASE_URL_UNPOOLED`) и сгенерируйте серверный секрет.
+
+```powershell
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+Сохраните полученное значение в `BETTER_AUTH_SECRET`. При использовании другого
+локального адреса задайте `BETTER_AUTH_URL` с точным origin сайта (по умолчанию
+`http://localhost:3000`). Примените миграции:
+
+```powershell
+pnpm db:migrate
+pnpm dev
+```
+
+Для Vercel сохраните разные значения `BETTER_AUTH_SECRET` в окружениях Preview
+и Production в настройках проекта. Включите доступ к системным переменным
+Vercel, от которых зависят разрешённые адреса входа. Миграции применяются при
+сборке деплоя согласно `vercel.json`. Изменения переменных вступают в силу
+после нового деплоя.
+
+Вход и регистрация используют никнейм и пароль. Восстановление пароля
+по почте недоступно. Избранное пока хранится в браузере.
+
 ## Проверки
 
 Node.js 24 и pnpm из поля `packageManager` в `package.json`.

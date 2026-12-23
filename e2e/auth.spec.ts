@@ -140,3 +140,149 @@ test('shows the server rate limit and returns focus on close at 320px', async ({
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
 });
+
+test.describe('authentication on touch devices', () => {
+  test.use({ hasTouch: true });
+
+  for (const width of [390, 1180]) {
+    test(`keeps the auth dialog above the keyboard and locks the background at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.route('**/api/auth/**', async (route) => {
+        if (route.request().url().includes('/get-session')) {
+          await route.fulfill({ json: null });
+        } else {
+          await route.fulfill({ json: { available: true } });
+        }
+      });
+      await page.goto('/predictions?tab=accuracy');
+      const accuracy = page.getByRole('region', { name: 'Точность модели' });
+      await expect(
+        accuracy.getByRole('table', { name: 'Точность по турнирам' }),
+      ).toBeVisible();
+
+      await page.evaluate(() => window.scrollTo(0, 400));
+      await expect
+        .poll(() => page.evaluate(() => window.scrollY))
+        .toBeGreaterThan(0);
+
+      const trigger = (
+        width < 1024
+          ? page.getByRole('navigation', { name: 'Разделы' })
+          : page.getByRole('banner')
+      ).getByRole('button', { name: 'Войти' });
+      await expect(trigger).toBeInViewport();
+      const originalY = await page.evaluate(() => window.scrollY);
+
+      await trigger.click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toBeVisible();
+      await expect(
+        dialog.getByRole('heading', { name: 'Войти в аккаунт' }),
+      ).toBeFocused();
+      await expect
+        .poll(() =>
+          page.evaluate(() => ({
+            scrollY: window.scrollY,
+            bodyTop: document.body.getBoundingClientRect().top,
+            position: getComputedStyle(document.body).position,
+          })),
+        )
+        .toEqual({ scrollY: 0, bodyTop: -originalY, position: 'fixed' });
+
+      const login = dialog.getByLabel('Никнейм');
+      await login.click();
+      await expect(login).toBeFocused();
+      // Desktop engines do not open the native iOS keyboard. Model a visual
+      // viewport that shrinks and moves while the layout viewport stays unchanged.
+      await page.evaluate(() => {
+        const viewport = window.visualViewport!;
+        Object.defineProperties(viewport, {
+          height: { configurable: true, value: 340 },
+          offsetTop: { configurable: true, value: 24 },
+        });
+        viewport.dispatchEvent(new Event('resize'));
+        viewport.dispatchEvent(new Event('scroll'));
+      });
+
+      await expect
+        .poll(() =>
+          dialog.evaluate((element, viewportWidth) => {
+            const box = element.getBoundingClientRect();
+            const viewport = window.visualViewport!;
+            const bottom = viewport.offsetTop + viewport.height;
+            if (box.top < viewport.offsetTop - 1 || box.bottom > bottom + 1)
+              return false;
+            return viewportWidth < 1024
+              ? Math.abs(box.bottom - bottom) <= 1
+              : Math.abs(
+                  (box.bottom + box.top) / 2 -
+                    (viewport.offsetTop + viewport.height / 2),
+                ) <= 1;
+          }, width),
+        )
+        .toBe(true);
+
+      async function expectFocusedInputVisible() {
+        await expect
+          .poll(() =>
+            dialog.evaluate((element) => {
+              const field = document.activeElement;
+              if (!(field instanceof HTMLInputElement) || !element.contains(field))
+                return false;
+              const input = field.getBoundingClientRect();
+              const sheet = element.getBoundingClientRect();
+              return input.top >= sheet.top && input.bottom <= sheet.bottom;
+            }),
+          )
+          .toBe(true);
+      }
+
+      await expectFocusedInputVisible();
+      await dialog.getByRole('radio', { name: 'Регистрация' }).click();
+      const repeat = dialog.getByLabel('Повторите пароль');
+      await repeat.focus();
+      await expect(repeat).toBeFocused();
+      await expectFocusedInputVisible();
+      await expect
+        .poll(() => dialog.evaluate((element) => element.scrollTop))
+        .toBeGreaterThan(0);
+
+      await page.mouse.move(10, 4);
+      await page.mouse.wheel(0, 500);
+      await page.evaluate(() => window.scrollTo(0, 500));
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+      await expect
+        .poll(() => page.evaluate(() => document.body.getBoundingClientRect().top))
+        .toBe(-originalY);
+
+      // Closing the keyboard expands the same sheet again.
+      await page.evaluate(() => {
+        const viewport = window.visualViewport!;
+        Reflect.deleteProperty(viewport, 'height');
+        Reflect.deleteProperty(viewport, 'offsetTop');
+        viewport.dispatchEvent(new Event('resize'));
+      });
+      await expect
+        .poll(() =>
+          dialog.evaluate((element, viewportWidth) => {
+            const box = element.getBoundingClientRect();
+            const viewport = window.visualViewport!;
+            return viewportWidth < 1024
+              ? Math.abs(box.bottom - viewport.offsetTop - viewport.height)
+              : Math.abs(
+                  (box.bottom + box.top) / 2 -
+                    (viewport.offsetTop + viewport.height / 2),
+                );
+          }, width),
+        )
+        .toBeLessThanOrEqual(1);
+
+      await dialog.getByRole('button', { name: 'Закрыть' }).click();
+      await expect(dialog).toBeHidden();
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(originalY);
+      await expect(trigger).toBeFocused();
+    });
+  }
+});

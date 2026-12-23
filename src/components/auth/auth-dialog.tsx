@@ -21,6 +21,8 @@ import {
   usernameSchema,
 } from '@/lib/auth/credentials';
 
+import { useAuthDialogViewport } from './use-auth-dialog-viewport';
+
 const modes = [
   { value: 'login', label: 'Вход' },
   { value: 'signup', label: 'Регистрация' },
@@ -38,6 +40,7 @@ export function AuthDialog({
   onAuthenticated: () => Promise<void>;
   returnFocus: () => void;
 }) {
+  const viewportRef = useAuthDialogViewport();
   const titleRef = useRef<HTMLHeadingElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const id = useId();
@@ -144,25 +147,29 @@ export function AuthDialog({
       }}
     >
       <DialogContent
+        ref={viewportRef}
         showCloseButton={false}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
-          const target = window.matchMedia('(min-width: 1024px)').matches
-            ? inputRef.current
-            : titleRef.current;
+          const desktopWithMouse =
+            window.matchMedia('(min-width: 1024px)').matches &&
+            !window.matchMedia('(any-pointer: coarse)').matches &&
+            navigator.maxTouchPoints === 0;
+          const target = desktopWithMouse ? inputRef.current : titleRef.current;
           target?.focus({ preventScroll: true });
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           returnFocus();
         }}
-        className="top-auto bottom-0 left-0 flex max-h-[90dvh] max-w-none
+        className="top-auto bottom-[var(--auth-dialog-bottom,0px)] left-0 flex
+          max-h-[min(90dvh,var(--auth-dialog-max-height,90dvh))] max-w-none
           translate-x-0 translate-y-0 flex-col gap-4 overflow-y-auto
           overscroll-contain rounded-t-xl rounded-b-none p-5
-          pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:max-w-none lg:top-1/2
-          lg:bottom-auto lg:left-1/2 lg:max-w-md lg:-translate-x-1/2
-          lg:-translate-y-1/2 lg:rounded-xl lg:p-6 data-open:animate-none
-          data-closed:animate-none"
+          pb-[calc(1.25rem+env(safe-area-inset-bottom))] *:shrink-0 sm:max-w-none
+          lg:top-[var(--auth-dialog-center,50%)] lg:bottom-auto lg:left-1/2
+          lg:max-w-md lg:-translate-x-1/2 lg:-translate-y-1/2 lg:rounded-xl lg:p-6
+          data-open:animate-none data-closed:animate-none"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 space-y-2">
@@ -237,7 +244,7 @@ export function AuthDialog({
                 (!validUsername || availability === 'taken')
               }
               aria-describedby={signup ? `${id}-username-hint` : undefined}
-              className="h-11"
+              className="h-11 md:text-base lg:text-sm any-pointer-coarse:text-base"
             />
             {usernameHint && (
               <p
@@ -274,7 +281,8 @@ export function AuthDialog({
                 required
                 disabled={busy}
                 aria-describedby={signup ? `${id}-password-hint` : undefined}
-                className="h-11 pr-12"
+                className="h-11 pr-12 md:text-base lg:text-sm
+                  any-pointer-coarse:text-base"
               />
               <Button
                 type="button"
@@ -317,7 +325,7 @@ export function AuthDialog({
                 disabled={busy}
                 aria-invalid={mismatch}
                 aria-describedby={mismatch ? `${id}-repeat-hint` : undefined}
-                className="h-11"
+                className="h-11 md:text-base lg:text-sm any-pointer-coarse:text-base"
               />
               {mismatch && (
                 <p id={`${id}-repeat-hint`} className="text-caption text-loss">

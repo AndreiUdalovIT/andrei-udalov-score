@@ -334,6 +334,9 @@ test('keeps both team names readable on mobile after client navigation and while
   const controls = page.getByRole('group', { name: 'Команды для сравнения' });
   const selected = page.getByRole('group', { name: 'Выбранные команды' });
   await expect(controls).toBeVisible();
+  await expect(
+    controls.getByRole('button', { name: secondWestfield }),
+  ).toBeEnabled();
   await expect(selected).toBeHidden();
 
   const venues = page.getByRole('group', { name: 'Кто играет дома' });
@@ -366,7 +369,15 @@ test('keeps both team names readable on mobile after client navigation and while
     )
     .toBe(true);
 
-  await page.evaluate(() => window.scrollTo(0, 600));
+  await expect
+    .poll(() =>
+      controls.evaluate((element) => {
+        const bottom = element.getBoundingClientRect().bottom;
+        if (bottom > 48) window.scrollBy(0, bottom - 40);
+        return bottom;
+      }),
+    )
+    .toBeLessThanOrEqual(48);
   await expect(selected).toBeVisible();
   await expect(selected).toContainText('Northbridge');
   await expect(selected).toContainText('Westfield');

@@ -62,6 +62,18 @@ export function readAuthConfig(env: Readonly<Record<string, string | undefined>>
   };
 }
 
+export function isAllowedAuthOrigin(
+  request: Request,
+  { allowedHosts, protocol }: ReturnType<typeof readAuthConfig>['baseURL'],
+) {
+  const origin = request.headers.get('origin');
+  return (
+    request.headers.get('sec-fetch-site') !== 'cross-site' &&
+    (origin === null ||
+      allowedHosts.some((host) => origin === `${protocol}://${host}`))
+  );
+}
+
 export function createAuth(database: DB, config: ReturnType<typeof readAuthConfig>) {
   return betterAuth({
     appName: 'Udalov Score',

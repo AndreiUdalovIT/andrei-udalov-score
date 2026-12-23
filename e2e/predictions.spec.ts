@@ -196,7 +196,9 @@ test('shows the same published season forecast as the league and switches tourna
   await expect(
     leagueForecast.getByRole('row', { name: /Northbridge/ }),
   ).toContainText('71,8');
-  await expect(page.getByText('Показан предыдущий прогноз')).toBeVisible();
+  await expect(
+    page.getByText('Показан предыдущий прогноз').filter({ visible: true }),
+  ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Пересчитать' })).toHaveCount(0);
   await expect(
     leagueForecast.getByRole('columnheader', { name: 'Пересчитано' }),

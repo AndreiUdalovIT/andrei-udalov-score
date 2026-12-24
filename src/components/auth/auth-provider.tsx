@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { toast } from 'sonner';
 
+import { ThemePreferencesProvider } from '@/components/common/theme-preferences-provider';
 import { authClient } from '@/lib/auth/client';
 
 import { AuthDialog } from './auth-dialog';
@@ -69,21 +70,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signOut,
       }}
     >
-      {children}
-      {open && (
-        <AuthDialog
-          onClose={() => setOpen(false)}
-          onAuthenticated={async () => {
-            await refetch();
-            setOpen(false);
-          }}
-          returnFocus={() => {
-            const target = trigger.current;
-            if (target?.isConnected) target.focus({ preventScroll: true });
-            else document.getElementById('content')?.focus({ preventScroll: true });
-          }}
-        />
-      )}
+      <ThemePreferencesProvider accountId={accountId} sessionReady={!isPending}>
+        {children}
+        {open && (
+          <AuthDialog
+            onClose={() => setOpen(false)}
+            onAuthenticated={async () => {
+              await refetch();
+              setOpen(false);
+            }}
+            returnFocus={() => {
+              const target = trigger.current;
+              if (target?.isConnected) target.focus({ preventScroll: true });
+              else
+                document.getElementById('content')?.focus({ preventScroll: true });
+            }}
+          />
+        )}
+      </ThemePreferencesProvider>
     </AuthContext.Provider>
   );
 }

@@ -1,9 +1,9 @@
 'use client';
 
-import { useTheme } from 'next-themes';
 import { useSyncExternalStore } from 'react';
 
 import { SegmentedControl } from '@/components/common/segmented-control';
+import { useThemePreference } from '@/components/common/theme-preferences-provider';
 
 const THEMES = [
   { value: 'system', label: 'Системная' },
@@ -23,7 +23,8 @@ const subscribe = () => () => {};
  * can't know the stored theme, so both stay `null` until hydration.
  */
 export function useThemeChoice() {
-  const { theme, resolvedTheme, setTheme } = useTheme();
+  const { theme, resolvedTheme, setTheme, disabled, status, refresh } =
+    useThemePreference();
   const hydrated = useSyncExternalStore(
     subscribe,
     () => true,
@@ -34,18 +35,22 @@ export function useThemeChoice() {
     theme: hydrated && isThemeName(theme) ? theme : null,
     dark: hydrated ? resolvedTheme === 'dark' : null,
     setTheme,
+    disabled,
+    status,
+    refresh,
   };
 }
 
 /** «Системная / Тёмная / Светлая»: unlike the header toggle, can go back to system. */
 export function ThemeSwitcher({ className }: { className?: string }) {
-  const { theme, setTheme } = useThemeChoice();
+  const { theme, setTheme, disabled } = useThemeChoice();
 
   return (
     <SegmentedControl
       options={THEMES}
       value={theme}
       onChange={setTheme}
+      disabled={disabled}
       label="Тема"
       className={className}
     />

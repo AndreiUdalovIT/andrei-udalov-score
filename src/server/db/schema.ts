@@ -16,6 +16,7 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
+import type { AccountTheme } from '@/lib/account/theme';
 import type {
   championsLeagueClubStrengthSettings,
   domesticLeagueClubStrengthSettings,
@@ -51,8 +52,6 @@ export const teams = pgTable('teams', {
 });
 
 // A settings row is created lazily when an account first synchronizes.
-export type AccountTheme = 'system' | 'light' | 'dark';
-
 export const userPreferences = pgTable(
   'user_preferences',
   {

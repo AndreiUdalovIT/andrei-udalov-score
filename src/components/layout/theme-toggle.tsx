@@ -1,7 +1,7 @@
 'use client';
 
 import { Moon, Sun } from 'lucide-react';
-import { useTheme } from 'next-themes';
+import { useThemePreference } from '@/components/common/theme-preferences-provider';
 
 import { Button } from '@/components/ui/button';
 
@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
  * paint — so it never flashes the wrong one, and needs no JS to pick.
  */
 export function ThemeToggle() {
-  const { resolvedTheme, setTheme } = useTheme();
+  const { resolvedTheme, setTheme, disabled } = useThemePreference();
 
   return (
     <Button
@@ -19,6 +19,7 @@ export function ThemeToggle() {
       size="icon"
       aria-label="Сменить тему"
       title="Сменить тему"
+      disabled={disabled}
       onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
     >
       <Sun aria-hidden="true" className="dark:hidden" />

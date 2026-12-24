@@ -100,6 +100,7 @@ export async function mutateAccountFavorites<
         next = current.teamIds.filter((id) => id !== mutation.teamId);
         break;
       case 'reorder':
+      case 'replace':
         next = mutation.teamIds;
         break;
     }
@@ -122,12 +123,17 @@ export async function mutateAccountFavorites<
       return { kind: 'invalid-order', favorites: current };
     }
 
-    if (mutation.action === 'add') {
-      const [team] = await tx
-        .select({ id: teams.id })
-        .from(teams)
-        .where(eq(teams.id, mutation.teamId));
-      if (!team) return { kind: 'team-not-found', favorites: current };
+    if (mutation.action === 'add' || mutation.action === 'replace') {
+      const additions = next.filter((id) => !currentIds.has(id));
+      if (additions.length > 0) {
+        const known = await tx
+          .select({ id: teams.id })
+          .from(teams)
+          .where(inArray(teams.id, additions));
+        if (known.length !== additions.length) {
+          return { kind: 'team-not-found', favorites: current };
+        }
+      }
     }
 
     // Replacing inside the transaction avoids transient duplicate positions

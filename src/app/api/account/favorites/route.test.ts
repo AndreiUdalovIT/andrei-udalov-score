@@ -1,8 +1,10 @@
 import { PGlite } from '@electric-sql/pglite';
+import { eq } from 'drizzle-orm';
 import { drizzle, type PgliteDatabase } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { favoritesAccountHeader } from '@/lib/football/account-favorites';
 import { createAuth, readAuthConfig } from '@/server/auth/config';
 import { handleAuthRequest } from '@/server/auth/handler';
 import { withAuth } from '@/server/auth/server';
@@ -271,6 +273,45 @@ describe('account favorites API', () => {
         teamIds: [...conflict.favorites.teamIds, mutations[conflictIndex]!.teamId],
         revision: 2,
       },
+    });
+  });
+
+  it('replaces membership atomically and refuses a request for a previous account', async () => {
+    await post(alice, { action: 'merge', teamIds: [901, 902] });
+    const replaced = await post(alice, {
+      action: 'replace',
+      teamIds: [903, 902],
+      revision: 1,
+    });
+    expect(replaced.status).toBe(200);
+    expect(await replaced.json()).toMatchObject({
+      favorites: { teamIds: [903, 902], revision: 2 },
+    });
+    const invalid = await post(alice, {
+      action: 'replace',
+      teamIds: [901, 999],
+      revision: 2,
+    });
+    expect(invalid.status).toBe(404);
+    expect(await (await read(alice)).json()).toEqual({
+      favorites: { teamIds: [903, 902], revision: 2 },
+    });
+
+    const [original] = await database.select().from(schema.authUsers).where(
+      // Direct session lookup is used only to obtain the previous account ID.
+      eq(schema.authUsers.username, 'alice77'),
+    );
+    const stale = await post(
+      bob,
+      { action: 'merge', teamIds: [901] },
+      {
+        [favoritesAccountHeader]: original!.id,
+      },
+    );
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toEqual({ code: 'FAVORITES_ACCOUNT_CHANGED' });
+    expect(await (await read(bob)).json()).toEqual({
+      favorites: { teamIds: [], revision: 0 },
     });
   });
 

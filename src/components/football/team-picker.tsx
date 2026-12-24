@@ -38,10 +38,13 @@ const filters: readonly ChipItem<CompetitionFilter>[] = [
 export function TeamPicker() {
   const teamIds = useFavoriteTeams((state) => state.teamIds);
   const hydrated = useFavoriteTeams((state) => state.hydrated);
+  const scopeVersion = useFavoriteTeams((state) => state.scopeVersion);
   const saveTeamIds = useFavoriteTeams((state) => state.setTeamIds);
   const { load, loadIndex } = useSearchIndex();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<number[]>([]);
+  const [original, setOriginal] = useState<number[]>([]);
+  const [draftScope, setDraftScope] = useState(scopeVersion);
   const [query, setQuery] = useState('');
   const [competition, setCompetition] = useState<CompetitionFilter>('all');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -50,6 +53,8 @@ export function TeamPicker() {
   function changeOpen(next: boolean) {
     if (next) {
       setDraft(teamIds);
+      setOriginal(teamIds);
+      setDraftScope(scopeVersion);
       setQuery('');
       setCompetition('all');
       if (load.status !== 'ready') void loadIndex();
@@ -66,7 +71,7 @@ export function TeamPicker() {
   }
 
   function confirm() {
-    saveTeamIds(draft);
+    if (hydrated && draftScope === scopeVersion) saveTeamIds(draft, original);
     setOpen(false);
   }
 
@@ -80,7 +85,7 @@ export function TeamPicker() {
       : [];
 
   return (
-    <Dialog open={open} onOpenChange={changeOpen}>
+    <Dialog open={open && draftScope === scopeVersion} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
         <Button
           type="button"
@@ -262,6 +267,7 @@ export function TeamPicker() {
               type="button"
               size="lg"
               onClick={confirm}
+              disabled={!hydrated || draftScope !== scopeVersion}
               className="cursor-pointer"
             >
               Сохранить

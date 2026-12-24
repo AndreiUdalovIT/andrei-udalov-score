@@ -2,7 +2,10 @@ import 'server-only';
 
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 
-import { accountFavoritesMutationSchema } from '@/lib/football/account-favorites';
+import {
+  accountFavoritesMutationSchema,
+  favoritesAccountHeader,
+} from '@/lib/football/account-favorites';
 
 import { isAllowedAuthOrigin, type createAuth } from '../auth/config';
 import { getAccountFavorites, mutateAccountFavorites } from './account-favorites';
@@ -38,6 +41,10 @@ export async function handleAccountFavoritesRequest<
 
   // The account comes exclusively from the verified server-side session.
   const userId = session.user.id;
+  const expectedAccount = request.headers.get(favoritesAccountHeader);
+  if (expectedAccount !== null && expectedAccount !== userId) {
+    return json({ code: 'FAVORITES_ACCOUNT_CHANGED' }, 409);
+  }
   if (request.method === 'GET') {
     return json({ favorites: await getAccountFavorites(database, userId) });
   }

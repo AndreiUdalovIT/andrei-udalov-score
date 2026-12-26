@@ -14,6 +14,7 @@ type SegmentedControlProps<T extends string> = {
   /** What is being chosen, read by screen readers: «Тема», «Таблица». */
   label: string;
   className?: string;
+  disabled?: boolean;
 };
 
 /**
@@ -28,6 +29,7 @@ export function SegmentedControl<T extends string>({
   onChange,
   label,
   className,
+  disabled,
 }: SegmentedControlProps<T>) {
   return (
     <RadioGroup.Root
@@ -39,6 +41,7 @@ export function SegmentedControl<T extends string>({
         if (option) onChange(option.value);
       }}
       orientation="horizontal"
+      disabled={disabled}
       aria-label={label}
       className={cn('flex w-max gap-1 rounded-[10px] bg-muted p-1', className)}
     >
@@ -49,8 +52,8 @@ export function SegmentedControl<T extends string>({
           className="h-8 rounded-[7px] px-3.5 text-body-sm font-semibold
             whitespace-nowrap text-muted-foreground transition-colors outline-none
             hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50
-            data-[state=checked]:bg-card data-[state=checked]:text-foreground
-            data-[state=checked]:shadow-sm"
+            disabled:opacity-50 data-[state=checked]:bg-card
+            data-[state=checked]:text-foreground data-[state=checked]:shadow-sm"
         >
           {option.label}
         </RadioGroup.Item>

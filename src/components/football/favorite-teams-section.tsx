@@ -17,6 +17,8 @@ export function FavoriteTeamsSection() {
   const { username, openAuth } = useAuth();
   const teamIds = useFavoriteTeams((state) => state.teamIds);
   const hydrated = useFavoriteTeams((state) => state.hydrated);
+  const syncStatus = useFavoriteTeams((state) => state.syncStatus);
+  const refreshAccount = useFavoriteTeams((state) => state.refreshAccount);
   const { load } = useSearchIndex();
   const { loaded, retry } = useFavoriteTeamCards(teamIds, hydrated);
 
@@ -30,11 +32,32 @@ export function FavoriteTeamsSection() {
         <h2 className="text-h2 font-semibold">Мои команды</h2>
         <TeamPicker />
       </div>
-      <p className="text-caption text-muted-foreground">
-        Избранное сохраняется в этом браузере.{' '}
-        {username ? (
-          'Синхронизация между устройствами появится позже.'
-        ) : (
+      {username ? (
+        <div
+          className="flex flex-wrap items-center gap-2 text-caption
+            text-muted-foreground"
+        >
+          <span role="status">
+            {syncStatus === 'error'
+              ? 'Не удалось синхронизировать избранное.'
+              : syncStatus === 'ready'
+                ? 'Избранное синхронизируется между устройствами.'
+                : 'Синхронизация избранного…'}
+          </span>
+          {syncStatus === 'error' && (
+            <button
+              type="button"
+              className="cursor-pointer rounded-sm font-medium text-primary
+                hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+              onClick={refreshAccount}
+            >
+              Повторить
+            </button>
+          )}
+        </div>
+      ) : (
+        <p className="text-caption text-muted-foreground">
+          Избранное сохраняется в этом браузере.{' '}
           <button
             type="button"
             onClick={openAuth}
@@ -43,9 +66,9 @@ export function FavoriteTeamsSection() {
           >
             Вход в аккаунт
           </button>
-        )}
-      </p>
-      {!hydrated ? (
+        </p>
+      )}
+      {!hydrated && syncStatus === 'error' ? null : !hydrated ? (
         <Skeleton
           role="status"
           aria-label="Загрузка избранного"

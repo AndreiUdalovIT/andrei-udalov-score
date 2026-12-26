@@ -343,8 +343,16 @@ test('opens weekly accuracy from home and navigates to its methodology', async (
 }) => {
   await page.setViewportSize({ width: 320, height: 900 });
   await page.goto('/');
+  const favorites = page.getByRole('region', { name: 'Мои команды' });
+  await expect(
+    favorites.getByRole('button', { name: 'Выбрать команды' }),
+  ).toBeEnabled();
+
   const homeAccuracy = page.getByRole('region', { name: 'Точность модели' });
-  await homeAccuracy.getByRole('link', { name: 'Точность модели' }).click();
+  const accuracyLink = homeAccuracy.getByRole('link', { name: 'Точность модели' });
+  await accuracyLink.scrollIntoViewIfNeeded();
+  await expect(accuracyLink).toBeInViewport();
+  await accuracyLink.click();
   await expect(page).toHaveURL('/predictions?tab=accuracy&period=d7');
   const accuracy = page.getByRole('region', { name: 'Точность модели' });
   await expect(accuracy.getByRole('radio', { name: '7 дней' })).toBeChecked();

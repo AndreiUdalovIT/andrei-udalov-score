@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 
 import { registrationSchema } from '@/lib/auth/credentials';
 
-import type { createAuth } from './config';
+import { isAllowedAuthOrigin, type createAuth } from './config';
 
 const postPaths = new Set([
   '/api/auth/get-session',
@@ -57,13 +57,7 @@ export async function handleAuthRequest(
   auth: ReturnType<typeof createAuth>,
 ) {
   if (request.method === 'POST') {
-    const origin = request.headers.get('origin');
-    const { allowedHosts, protocol } = auth.options.baseURL;
-    if (
-      request.headers.get('sec-fetch-site') === 'cross-site' ||
-      (origin !== null &&
-        !allowedHosts.some((host) => origin === `${protocol}://${host}`))
-    ) {
+    if (!isAllowedAuthOrigin(request, auth.options.baseURL)) {
       return jsonError('INVALID_ORIGIN', 403);
     }
   }

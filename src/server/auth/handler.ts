@@ -2,7 +2,11 @@ import 'server-only';
 
 import { randomUUID } from 'node:crypto';
 
-import { registrationSchema } from '@/lib/auth/credentials';
+import {
+  profileAccountHeader,
+  registrationSchema,
+  usernameUpdateSchema,
+} from '@/lib/auth/credentials';
 
 import { isAllowedAuthOrigin, type createAuth } from './config';
 
@@ -20,18 +24,19 @@ function jsonError(code: string, status: number) {
   );
 }
 
-async function register(request: Request, auth: ReturnType<typeof createAuth>) {
-  const contentType = request.headers.get('content-type')?.split(';')[0]?.trim();
-  if (contentType?.toLowerCase() !== 'application/json') {
-    return jsonError('UNSUPPORTED_MEDIA_TYPE', 415);
-  }
+function isJsonRequest(request: Request) {
+  const type = request.headers.get('content-type')?.split(';')[0]?.trim();
+  return type?.toLowerCase() === 'application/json';
+}
 
-  const input = registrationSchema.safeParse(await request.json().catch(() => null));
-  if (!input.success) return jsonError('INVALID_REGISTRATION', 400);
-
-  const { username, password } = input.data;
+function forwardAuthJson(
+  request: Request,
+  auth: ReturnType<typeof createAuth>,
+  pathname: string,
+  body: object,
+) {
   const url = new URL(request.url);
-  url.pathname = '/api/auth/sign-up/email';
+  url.pathname = pathname;
   url.search = '';
 
   // Use the library's own HTTP handler so CSRF, rate limits and cookies apply.
@@ -42,14 +47,54 @@ async function register(request: Request, auth: ReturnType<typeof createAuth>) {
     new Request(url, {
       method: 'POST',
       headers,
-      body: JSON.stringify({
-        username,
-        password,
-        name: username,
-        email: `${randomUUID()}@accounts.invalid`,
-      }),
+      body: JSON.stringify(body),
     }),
   );
+}
+
+async function register(request: Request, auth: ReturnType<typeof createAuth>) {
+  if (!isJsonRequest(request)) return jsonError('UNSUPPORTED_MEDIA_TYPE', 415);
+
+  const input = registrationSchema.safeParse(await request.json().catch(() => null));
+  if (!input.success) return jsonError('INVALID_REGISTRATION', 400);
+
+  const { username, password } = input.data;
+  return forwardAuthJson(request, auth, '/api/auth/sign-up/email', {
+    username,
+    password,
+    name: username,
+    email: `${randomUUID()}@accounts.invalid`,
+  });
+}
+
+async function updateUsername(
+  request: Request,
+  auth: ReturnType<typeof createAuth>,
+) {
+  if (!isJsonRequest(request)) return jsonError('UNSUPPORTED_MEDIA_TYPE', 415);
+
+  const input = usernameUpdateSchema.safeParse(
+    await request.json().catch(() => null),
+  );
+  if (!input.success) return jsonError('INVALID_USERNAME', 400);
+
+  const session = await auth.api.getSession({
+    request,
+    headers: request.headers,
+    asResponse: false,
+    query: { disableCookieCache: true, disableRefresh: true },
+  });
+  if (!session) return jsonError('UNAUTHORIZED', 401);
+  if (request.headers.get(profileAccountHeader) !== session.user.id) {
+    return jsonError('PROFILE_ACCOUNT_CHANGED', 409);
+  }
+
+  const { username } = input.data;
+  return forwardAuthJson(request, auth, '/api/auth/update-user', {
+    username,
+    name: username,
+    displayUsername: username,
+  });
 }
 
 export async function handleAuthRequest(
@@ -66,6 +111,8 @@ export async function handleAuthRequest(
   let response: Response;
   if (request.method === 'POST' && path === '/api/auth/sign-up/username') {
     response = await register(request, auth);
+  } else if (request.method === 'POST' && path === '/api/auth/update-user') {
+    response = await updateUsername(request, auth);
   } else if (
     (request.method === 'GET' && path === '/api/auth/get-session') ||
     (request.method === 'POST' && postPaths.has(path))

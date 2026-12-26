@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 
 import { ProfileAccount } from '@/components/auth/profile-account';
 
+import { ProfileSettings } from './profile-settings';
 import { ThemeCard } from './theme-card';
 
 export const metadata: Metadata = { title: 'Профиль' };
@@ -12,6 +13,7 @@ export default function ProfilePage() {
       <h1 className="text-h1">Профиль</h1>
       <ProfileAccount />
       <ThemeCard />
+      <ProfileSettings />
     </div>
   );
 }

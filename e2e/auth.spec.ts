@@ -1,8 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('registers, restores a session, signs out and signs in again', async ({
-  page,
-}) => {
+test('registers, changes the nickname and signs in again', async ({ page }) => {
   let registered = false;
   let signedIn = false;
   const username = 'fan_77';
@@ -40,8 +38,26 @@ test('registers, restores a session, signs out and signs in again', async ({
       registered = true;
       signedIn = true;
       await route.fulfill({ json: { user, token: session.token } });
+    } else if (path.endsWith('/update-user')) {
+      expect(signedIn).toBe(true);
+      expect(route.request().headers()['x-profile-account']).toBe(user.id);
+      if (body?.username === 'taken') {
+        await route.fulfill({
+          status: 400,
+          json: { code: 'USERNAME_IS_ALREADY_TAKEN' },
+        });
+      } else {
+        expect(body).toEqual({ username: 'New_Fan_77' });
+        user.username = 'new_fan_77';
+        user.name = 'New_Fan_77';
+        await route.fulfill({ json: { status: true } });
+      }
     } else if (path.endsWith('/sign-in/username')) {
-      if (registered && body?.username === username && body?.password === password) {
+      if (
+        registered &&
+        body?.username === user.username &&
+        body?.password === password
+      ) {
         signedIn = true;
         await route.fulfill({ json: { user, token: session.token } });
       } else {
@@ -60,6 +76,8 @@ test('registers, restores a session, signs out and signs in again', async ({
 
   await page.goto('/profile');
   const main = page.getByRole('main');
+  const settings = main.getByRole('region', { name: 'Аккаунт' });
+  await expect(settings).toHaveCount(0);
   await main.getByRole('button', { name: 'Войти', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('radio', { name: 'Регистрация' }).click();
@@ -87,20 +105,32 @@ test('registers, restores a session, signs out and signs in again', async ({
   await expect(dialog).toBeHidden();
   await expect(main.getByText(username, { exact: true })).toBeVisible();
 
+  await settings.getByRole('button', { name: 'Изменить никнейм' }).click();
+  const nickname = settings.getByLabel('Новый никнейм');
+  await expect(nickname).toBeFocused();
+  await nickname.fill('taken');
+  await settings.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(settings.getByRole('alert')).toHaveText('Этот никнейм уже занят.');
+  await nickname.fill('New_Fan_77');
+  await settings.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(settings.getByRole('status')).toHaveText('Никнейм сохранён');
+  await expect(main.getByText('new_fan_77', { exact: true })).toBeVisible();
+
   await page.reload();
-  await expect(main.getByText(username, { exact: true })).toBeVisible();
+  await expect(main.getByText('new_fan_77', { exact: true })).toBeVisible();
   await main.getByRole('button', { name: 'Выйти' }).click();
   await expect(main.getByText('Гостевой режим')).toBeVisible();
+  await expect(settings).toHaveCount(0);
 
   await main.getByRole('button', { name: 'Войти', exact: true }).click();
-  await dialog.getByLabel('Никнейм').fill(username);
+  await dialog.getByLabel('Никнейм').fill('new_fan_77');
   await dialog.getByLabel('Пароль', { exact: true }).fill('wrong-pass');
   await dialog.getByRole('button', { name: 'Войти', exact: true }).click();
   await expect(dialog.getByRole('alert')).toHaveText('Неверный никнейм или пароль.');
   await dialog.getByLabel('Пароль', { exact: true }).fill(password);
   await dialog.getByRole('button', { name: 'Войти', exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(main.getByText(username, { exact: true })).toBeVisible();
+  await expect(main.getByText('new_fan_77', { exact: true })).toBeVisible();
 });
 
 test('shows the server rate limit and returns focus on close at 320px', async ({

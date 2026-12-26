@@ -111,6 +111,7 @@ export function createAuth(database: DB, config: ReturnType<typeof readAuthConfi
         '/sign-up/email': { window: 60, max: 5 },
         '/sign-in/username': { window: 60, max: 5 },
         '/is-username-available': { window: 60, max: 30 },
+        '/update-user': { window: 60, max: 10 },
       },
     },
     telemetry: { enabled: false },

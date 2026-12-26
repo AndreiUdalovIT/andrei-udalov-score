@@ -4,6 +4,8 @@ import { drizzle, type PgliteDatabase } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { profileAccountHeader } from '@/lib/auth/credentials';
+
 import * as schema from '../db/schema';
 import { createAuth, readAuthConfig } from './config';
 import { handleAuthRequest } from './handler';
@@ -40,6 +42,7 @@ afterAll(async () => {
 type RequestOptions = {
   body?: unknown;
   cookie?: string;
+  accountId?: string;
   ip?: string;
   origin?: string;
   forwardedFor?: string;
@@ -57,6 +60,7 @@ function request(path: string, options: RequestOptions = {}) {
         'X-Vercel-Forwarded-For': options.ip ?? '192.0.2.1',
         ...(options.forwardedFor ? { 'X-Forwarded-For': options.forwardedFor } : {}),
         ...(options.cookie ? { Cookie: options.cookie } : {}),
+        ...(options.accountId ? { [profileAccountHeader]: options.accountId } : {}),
       },
       body,
     }),
@@ -230,6 +234,113 @@ describe('authentication HTTP handler', () => {
         .from(schema.authSessions)
         .where(eq(schema.authSessions.userId, user.id)),
     ).toHaveLength(1);
+  });
+
+  it('changes the signed-in user nickname and keeps the account and session', async () => {
+    const ip = '192.0.2.7';
+    const original = await request('/sign-up/username', {
+      body: { username: 'Before_Rename', password },
+      ip,
+    });
+    expect(original.status).toBe(200);
+    const cookie = sessionCookie(original);
+    const { user } = await original.json();
+
+    const update = await request('/update-user', {
+      body: { username: 'After_Rename' },
+      cookie,
+      accountId: user.id,
+      ip,
+    });
+    expect(update.status).toBe(200);
+    expect(update.headers.get('Cache-Control')).toBe('no-store');
+
+    const updatedSession = await request('/get-session', { cookie, ip });
+    expect(await updatedSession.json()).toMatchObject({
+      user: {
+        id: user.id,
+        username: 'after_rename',
+        displayUsername: 'After_Rename',
+        name: 'After_Rename',
+        email: user.email,
+      },
+    });
+
+    expect(
+      (
+        await request('/sign-in/username', {
+          body: { username: 'Before_Rename', password },
+          ip,
+        })
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await request('/sign-in/username', {
+          body: { username: 'AFTER_RENAME', password },
+          ip,
+        })
+      ).status,
+    ).toBe(200);
+  });
+
+  it('rejects invalid nickname changes and protects the account selected by the session', async () => {
+    const ip = '192.0.2.8';
+    const registerUser = async (username: string) => {
+      const response = await request('/sign-up/username', {
+        body: { username, password },
+        ip,
+      });
+      expect(response.status).toBe(200);
+      const cookie = sessionCookie(response);
+      const { user } = await response.json();
+      return { cookie, accountId: user.id as string };
+    };
+    const first = await registerUser('Rename_Owner');
+    const second = await registerUser('Rename_Taken');
+    const update = (options: RequestOptions) =>
+      request('/update-user', { ip, ...options });
+
+    expect((await update({ body: { username: 'New_Username' } })).status).toBe(401);
+    expect(
+      (
+        await update({
+          ...first,
+          body: { username: 'New_Username' },
+          origin: 'https://untrusted.example',
+        })
+      ).status,
+    ).toBe(403);
+
+    const mismatch = await update({
+      ...first,
+      accountId: second.accountId,
+      body: { username: 'New_Username' },
+    });
+    expect(mismatch.status).toBe(409);
+    expect(await mismatch.json()).toEqual({ code: 'PROFILE_ACCOUNT_CHANGED' });
+
+    expect(
+      (
+        await update({
+          ...first,
+          body: { username: 'New_Username', email: 'new@example.com' },
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (await update({ ...first, body: { username: 'bad.nickname' } })).status,
+    ).toBe(400);
+    const duplicate = await update({ ...first, body: { username: 'RENAME_TAKEN' } });
+    expect(duplicate.status).toBe(400);
+    expect(await duplicate.json()).toMatchObject({
+      code: 'USERNAME_IS_ALREADY_TAKEN',
+    });
+
+    const current = await request('/get-session', { cookie: first.cookie, ip });
+    expect(await current.json()).toMatchObject({
+      user: { username: 'rename_owner' },
+    });
   });
 
   it('uses one credential error and enforces the limit by trusted client IP', async () => {

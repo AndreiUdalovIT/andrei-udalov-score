@@ -3,6 +3,7 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 
 import {
+  passwordChangeSchema,
   profileAccountHeader,
   registrationSchema,
   usernameUpdateSchema,
@@ -78,6 +79,21 @@ async function updateUsername(
   );
   if (!input.success) return jsonError('INVALID_USERNAME', 400);
 
+  const sessionError = await checkProfileAccount(request, auth);
+  if (sessionError) return sessionError;
+
+  const { username } = input.data;
+  return forwardAuthJson(request, auth, '/api/auth/update-user', {
+    username,
+    name: username,
+    displayUsername: username,
+  });
+}
+
+async function checkProfileAccount(
+  request: Request,
+  auth: ReturnType<typeof createAuth>,
+) {
   const session = await auth.api.getSession({
     request,
     headers: request.headers,
@@ -88,13 +104,39 @@ async function updateUsername(
   if (request.headers.get(profileAccountHeader) !== session.user.id) {
     return jsonError('PROFILE_ACCOUNT_CHANGED', 409);
   }
+  return null;
+}
 
-  const { username } = input.data;
-  return forwardAuthJson(request, auth, '/api/auth/update-user', {
-    username,
-    name: username,
-    displayUsername: username,
-  });
+async function changePassword(
+  request: Request,
+  auth: ReturnType<typeof createAuth>,
+) {
+  if (!isJsonRequest(request)) return jsonError('UNSUPPORTED_MEDIA_TYPE', 415);
+
+  const input = passwordChangeSchema.safeParse(
+    await request.json().catch(() => null),
+  );
+  if (!input.success) return jsonError('INVALID_PASSWORD_CHANGE', 400);
+
+  const sessionError = await checkProfileAccount(request, auth);
+  if (sessionError) return sessionError;
+
+  const response = await forwardAuthJson(
+    request,
+    auth,
+    '/api/auth/change-password',
+    {
+      ...input.data,
+      revokeOtherSessions: true,
+    },
+  );
+  if (!response.ok) return response;
+
+  // Preserve the replacement session cookie without exposing the token in JSON.
+  const headers = new Headers();
+  for (const cookie of response.headers.getSetCookie())
+    headers.append('Set-Cookie', cookie);
+  return Response.json({ status: true }, { headers });
 }
 
 export async function handleAuthRequest(
@@ -113,6 +155,8 @@ export async function handleAuthRequest(
     response = await register(request, auth);
   } else if (request.method === 'POST' && path === '/api/auth/update-user') {
     response = await updateUsername(request, auth);
+  } else if (request.method === 'POST' && path === '/api/auth/change-password') {
+    response = await changePassword(request, auth);
   } else if (
     (request.method === 'GET' && path === '/api/auth/get-session') ||
     (request.method === 'POST' && postPaths.has(path))

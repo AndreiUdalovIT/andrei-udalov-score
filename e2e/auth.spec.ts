@@ -133,6 +133,78 @@ test('registers, changes the nickname and signs in again', async ({ page }) => {
   await expect(main.getByText('new_fan_77', { exact: true })).toBeVisible();
 });
 
+test('changes the password only when the confirmation and the current password are correct', async ({
+  page,
+}) => {
+  const user = {
+    id: 'password-user',
+    name: 'pass_fan',
+    username: 'pass_fan',
+    email: 'password-user@accounts.invalid',
+    emailVerified: false,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  const session = {
+    id: 'password-session',
+    userId: user.id,
+    token: 'test-token',
+    expiresAt: new Date(Date.now() + 3600000).toISOString(),
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  let attempts = 0;
+  await page.route('**/api/auth/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/get-session')) {
+      await route.fulfill({ json: { user, session } });
+    } else if (path.endsWith('/change-password')) {
+      attempts += 1;
+      expect(route.request().headers()['x-profile-account']).toBe(user.id);
+      expect(route.request().postDataJSON()).toEqual({
+        currentPassword: attempts === 1 ? 'incorrect-password' : 'current-password',
+        newPassword: 'new-secure-password',
+      });
+      if (attempts === 1) {
+        await route.fulfill({ status: 400, json: { code: 'INVALID_PASSWORD' } });
+      } else {
+        await route.fulfill({ json: { status: true } });
+      }
+    } else {
+      await route.fulfill({ status: 404 });
+    }
+  });
+
+  await page.goto('/profile');
+  const main = page.getByRole('main');
+  const settings = main.getByRole('region', { name: 'Аккаунт' });
+  const edit = settings.getByRole('button', { name: 'Изменить пароль' });
+  await edit.click();
+
+  const current = settings.getByLabel('Текущий пароль');
+  const repeat = settings.getByLabel('Повторите новый пароль');
+  const save = settings.getByRole('button', { name: 'Сменить пароль' });
+  await expect(current).toBeFocused();
+  await current.fill('incorrect-password');
+  await settings
+    .getByLabel('Новый пароль', { exact: true })
+    .fill('new-secure-password');
+  await repeat.fill('wrong-confirmation');
+  await expect(save).toBeDisabled();
+  await expect(settings.getByText('Новые пароли не совпадают.')).toBeVisible();
+  expect(attempts).toBe(0);
+
+  await repeat.fill('new-secure-password');
+  await save.click();
+  await expect(settings.getByRole('alert')).toHaveText('Текущий пароль неверен.');
+  await current.fill('current-password');
+  await save.click();
+  await expect(settings.getByRole('status')).toHaveText('Пароль изменён');
+  await expect(current).toHaveCount(0);
+  await expect(edit).toBeFocused();
+  await expect(main.getByText(user.username, { exact: true })).toBeVisible();
+});
+
 test('shows the server rate limit and returns focus on close at 320px', async ({
   page,
 }) => {

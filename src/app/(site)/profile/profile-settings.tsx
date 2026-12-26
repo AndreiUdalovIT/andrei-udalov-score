@@ -13,16 +13,18 @@ import {
   usernameSchema,
 } from '@/lib/auth/credentials';
 
+import { ProfilePasswordSettings } from './profile-password-settings';
+
 export function ProfileSettings() {
   const { accountId, username } = useAuth();
   if (!accountId || !username) return null;
 
   return (
-    <UsernameSettings key={accountId} accountId={accountId} username={username} />
+    <AccountSettings key={accountId} accountId={accountId} username={username} />
   );
 }
 
-function UsernameSettings({
+function AccountSettings({
   accountId,
   username,
 }: {
@@ -173,6 +175,7 @@ function UsernameSettings({
           </form>
         )}
       </div>
+      <ProfilePasswordSettings accountId={accountId} />
     </section>
   );
 }

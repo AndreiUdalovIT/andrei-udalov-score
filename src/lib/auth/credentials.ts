@@ -18,6 +18,11 @@ export const passwordSchema = z
   .min(minPasswordLength)
   .max(maxPasswordLength);
 
+export const passwordChangeSchema = z.strictObject({
+  currentPassword: passwordSchema,
+  newPassword: passwordSchema,
+});
+
 export const usernameUpdateSchema = z.strictObject({ username: usernameSchema });
 
 export const registrationSchema = z.strictObject({

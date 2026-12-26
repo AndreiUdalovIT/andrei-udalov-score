@@ -343,6 +343,106 @@ describe('authentication HTTP handler', () => {
     });
   });
 
+  it('changes the password after verification and revokes previous sessions', async () => {
+    const ip = '192.0.2.9';
+    const username = 'password_owner';
+    const newPassword = 'a-new-test-password';
+    const signedUp = await request('/sign-up/username', {
+      body: { username, password },
+      ip,
+    });
+    expect(signedUp.status).toBe(200);
+    const cookie = sessionCookie(signedUp);
+    const { user } = await signedUp.json();
+    const accountId: string = user.id;
+    const secondSignIn = await request('/sign-in/username', {
+      body: { username, password },
+      ip,
+    });
+    expect(secondSignIn.status).toBe(200);
+    const otherCookie = sessionCookie(secondSignIn);
+    const change = (currentPassword: string) =>
+      request('/change-password', {
+        ip,
+        cookie,
+        accountId,
+        body: { currentPassword, newPassword },
+      });
+
+    const rejected = await change('wrong-test-password');
+    expect(rejected.status).toBe(400);
+    expect(await rejected.json()).toMatchObject({ code: 'INVALID_PASSWORD' });
+    expect(
+      await (await request('/get-session', { cookie: otherCookie, ip })).json(),
+    ).toMatchObject({
+      user: { id: accountId },
+    });
+
+    const changed = await change(password);
+    expect(changed.status).toBe(200);
+    expect(changed.headers.get('Cache-Control')).toBe('no-store');
+    expect(await changed.json()).toEqual({ status: true });
+    const newCookie = sessionCookie(changed);
+    expect(newCookie).not.toBe(cookie);
+    expect(await (await request('/get-session', { cookie, ip })).json()).toBeNull();
+    expect(
+      await (await request('/get-session', { cookie: otherCookie, ip })).json(),
+    ).toBeNull();
+    expect(
+      await (await request('/get-session', { cookie: newCookie, ip })).json(),
+    ).toMatchObject({
+      user: { id: accountId },
+    });
+
+    expect(
+      (await request('/sign-in/username', { body: { username, password }, ip }))
+        .status,
+    ).toBe(401);
+    expect(
+      (
+        await request('/sign-in/username', {
+          body: { username, password: newPassword },
+          ip,
+        })
+      ).status,
+    ).toBe(200);
+  });
+
+  it('checks the session, account and input before changing a password', async () => {
+    const ip = '192.0.2.10';
+    const body = { currentPassword: password, newPassword: 'a-new-test-password' };
+    const signedUp = await request('/sign-up/username', {
+      body: { username: 'protected_password', password },
+      ip,
+    });
+    expect(signedUp.status).toBe(200);
+    const cookie = sessionCookie(signedUp);
+    const { user } = await signedUp.json();
+    const accountId: string = user.id;
+    const change = (options: RequestOptions = {}) =>
+      request('/change-password', { ip, cookie, accountId, body, ...options });
+
+    expect((await change({ cookie: undefined })).status).toBe(401);
+    expect((await change({ origin: 'https://untrusted.example' })).status).toBe(403);
+    const stale = await change({ accountId: 'stale-account' });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toEqual({ code: 'PROFILE_ACCOUNT_CHANGED' });
+    expect((await change({ body: { ...body, newPassword: 'short' } })).status).toBe(
+      400,
+    );
+    expect(
+      (await change({ body: { ...body, revokeOtherSessions: false } })).status,
+    ).toBe(400);
+    expect(
+      (
+        await request('/sign-in/username', {
+          body: { username: 'protected_password', password },
+          ip,
+        })
+      ).status,
+    ).toBe(200);
+  });
+
   it('uses one credential error and enforces the limit by trusted client IP', async () => {
     const ip = '192.0.2.4';
     const response = await request('/sign-in/username', {

@@ -122,6 +122,7 @@ export async function getCurrentSeasonForecast(code: SiteCompetitionCode) {
     status: 'published' as const,
     id,
     forecast,
+    dataCutoff,
     failure: failure !== null && failure.dataCutoff > dataCutoff ? failure : null,
     teamsById,
   };

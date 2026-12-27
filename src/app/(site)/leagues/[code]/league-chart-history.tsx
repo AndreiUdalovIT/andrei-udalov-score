@@ -1,6 +1,7 @@
 import { unstable_rethrow } from 'next/navigation';
 
 import { EmptyState } from '@/components/common/empty-state';
+import { ErrorState } from '@/components/common/error-state';
 import { getCompetitionSeasonConfig } from '@/lib/config/competition-seasons';
 import {
   competitionConfig,
@@ -58,7 +59,7 @@ export async function LeagueChartHistory({
   query: ChartQuery;
 }) {
   if (!process.env.DATABASE_URL) {
-    return <EmptyState title="История таблицы недоступна" />;
+    return <ErrorState title="История таблицы недоступна" />;
   }
 
   let data;
@@ -67,7 +68,7 @@ export async function LeagueChartHistory({
   } catch (error) {
     unstable_rethrow(error);
     console.error('league chart history could not be loaded');
-    return <EmptyState title="Не удалось загрузить историю таблицы" />;
+    return <ErrorState title="Не удалось загрузить историю таблицы" />;
   }
   if (!data) return <EmptyState title="История сезонов лиги пока недоступна" />;
 

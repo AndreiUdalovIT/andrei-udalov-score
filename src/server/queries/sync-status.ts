@@ -8,6 +8,7 @@ import {
   inArray,
   isNotNull,
   max,
+  or,
   sql,
 } from 'drizzle-orm';
 import { cacheLife, cacheTag } from 'next/cache';
@@ -15,7 +16,9 @@ import { cacheLife, cacheTag } from 'next/cache';
 import {
   siteCompetitionCodes,
   type CompetitionCode,
+  type SiteCompetitionCode,
 } from '@/lib/config/competitions';
+import { shiftCalendarDay } from '@/lib/football/calendar-day';
 
 import { footballCacheTags } from '../cache-tags';
 import { db } from '../db/client';
@@ -69,34 +72,49 @@ export async function getCompetitionSyncStatus(
 }
 
 /**
- * Run-level timestamp for all site competitions, based on the oldest
- * per-competition successful finish. Null means incomplete journal coverage.
- * It does not describe a specific season or squad snapshot.
+ * The oldest successful finish among the selected competitions.
+ * When a match day is supplied, use only runs covering that date.
  */
-export async function getSiteLastSyncedAt() {
+export async function getLastSuccessfulSyncAt(
+  codes: readonly SiteCompetitionCode[] = siteCompetitionCodes,
+  matchDay?: string,
+) {
   'use cache';
 
   cacheLife('minutes');
-  cacheTag(...siteCompetitionCodes.map(footballCacheTags.competition));
+  cacheTag(...codes.map(footballCacheTags.competition));
+  const applicableRuns =
+    matchDay === undefined
+      ? inArray(syncRuns.mode, ['light', 'full', 'seed'])
+      : or(
+          inArray(syncRuns.mode, ['full', 'seed']),
+          and(
+            eq(syncRuns.mode, 'light'),
+            // Reserve a day on either side of the light run's 7-day window
+            // because the selected local day can straddle two UTC dates.
+            sql`(${syncRuns.startedAt} at time zone 'UTC')::date between
+              ${shiftCalendarDay(matchDay, -6)}::date and ${shiftCalendarDay(matchDay, 6)}::date`,
+          ),
+        );
 
   try {
     const rows = await db
       .select({ finishedAt: max(syncRuns.finishedAt) })
       .from(
-        sql`unnest(${sql.param(siteCompetitionCodes, syncRuns.competitionCodes)}::text[]) as requested(code)`,
+        sql`unnest(${sql.param(codes, syncRuns.competitionCodes)}::text[]) as requested(code)`,
       )
       .leftJoin(
         syncRuns,
         and(
           arrayContains(syncRuns.competitionCodes, sql`array[requested.code]`),
           eq(syncRuns.status, 'ok'),
-          inArray(syncRuns.mode, ['light', 'full', 'seed']),
+          applicableRuns,
           isNotNull(syncRuns.finishedAt),
         ),
       )
       .groupBy(sql`requested.code`);
 
-    if (rows.length !== siteCompetitionCodes.length) return null;
+    if (rows.length !== codes.length) return null;
 
     let lastSyncedAt: Date | null = null;
     for (const row of rows) {

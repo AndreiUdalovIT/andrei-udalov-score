@@ -6,7 +6,11 @@ const DAY = 24 * HOUR;
 const STALE_AFTER = 8 * HOUR;
 
 /** Elapsed time since a successful sync; the caller supplies the current time. */
-export function getSyncAge(lastSyncedAt: string | null, now: number) {
+export function getSyncAge(
+  lastSyncedAt: string | null,
+  now: number,
+  staleAfterMs = STALE_AFTER,
+) {
   if (!lastSyncedAt) return null;
 
   const timestamp = Date.parse(lastSyncedAt);
@@ -24,5 +28,5 @@ export function getSyncAge(lastSyncedAt: string | null, now: number) {
     label = `${Math.floor(elapsed / MINUTE)} мин назад`;
   }
 
-  return { label, isStale: elapsed >= STALE_AFTER };
+  return { label, isStale: elapsed >= staleAfterMs };
 }

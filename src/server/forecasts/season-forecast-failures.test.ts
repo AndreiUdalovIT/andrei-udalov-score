@@ -121,6 +121,7 @@ it('shows a newer failure with the saved forecast and hides it after a successfu
   expect(await getCurrentSeasonForecast('PD')).toMatchObject({
     status: 'published',
     id: latestId,
+    dataCutoff: nextCutoff,
     failure: null,
   });
 });

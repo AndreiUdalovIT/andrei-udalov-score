@@ -119,6 +119,11 @@ it('does not attach a forecast for a different kickoff or participants', async (
     });
     const view = render(await MatchForecast({ match }));
     expect(screen.getByText('Прогноз для этого матча недоступен')).toBeVisible();
+    expect(
+      screen.getByText(
+        'Сохранённый прогноз относится к другому времени начала или другим участникам.',
+      ),
+    ).toBeVisible();
     expect(screen.queryByText('54%')).not.toBeInTheDocument();
     view.unmount();
   }
@@ -128,5 +133,27 @@ it('handles an unknown opponent without loading a forecast', async () => {
   render(await MatchForecast({ match: { ...match, awayTeamId: null } }));
 
   expect(lookup).not.toHaveBeenCalled();
-  expect(screen.getByText('Прогноз для этого матча недоступен')).toBeVisible();
+  expect(screen.getByText('Пара команд ещё не определена.')).toBeVisible();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it.each([
+  ['TIMED', 'Предматчевый прогноз пока не опубликован.'],
+  ['FINISHED', 'Для этой встречи нет сохранённого предматчевого прогноза.'],
+] as const)('explains a missing forecast for %s', async (status, reason) => {
+  lookup.mockResolvedValue(null);
+  render(await MatchForecast({ match: { ...match, status } }));
+
+  expect(screen.getByText(reason)).toBeVisible();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it.each([
+  ['POSTPONED', 'Матч перенесён. Прогноз привязан ко времени начала встречи.'],
+  ['CANCELLED', 'Матч отменён.'],
+] as const)('explains %s without loading the forecast', async (status, reason) => {
+  render(await MatchForecast({ match: { ...match, status } }));
+
+  expect(lookup).not.toHaveBeenCalled();
+  expect(screen.getByText(reason)).toBeVisible();
 });

@@ -2,6 +2,7 @@ import { cookies } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
 
 import { EmptyState } from '@/components/common/empty-state';
+import { ErrorState } from '@/components/common/error-state';
 import { MatchDateGroups } from '@/components/football/match-date-groups';
 import { createMatchListEntry } from '@/components/football/match-list-entry';
 import { getCompetitionSeasonConfig } from '@/lib/config/competition-seasons';
@@ -138,7 +139,7 @@ export async function LeagueMatches({
   team?: SearchValue;
 }) {
   if (!process.env.DATABASE_URL) {
-    return <EmptyState title="Данные матчей недоступны" />;
+    return <ErrorState title="Данные матчей недоступны" />;
   }
 
   let data;
@@ -147,7 +148,7 @@ export async function LeagueMatches({
   } catch (error) {
     unstable_rethrow(error);
     console.error('league matches could not be loaded');
-    return <EmptyState title="Не удалось загрузить матчи" />;
+    return <ErrorState title="Не удалось загрузить матчи" />;
   }
 
   if (!data || data.matches.length === 0) {

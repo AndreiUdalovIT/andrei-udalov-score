@@ -5,7 +5,6 @@ import { notFound, unstable_rethrow } from 'next/navigation';
 import { cache, Suspense } from 'react';
 
 import { compareHref } from '@/app/(site)/compare/compare-selection';
-import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { FavoriteTeamButton } from '@/components/football/favorite-team-button';
 import { TeamLogo } from '@/components/football/team-logo';
@@ -56,7 +55,7 @@ async function TeamContent({ params, searchParams }: PageProps<'/teams/[id]'>) {
   const { id } = await params;
   const result = await loadTeamPage(id);
   if (result.status === 'unconfigured') {
-    return <EmptyState title="Данные команды недоступны" />;
+    return <ErrorState title="Данные команды недоступны" />;
   }
   if (result.status === 'error') {
     return (

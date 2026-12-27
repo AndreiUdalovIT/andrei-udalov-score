@@ -70,3 +70,21 @@ export function SearchIconButton({
     </Button>
   );
 }
+
+export function SearchActionButton({ children }: { children: string }) {
+  const { open, openSearch } = useSearchPalette();
+  return (
+    <Button
+      type="button"
+      size="lg"
+      className="cursor-pointer lg:h-10"
+      data-search-trigger
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      onClick={(event) => openSearch(event.currentTarget)}
+    >
+      <Search aria-hidden="true" />
+      {children}
+    </Button>
+  );
+}

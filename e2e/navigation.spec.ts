@@ -328,6 +328,52 @@ test('an unknown URL returns 404 and offers a way home', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Udalov Score');
 });
 
+for (const { url, title, link, href } of [
+  {
+    url: '/teams/2147483647',
+    title: 'Команда не найдена',
+    link: 'К лигам',
+    href: '/leagues',
+  },
+  {
+    url: '/matches/2147483647',
+    title: 'Матч не найден',
+    link: 'Календарь матчей',
+    href: '/calendar',
+  },
+]) {
+  test(`${url} offers search and a route to continue`, async ({ page }) => {
+    await page.goto(url);
+    const main = page.getByRole('main');
+    await expect(main.getByRole('heading', { level: 1 })).toHaveText(title);
+    await expect(
+      page.locator('meta[name="robots"][content*="noindex"]').first(),
+    ).toBeAttached();
+    await expect(main.getByRole('link', { name: link })).toHaveAttribute(
+      'href',
+      href,
+    );
+    await expect(main.getByRole('link', { name: 'На главную' })).toHaveAttribute(
+      'href',
+      '/',
+    );
+
+    const trigger = main.getByRole('button', { name: 'Найти команду' });
+    await trigger.click();
+    const dialog = page.getByRole('dialog', { name: 'Поиск команд и лиг' });
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+
+    await trigger.click();
+    await dialog
+      .getByRole('combobox', { name: 'Поиск команды или лиги' })
+      .fill('Northbridge');
+    await dialog.getByRole('option', { name: /^Northbridge/ }).click();
+    await expect(page).toHaveURL('/teams/901');
+  });
+}
+
 test('the skip link transfers keyboard focus to the main content', async ({
   page,
   browserName,

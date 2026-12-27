@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 type StatusPageProps = {
   /** «404», «500» — the big number above the title. */
-  code: string;
+  code?: string;
   title: string;
   text: ReactNode;
   /** Buttons: stacked full width on phones, in a row from 1024px. */
@@ -28,13 +28,15 @@ export function StatusPage({
       className="mx-auto flex min-h-130 max-w-130 flex-col items-center
         justify-center gap-3 pt-10 pb-12 text-center lg:min-h-140 lg:pt-18 lg:pb-24"
     >
-      <span
-        aria-hidden="true"
-        className="text-[4.5rem] leading-none font-bold tracking-[-0.04em]
-          text-primary/85 lg:text-[7rem]"
-      >
-        {code}
-      </span>
+      {code && (
+        <span
+          aria-hidden="true"
+          className="text-[4.5rem] leading-none font-bold tracking-[-0.04em]
+            text-primary/85 lg:text-[7rem]"
+        >
+          {code}
+        </span>
+      )}
       <h1
         className="mt-2 text-[1.375rem]/7 font-semibold tracking-[-0.01em]
           text-balance lg:text-[1.75rem]/9"

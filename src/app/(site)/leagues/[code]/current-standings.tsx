@@ -1,6 +1,8 @@
 import { unstable_rethrow } from 'next/navigation';
 
 import { EmptyState } from '@/components/common/empty-state';
+import { ErrorState } from '@/components/common/error-state';
+import { StaleDataBanner } from '@/components/common/stale-data-banner';
 import { StandingsTable } from '@/components/football/standings-table';
 import { ZoneBadge } from '@/components/football/zone-badge';
 import { getCompetitionSeasonConfig } from '@/lib/config/competition-seasons';
@@ -21,19 +23,27 @@ export async function CurrentStandings({
   venue: StandingsVenue;
 }) {
   if (!process.env.DATABASE_URL) {
-    return <EmptyState title="Данные таблицы недоступны" />;
+    return <ErrorState title="Данные таблицы недоступны" />;
   }
 
   let season;
   let standings;
+  let capturedAt: Date | null = null;
   try {
     const { getCompetitionSeasons } = await import('@/server/queries/competitions');
     [season] = await getCompetitionSeasons(code);
     if (season !== undefined) {
       if (venue === 'all') {
-        const { getCompetitionStandings } =
+        const { getCompetitionStandings, getOfficialStandingsCapturedAt } =
           await import('@/server/queries/standings');
-        standings = await getCompetitionStandings(code, season);
+        [standings, capturedAt] = await Promise.all([
+          getCompetitionStandings(code, season),
+          getOfficialStandingsCapturedAt(code, season).catch((error: unknown) => {
+            unstable_rethrow(error);
+            console.error('official standings capture time could not be loaded');
+            return null;
+          }),
+        ]);
       } else {
         const { getCompetitionVenueStats } =
           await import('@/server/queries/venue-stats');
@@ -50,7 +60,7 @@ export async function CurrentStandings({
   } catch (error) {
     unstable_rethrow(error);
     console.error('competition standings could not be loaded');
-    return <EmptyState title="Не удалось загрузить турнирную таблицу" />;
+    return <ErrorState title="Не удалось загрузить турнирную таблицу" />;
   }
 
   if (season === undefined || standings === undefined) {
@@ -89,6 +99,14 @@ export async function CurrentStandings({
   return (
     <div className="min-w-0 space-y-3">
       <p className="text-body-sm text-muted-foreground">Сезон {seasonLabel}</p>
+      {capturedAt && (
+        <StaleDataBanner
+          updatedAt={capturedAt.toISOString()}
+          scope={`standings:${code}:${season}`}
+          message="Таблица могла устареть."
+          timestampLabel="Время снимка"
+        />
+      )}
       {config?.format === 'league-phase' && (
         <h3 className="text-body font-semibold">{config.mainStageLabel}</h3>
       )}

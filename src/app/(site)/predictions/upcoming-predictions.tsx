@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { connection } from 'next/server';
 
 import { EmptyState } from '@/components/common/empty-state';
+import { ErrorState } from '@/components/common/error-state';
 import { MatchDateGroups } from '@/components/football/match-date-groups';
 import { createMatchListEntry } from '@/components/football/match-list-entry';
 import { Button } from '@/components/ui/button';
@@ -34,7 +35,7 @@ export async function UpcomingPredictions({
   selection: UpcomingSelection;
 }) {
   if (!process.env.DATABASE_URL) {
-    return <EmptyState title="Данные матчей недоступны" />;
+    return <ErrorState title="Данные матчей недоступны" />;
   }
 
   const cookieStore = await cookies();

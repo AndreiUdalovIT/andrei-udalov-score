@@ -9,7 +9,7 @@ import { ErrorState } from '@/components/common/error-state';
 import { LocalTime } from '@/components/common/local-time';
 import { FavoriteTeamMark } from '@/components/football/favorite-team-mark';
 import { MatchStatus, statusKind } from '@/components/football/match-status';
-import { SeasonForecastUpdateNotice } from '@/components/football/season-forecast-unavailable';
+import { SeasonForecastFreshness } from '@/components/football/season-forecast-unavailable';
 import { TeamLogo } from '@/components/football/team-logo';
 import { Button } from '@/components/ui/button';
 import { getCompetitionSeasonConfig } from '@/lib/config/competition-seasons';
@@ -321,9 +321,12 @@ async function ScenarioBracket({
   }));
   return (
     <>
-      {published.failure && (
-        <SeasonForecastUpdateNotice failure={published.failure} />
-      )}
+      <SeasonForecastFreshness
+        code="CL"
+        season={published.forecast.inputSnapshot.season}
+        dataCutoff={published.dataCutoff}
+        failure={published.failure}
+      />
       <p className="text-body-sm text-muted-foreground">
         {forecast.scenarioSeed
           ? 'Выбран прогон с приоритетом команд с наибольшим шансом на титул.'
@@ -450,7 +453,7 @@ export async function ChampionsLeagueBracket({
   mode: string | string[] | undefined;
 }) {
   if (!process.env.DATABASE_URL) {
-    return <EmptyState title="Данные сетки недоступны" />;
+    return <ErrorState title="Данные сетки недоступны" />;
   }
 
   let data;

@@ -5,8 +5,10 @@ import { connection } from 'next/server';
 import { Suspense } from 'react';
 
 import { EmptyState } from '@/components/common/empty-state';
+import { ErrorState } from '@/components/common/error-state';
 import { MatchDayGroups } from '@/components/football/match-day-groups';
 import { FavoriteTeamsSection } from '@/components/football/favorite-teams-section';
+import { ScheduleStaleData } from '@/components/layout/site-sync';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { competitionConfig, siteCompetitionCodes } from '@/lib/config/competitions';
@@ -33,7 +35,7 @@ async function DayMatches({
   formatter: Intl.DateTimeFormat;
 }) {
   if (!process.env.DATABASE_URL) {
-    return <EmptyState icon={CalendarDays} title="Данные матчей недоступны" />;
+    return <ErrorState title="Данные матчей недоступны" />;
   }
 
   const { getMatchFeed } = await import('@/server/queries/matches');
@@ -84,6 +86,9 @@ async function HomeFeed({ searchParams }: Pick<PageProps<'/'>, 'searchParams'>) 
     <div className="space-y-3">
       <BrowserTimeZone stored={stored} />
       <DayNavigation day={day} today={today} />
+      <Suspense>
+        <ScheduleStaleData day={day} />
+      </Suspense>
       <MatchFeedBoundary key={day} title="Не удалось загрузить матчи">
         <Suspense fallback={<MatchFeedSkeleton />}>
           <DayMatches day={day} today={today} formatter={formatter} />

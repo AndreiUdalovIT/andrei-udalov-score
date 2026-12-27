@@ -22,7 +22,7 @@ jobs:
       image: mcr.microsoft.com/playwright:v1.64.1-noble
       # Match the runner HOME ownership so Firefox can start.
       options: --init --ipc=host --user 1001
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       # Git hooks are not needed in CI.
       HUSKY: 0

@@ -443,6 +443,153 @@ describe('authentication HTTP handler', () => {
     ).toBe(200);
   });
 
+  it('deletes only the confirmed account and removes its sessions and settings', async () => {
+    const ip = '192.0.2.11';
+    const username = 'delete_me';
+    const registerUser = async (username: string) => {
+      const response = await request('/sign-up/username', {
+        ip,
+        body: { username, password },
+      });
+      expect(response.status).toBe(200);
+      const { user } = await response.json();
+      return { cookie: sessionCookie(response), accountId: user.id as string };
+    };
+
+    const removed = await registerUser(username);
+    const kept = await registerUser('keep_me');
+    const signIn = await request('/sign-in/username', {
+      ip,
+      body: { username, password },
+    });
+    expect(signIn.status).toBe(200);
+    const otherCookie = sessionCookie(signIn);
+
+    const teamId = 80001;
+    await database.insert(schema.teams).values({
+      id: teamId,
+      name: 'Test Club',
+      shortName: 'Test Club',
+      tla: 'TST',
+    });
+    await database.insert(schema.userPreferences).values([
+      { userId: removed.accountId, theme: 'dark' },
+      { userId: kept.accountId, theme: 'light' },
+    ]);
+    await database.insert(schema.favoriteTeams).values([
+      { userId: removed.accountId, teamId, position: 0 },
+      { userId: kept.accountId, teamId, position: 0 },
+    ]);
+
+    const rejected = await request('/delete-user', {
+      ip,
+      ...removed,
+      body: { password: 'wrong-test-password' },
+    });
+    expect(rejected.status).toBe(400);
+    expect(await rejected.json()).toMatchObject({ code: 'INVALID_PASSWORD' });
+    expect(
+      await (await request('/get-session', { cookie: otherCookie, ip })).json(),
+    ).toMatchObject({
+      user: { id: removed.accountId },
+    });
+    const stillSaved = await database
+      .select()
+      .from(schema.favoriteTeams)
+      .where(eq(schema.favoriteTeams.userId, removed.accountId));
+    expect(stillSaved).toHaveLength(1);
+
+    const deleted = await request('/delete-user', {
+      ip,
+      ...removed,
+      body: { password },
+    });
+    expect(deleted.status).toBe(200);
+    expect(deleted.headers.get('Cache-Control')).toBe('no-store');
+    expect(await deleted.json()).toMatchObject({ success: true });
+    expect(deleted.headers.getSetCookie()).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^__Secure-better-auth\.session_token=;.*Max-Age=0/i),
+      ]),
+    );
+
+    for (const cookie of [removed.cookie, otherCookie]) {
+      expect(
+        await (await request('/get-session', { cookie, ip })).json(),
+      ).toBeNull();
+    }
+    const stillSignedIn = await request('/get-session', { cookie: kept.cookie, ip });
+    expect(await stillSignedIn.json()).toMatchObject({
+      user: { id: kept.accountId },
+    });
+
+    expect(
+      await database
+        .select()
+        .from(schema.authUsers)
+        .where(eq(schema.authUsers.id, removed.accountId)),
+    ).toEqual([]);
+    for (const table of [
+      schema.authAccounts,
+      schema.authSessions,
+      schema.userPreferences,
+      schema.favoriteTeams,
+    ]) {
+      expect(
+        await database
+          .select()
+          .from(table)
+          .where(eq(table.userId, removed.accountId)),
+      ).toEqual([]);
+    }
+    expect(
+      await database
+        .select()
+        .from(schema.favoriteTeams)
+        .where(eq(schema.favoriteTeams.userId, kept.accountId)),
+    ).toHaveLength(1);
+    expect(
+      (await request('/sign-in/username', { ip, body: { username, password } }))
+        .status,
+    ).toBe(401);
+  });
+
+  it('requires a current session and an explicit password for account deletion', async () => {
+    const ip = '192.0.2.12';
+    const response = await request('/sign-up/username', {
+      ip,
+      body: { username: 'protected_delete', password },
+    });
+    expect(response.status).toBe(200);
+    const cookie = sessionCookie(response);
+    const { user } = await response.json();
+    const accountId: string = user.id;
+    const remove = (options: RequestOptions = {}) =>
+      request('/delete-user', {
+        ip,
+        cookie,
+        accountId,
+        body: { password },
+        ...options,
+      });
+
+    expect((await remove({ cookie: undefined })).status).toBe(401);
+    expect((await remove({ origin: 'https://untrusted.example' })).status).toBe(403);
+    const stale = await remove({ accountId: 'stale-account' });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toEqual({ code: 'PROFILE_ACCOUNT_CHANGED' });
+    expect((await remove({ body: {} })).status).toBe(400);
+    expect(
+      (await remove({ body: { password, token: 'unexpected-token' } })).status,
+    ).toBe(400);
+    expect((await request('/delete-user/callback', { ip, cookie })).status).toBe(
+      404,
+    );
+
+    const current = await request('/get-session', { ip, cookie });
+    expect(await current.json()).toMatchObject({ user: { id: accountId } });
+  });
+
   it('uses one credential error and enforces the limit by trusted client IP', async () => {
     const ip = '192.0.2.4';
     const response = await request('/sign-in/username', {

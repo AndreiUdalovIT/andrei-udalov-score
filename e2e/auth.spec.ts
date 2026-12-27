@@ -205,6 +205,80 @@ test('changes the password only when the confirmation and the current password a
   await expect(main.getByText(user.username, { exact: true })).toBeVisible();
 });
 
+test('asks for confirmation before deleting the account and returns to guest mode', async ({
+  page,
+}) => {
+  const user = {
+    id: 'delete-user',
+    name: 'delete_fan',
+    username: 'delete_fan',
+    email: 'delete-user@accounts.invalid',
+    emailVerified: false,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  const session = {
+    id: 'delete-session',
+    userId: user.id,
+    token: 'test-token',
+    expiresAt: new Date(Date.now() + 3600000).toISOString(),
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  let signedIn = true;
+  let attempts = 0;
+  await page.route('**/api/auth/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/get-session')) {
+      await route.fulfill({ json: signedIn ? { user, session } : null });
+    } else if (path.endsWith('/delete-user')) {
+      attempts += 1;
+      expect(route.request().headers()['x-profile-account']).toBe(user.id);
+      expect(route.request().postDataJSON()).toEqual({
+        password: attempts === 1 ? 'incorrect-password' : 'current-password',
+      });
+      if (attempts === 1) {
+        await route.fulfill({ status: 400, json: { code: 'INVALID_PASSWORD' } });
+      } else {
+        signedIn = false;
+        await route.fulfill({ json: { success: true, message: 'User deleted' } });
+      }
+    } else {
+      await route.fulfill({ status: 404 });
+    }
+  });
+
+  await page.goto('/profile');
+  const main = page.getByRole('main');
+  const edit = main.getByRole('button', { name: 'Удалить аккаунт' });
+  await edit.click();
+
+  const dialog = page.getByRole('alertdialog', { name: 'Удалить аккаунт?' });
+  const cancel = dialog.getByRole('button', { name: 'Отмена' });
+  const submit = dialog.getByRole('button', { name: 'Удалить навсегда' });
+  const password = dialog.getByLabel('Текущий пароль');
+  await expect(cancel).toBeFocused();
+  await expect(submit).toBeDisabled();
+  await password.fill('irrelevant-password');
+  await cancel.click();
+  await expect(dialog).toBeHidden();
+  await expect(edit).toBeFocused();
+  expect(attempts).toBe(0);
+
+  await edit.click();
+  await expect(password).toHaveValue('');
+  await password.fill('incorrect-password');
+  await submit.click();
+  await expect(dialog.getByRole('alert')).toHaveText('Текущий пароль неверен.');
+  await password.fill('current-password');
+  await submit.click();
+
+  await expect(dialog).toBeHidden();
+  await expect(main.getByText('Гостевой режим')).toBeVisible();
+  await expect(edit).toHaveCount(0);
+  await expect(main.getByRole('region', { name: 'Тема' })).toBeVisible();
+});
+
 test('shows the server rate limit and returns focus on close at 320px', async ({
   page,
 }) => {

@@ -91,6 +91,7 @@ export function createAuth(database: DB, config: ReturnType<typeof readAuthConfi
       requireEmailVerification: false,
       autoSignIn: true,
     },
+    user: { deleteUser: { enabled: true } },
     plugins: [
       username({
         minUsernameLength,
@@ -112,6 +113,7 @@ export function createAuth(database: DB, config: ReturnType<typeof readAuthConfi
         '/sign-in/username': { window: 60, max: 5 },
         '/is-username-available': { window: 60, max: 30 },
         '/update-user': { window: 60, max: 10 },
+        '/delete-user': { window: 60, max: 5 },
       },
     },
     telemetry: { enabled: false },

@@ -3,6 +3,7 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 
 import {
+  accountDeletionSchema,
   passwordChangeSchema,
   profileAccountHeader,
   registrationSchema,
@@ -139,6 +140,20 @@ async function changePassword(
   return Response.json({ status: true }, { headers });
 }
 
+async function deleteAccount(request: Request, auth: ReturnType<typeof createAuth>) {
+  if (!isJsonRequest(request)) return jsonError('UNSUPPORTED_MEDIA_TYPE', 415);
+
+  const input = accountDeletionSchema.safeParse(
+    await request.json().catch(() => null),
+  );
+  if (!input.success) return jsonError('INVALID_ACCOUNT_DELETION', 400);
+
+  const sessionError = await checkProfileAccount(request, auth);
+  if (sessionError) return sessionError;
+
+  return forwardAuthJson(request, auth, '/api/auth/delete-user', input.data);
+}
+
 export async function handleAuthRequest(
   request: Request,
   auth: ReturnType<typeof createAuth>,
@@ -157,6 +172,8 @@ export async function handleAuthRequest(
     response = await updateUsername(request, auth);
   } else if (request.method === 'POST' && path === '/api/auth/change-password') {
     response = await changePassword(request, auth);
+  } else if (request.method === 'POST' && path === '/api/auth/delete-user') {
+    response = await deleteAccount(request, auth);
   } else if (
     (request.method === 'GET' && path === '/api/auth/get-session') ||
     (request.method === 'POST' && postPaths.has(path))

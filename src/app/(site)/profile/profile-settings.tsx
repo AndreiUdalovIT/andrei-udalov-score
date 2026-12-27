@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { Fragment, useId, useRef, useState, type FormEvent } from 'react';
 
 import { useAuth } from '@/components/auth/auth-provider';
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,7 @@ import {
   usernameSchema,
 } from '@/lib/auth/credentials';
 
+import { ProfileDeleteAccount } from './profile-delete-account';
 import { ProfilePasswordSettings } from './profile-password-settings';
 
 export function ProfileSettings() {
@@ -20,7 +21,10 @@ export function ProfileSettings() {
   if (!accountId || !username) return null;
 
   return (
-    <AccountSettings key={accountId} accountId={accountId} username={username} />
+    <Fragment key={accountId}>
+      <AccountSettings accountId={accountId} username={username} />
+      <ProfileDeleteAccount accountId={accountId} />
+    </Fragment>
   );
 }
 

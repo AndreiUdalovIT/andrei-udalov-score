@@ -274,20 +274,26 @@ test('reorders profile favorites with the keyboard and saves the new home order'
   await expect(links).toHaveText(['Westfield', 'Northbridge']);
 
   const handle = list.getByRole('button', { name: 'Переместить Northbridge' });
+
+  async function moveNorthbridgeUp() {
+    await page.keyboard.press('Space');
+    await expect(page.getByText('Позиция 2 из 2.')).toHaveCount(1);
+    // dnd-kit registers its keydown listener in a timer after activating the drag.
+    await page.evaluate(
+      () => new Promise<void>((resolve) => setTimeout(resolve, 0)),
+    );
+    await page.keyboard.press('ArrowUp');
+    await expect(page.getByText('Позиция 1 из 2.')).toHaveCount(1);
+  }
+
   await handle.focus();
-  await page.keyboard.press('Space');
-  await expect(page.getByText('Позиция 2 из 2.')).toHaveCount(1);
-  await page.keyboard.press('ArrowUp');
-  await expect(page.getByText('Позиция 1 из 2.')).toHaveCount(1);
+  await moveNorthbridgeUp();
   await page.keyboard.press('Escape');
   await expect(links).toHaveText(['Westfield', 'Northbridge']);
   expect(server.favorites.alice.revision).toBe(1);
 
   await expect(handle).toBeFocused();
-  await page.keyboard.press('Space');
-  await expect(page.getByText('Позиция 2 из 2.')).toHaveCount(1);
-  await page.keyboard.press('ArrowUp');
-  await expect(page.getByText('Позиция 1 из 2.')).toHaveCount(1);
+  await moveNorthbridgeUp();
   await page.keyboard.press('Space');
   await expect(links).toHaveText(['Northbridge', 'Westfield']);
   await expect.poll(() => server.favorites.alice.teamIds).toEqual([901, 902]);

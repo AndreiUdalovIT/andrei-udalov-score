@@ -88,7 +88,7 @@ export function ProfilePasswordSettings({ accountId }: { accountId: string }) {
   }
 
   return (
-    <div className="space-y-3 border-t px-4 py-3 lg:px-5">
+    <div className="space-y-4 border-t px-4 py-3 lg:px-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-body-sm font-medium">Пароль</span>
         {saved && (
@@ -121,11 +121,11 @@ export function ProfilePasswordSettings({ accountId }: { accountId: string }) {
       {draft !== null && (
         <form
           id={`${id}-form`}
-          className="max-w-sm space-y-3"
+          className="grid max-w-sm gap-4"
           onSubmit={savePassword}
         >
           {passwordFields.map(({ key, label, autoComplete }) => (
-            <div key={key} className="space-y-1.5">
+            <div key={key} className="grid gap-2">
               <label htmlFor={`${id}-${key}`} className="text-body-sm font-medium">
                 {label}
               </label>

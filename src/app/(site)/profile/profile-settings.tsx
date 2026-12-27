@@ -94,7 +94,7 @@ function AccountSettings({
       <h2 id={`${id}-heading`} className="px-4 pt-4 pb-3 text-h3 lg:px-5">
         Аккаунт
       </h2>
-      <div className="space-y-3 border-t px-4 py-3 lg:px-5">
+      <div className="space-y-4 border-t px-4 py-3 lg:px-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-body-sm font-medium">Никнейм</span>
           {saved && (
@@ -125,8 +125,12 @@ function AccountSettings({
         </div>
 
         {draft !== null && (
-          <form id={`${id}-form`} className="space-y-3" onSubmit={saveUsername}>
-            <div className="space-y-1.5">
+          <form
+            id={`${id}-form`}
+            className="grid max-w-sm gap-4"
+            onSubmit={saveUsername}
+          >
+            <div className="grid gap-2">
               <label htmlFor={`${id}-nickname`} className="text-body-sm font-medium">
                 Новый никнейм
               </label>
@@ -146,7 +150,7 @@ function AccountSettings({
                   setDraft(event.currentTarget.value);
                   setError(null);
                 }}
-                className="h-11 max-w-sm"
+                className="h-11"
               />
               <p id={`${id}-rules`} className="text-caption text-muted-foreground">
                 От {minUsernameLength} до {maxUsernameLength} символов. Латинские

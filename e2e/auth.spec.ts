@@ -1,8 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('registers, restores a session, signs out and signs in again', async ({
-  page,
-}) => {
+test('registers, changes the nickname and signs in again', async ({ page }) => {
   let registered = false;
   let signedIn = false;
   const username = 'fan_77';
@@ -40,8 +38,26 @@ test('registers, restores a session, signs out and signs in again', async ({
       registered = true;
       signedIn = true;
       await route.fulfill({ json: { user, token: session.token } });
+    } else if (path.endsWith('/update-user')) {
+      expect(signedIn).toBe(true);
+      expect(route.request().headers()['x-profile-account']).toBe(user.id);
+      if (body?.username === 'taken') {
+        await route.fulfill({
+          status: 400,
+          json: { code: 'USERNAME_IS_ALREADY_TAKEN' },
+        });
+      } else {
+        expect(body).toEqual({ username: 'New_Fan_77' });
+        user.username = 'new_fan_77';
+        user.name = 'New_Fan_77';
+        await route.fulfill({ json: { status: true } });
+      }
     } else if (path.endsWith('/sign-in/username')) {
-      if (registered && body?.username === username && body?.password === password) {
+      if (
+        registered &&
+        body?.username === user.username &&
+        body?.password === password
+      ) {
         signedIn = true;
         await route.fulfill({ json: { user, token: session.token } });
       } else {
@@ -60,6 +76,8 @@ test('registers, restores a session, signs out and signs in again', async ({
 
   await page.goto('/profile');
   const main = page.getByRole('main');
+  const settings = main.getByRole('region', { name: 'Аккаунт' });
+  await expect(settings).toHaveCount(0);
   await main.getByRole('button', { name: 'Войти', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('radio', { name: 'Регистрация' }).click();
@@ -87,20 +105,178 @@ test('registers, restores a session, signs out and signs in again', async ({
   await expect(dialog).toBeHidden();
   await expect(main.getByText(username, { exact: true })).toBeVisible();
 
+  await settings.getByRole('button', { name: 'Изменить никнейм' }).click();
+  const nickname = settings.getByLabel('Новый никнейм');
+  await expect(nickname).toBeFocused();
+  await nickname.fill('taken');
+  await settings.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(settings.getByRole('alert')).toHaveText('Этот никнейм уже занят.');
+  await nickname.fill('New_Fan_77');
+  await settings.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(settings.getByRole('status')).toHaveText('Никнейм сохранён');
+  await expect(main.getByText('new_fan_77', { exact: true })).toBeVisible();
+
   await page.reload();
-  await expect(main.getByText(username, { exact: true })).toBeVisible();
+  await expect(main.getByText('new_fan_77', { exact: true })).toBeVisible();
   await main.getByRole('button', { name: 'Выйти' }).click();
   await expect(main.getByText('Гостевой режим')).toBeVisible();
+  await expect(settings).toHaveCount(0);
 
   await main.getByRole('button', { name: 'Войти', exact: true }).click();
-  await dialog.getByLabel('Никнейм').fill(username);
+  await dialog.getByLabel('Никнейм').fill('new_fan_77');
   await dialog.getByLabel('Пароль', { exact: true }).fill('wrong-pass');
   await dialog.getByRole('button', { name: 'Войти', exact: true }).click();
   await expect(dialog.getByRole('alert')).toHaveText('Неверный никнейм или пароль.');
   await dialog.getByLabel('Пароль', { exact: true }).fill(password);
   await dialog.getByRole('button', { name: 'Войти', exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(main.getByText(username, { exact: true })).toBeVisible();
+  await expect(main.getByText('new_fan_77', { exact: true })).toBeVisible();
+});
+
+test('changes the password only when the confirmation and the current password are correct', async ({
+  page,
+}) => {
+  const user = {
+    id: 'password-user',
+    name: 'pass_fan',
+    username: 'pass_fan',
+    email: 'password-user@accounts.invalid',
+    emailVerified: false,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  const session = {
+    id: 'password-session',
+    userId: user.id,
+    token: 'test-token',
+    expiresAt: new Date(Date.now() + 3600000).toISOString(),
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  let attempts = 0;
+  await page.route('**/api/auth/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/get-session')) {
+      await route.fulfill({ json: { user, session } });
+    } else if (path.endsWith('/change-password')) {
+      attempts += 1;
+      expect(route.request().headers()['x-profile-account']).toBe(user.id);
+      expect(route.request().postDataJSON()).toEqual({
+        currentPassword: attempts === 1 ? 'incorrect-password' : 'current-password',
+        newPassword: 'new-secure-password',
+      });
+      if (attempts === 1) {
+        await route.fulfill({ status: 400, json: { code: 'INVALID_PASSWORD' } });
+      } else {
+        await route.fulfill({ json: { status: true } });
+      }
+    } else {
+      await route.fulfill({ status: 404 });
+    }
+  });
+
+  await page.goto('/profile');
+  const main = page.getByRole('main');
+  const settings = main.getByRole('region', { name: 'Аккаунт' });
+  const edit = settings.getByRole('button', { name: 'Изменить пароль' });
+  await edit.click();
+
+  const current = settings.getByLabel('Текущий пароль');
+  const repeat = settings.getByLabel('Повторите новый пароль');
+  const save = settings.getByRole('button', { name: 'Сменить пароль' });
+  await expect(current).toBeFocused();
+  await current.fill('incorrect-password');
+  await settings
+    .getByLabel('Новый пароль', { exact: true })
+    .fill('new-secure-password');
+  await repeat.fill('wrong-confirmation');
+  await expect(save).toBeDisabled();
+  await expect(settings.getByText('Новые пароли не совпадают.')).toBeVisible();
+  expect(attempts).toBe(0);
+
+  await repeat.fill('new-secure-password');
+  await save.click();
+  await expect(settings.getByRole('alert')).toHaveText('Текущий пароль неверен.');
+  await current.fill('current-password');
+  await save.click();
+  await expect(settings.getByRole('status')).toHaveText('Пароль изменён');
+  await expect(current).toHaveCount(0);
+  await expect(edit).toBeFocused();
+  await expect(main.getByText(user.username, { exact: true })).toBeVisible();
+});
+
+test('asks for confirmation before deleting the account and returns to guest mode', async ({
+  page,
+}) => {
+  const user = {
+    id: 'delete-user',
+    name: 'delete_fan',
+    username: 'delete_fan',
+    email: 'delete-user@accounts.invalid',
+    emailVerified: false,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  const session = {
+    id: 'delete-session',
+    userId: user.id,
+    token: 'test-token',
+    expiresAt: new Date(Date.now() + 3600000).toISOString(),
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  let signedIn = true;
+  let attempts = 0;
+  await page.route('**/api/auth/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/get-session')) {
+      await route.fulfill({ json: signedIn ? { user, session } : null });
+    } else if (path.endsWith('/delete-user')) {
+      attempts += 1;
+      expect(route.request().headers()['x-profile-account']).toBe(user.id);
+      expect(route.request().postDataJSON()).toEqual({
+        password: attempts === 1 ? 'incorrect-password' : 'current-password',
+      });
+      if (attempts === 1) {
+        await route.fulfill({ status: 400, json: { code: 'INVALID_PASSWORD' } });
+      } else {
+        signedIn = false;
+        await route.fulfill({ json: { success: true, message: 'User deleted' } });
+      }
+    } else {
+      await route.fulfill({ status: 404 });
+    }
+  });
+
+  await page.goto('/profile');
+  const main = page.getByRole('main');
+  const edit = main.getByRole('button', { name: 'Удалить аккаунт' });
+  await edit.click();
+
+  const dialog = page.getByRole('alertdialog', { name: 'Удалить аккаунт?' });
+  const cancel = dialog.getByRole('button', { name: 'Отмена' });
+  const submit = dialog.getByRole('button', { name: 'Удалить навсегда' });
+  const password = dialog.getByLabel('Текущий пароль');
+  await expect(cancel).toBeFocused();
+  await expect(submit).toBeDisabled();
+  await password.fill('irrelevant-password');
+  await cancel.click();
+  await expect(dialog).toBeHidden();
+  await expect(edit).toBeFocused();
+  expect(attempts).toBe(0);
+
+  await edit.click();
+  await expect(password).toHaveValue('');
+  await password.fill('incorrect-password');
+  await submit.click();
+  await expect(dialog.getByRole('alert')).toHaveText('Текущий пароль неверен.');
+  await password.fill('current-password');
+  await submit.click();
+
+  await expect(dialog).toBeHidden();
+  await expect(main.getByText('Гостевой режим')).toBeVisible();
+  await expect(edit).toHaveCount(0);
+  await expect(main.getByRole('region', { name: 'Тема' })).toBeVisible();
 });
 
 test('shows the server rate limit and returns focus on close at 320px', async ({

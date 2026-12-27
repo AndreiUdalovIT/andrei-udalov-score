@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 
@@ -27,4 +27,29 @@ it('leaves the code out when there is none', () => {
     'href',
     '/',
   );
+});
+
+it('waits for the connection to return before retrying', async () => {
+  const connection = vi
+    .spyOn(window.navigator, 'onLine', 'get')
+    .mockReturnValue(false);
+  const retry = vi.fn();
+  try {
+    render(<SiteError error={new Error('boom')} retry={retry} />);
+    const button = screen.getByRole('button', { name: 'Повторить' });
+    expect(
+      screen.getByRole('heading', { name: 'Нет подключения к интернету' }),
+    ).toBeVisible();
+    expect(button).toBeDisabled();
+
+    connection.mockReturnValue(true);
+    act(() => window.dispatchEvent(new Event('online')));
+    expect(
+      screen.getByRole('heading', { name: 'Что-то пошло не так' }),
+    ).toBeVisible();
+    await userEvent.setup().click(button);
+    expect(retry).toHaveBeenCalledOnce();
+  } finally {
+    connection.mockRestore();
+  }
 });

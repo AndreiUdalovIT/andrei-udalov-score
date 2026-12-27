@@ -68,8 +68,9 @@ function FavoriteRow({
       style={{ transform: CSS.Transform.toString(transform), transition }}
       data-dragging={isDragging}
       className="relative flex min-h-14 items-center gap-2 border-b bg-card px-2
-        text-body-sm last:border-b-0 data-[dragging=true]:z-10
-        data-[dragging=true]:bg-muted data-[dragging=true]:shadow-md sm:px-3"
+        text-body-sm first:rounded-t-md last:rounded-b-md last:border-b-0
+        data-[dragging=true]:z-10 data-[dragging=true]:bg-muted
+        data-[dragging=true]:shadow-md sm:px-3"
     >
       {sortable && (
         <Button

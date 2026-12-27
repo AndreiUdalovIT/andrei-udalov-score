@@ -7,6 +7,7 @@ import { Suspense } from 'react';
 import { EmptyState } from '@/components/common/empty-state';
 import { MatchDayGroups } from '@/components/football/match-day-groups';
 import { TournamentNavigation } from '@/components/football/tournament-navigation';
+import { ScheduleStaleData } from '@/components/layout/site-sync';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   browserTimeZoneCookie,
@@ -140,6 +141,9 @@ async function CalendarContent({
         includeAll
         hrefFor={(competition) => calendarHref({ ...selection, competition })}
       />
+      <Suspense>
+        <ScheduleStaleData day={selection.day} competition={selection.competition} />
+      </Suspense>
       <MatchFeedBoundary
         key={`${selection.day}:${selection.competition ?? 'all'}`}
         title="Не удалось загрузить матчи"

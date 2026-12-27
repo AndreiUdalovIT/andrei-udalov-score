@@ -25,6 +25,10 @@ function subscribe(onChange: () => void) {
 const getSnapshot = () => Math.floor(Date.now() / MINUTE) * MINUTE;
 const getServerSnapshot = () => null;
 
+export function useSyncClock() {
+  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+}
+
 /** Exact local time during SSR; relative age after hydration, refreshed each minute. */
 export function SyncTime({
   value,
@@ -33,7 +37,7 @@ export function SyncTime({
   value: string | null;
   className?: string;
 }) {
-  const now = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const now = useSyncClock();
   if (!value || !Number.isFinite(Date.parse(value))) return null;
 
   if (now === null) {

@@ -45,7 +45,7 @@ for (const id of ['invalid', '999999999']) {
     await page.goto(`/teams/${id}`);
 
     await expect(
-      page.getByRole('heading', { level: 1, name: 'Страница не найдена' }),
+      page.getByRole('heading', { level: 1, name: 'Команда не найдена' }),
     ).toBeVisible();
     await expect(
       page.locator('meta[name="robots"][content="noindex"]').first(),

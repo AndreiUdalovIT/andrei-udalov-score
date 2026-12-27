@@ -17,6 +17,13 @@ export type CompareSelection = {
   b: number | null;
 };
 
+export function parseCompareTeamId(value: string | string[] | undefined) {
+  if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) return null;
+
+  const id = Number(value);
+  return id <= 2_147_483_647 ? id : null;
+}
+
 export function selectCompareTeams(
   query: { a?: string | string[]; b?: string | string[] },
   teams: readonly Pick<CompareTeam, 'id'>[],

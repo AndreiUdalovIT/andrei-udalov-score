@@ -3,6 +3,74 @@ import { expect, test } from '@playwright/test';
 const firstNorthbridge = 'Первая команда — Northbridge Athletic Football Club';
 const secondWestfield = 'Вторая команда — Westfield United Football Club';
 
+test('publishes canonical and share metadata for the selected comparison', async ({
+  page,
+  request,
+}) => {
+  const path = '/compare?b=901&utm_source=share&a=902';
+  const canonical = 'https://andrei-udalov-score.vercel.app/compare?a=902&b=901';
+  const title =
+    'Westfield United Football Club — Northbridge Athletic Football Club';
+
+  await page.goto(path);
+  await expect(page).toHaveTitle(`${title} · Udalov Score`);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    'href',
+    canonical,
+  );
+  await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
+    'content',
+    canonical,
+  );
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
+    'content',
+    title,
+  );
+
+  const image = page.locator('meta[property="og:image"]');
+  await expect(image).toHaveAttribute('content', /^https:/);
+  const url = new URL((await image.getAttribute('content')) ?? '', page.url());
+  expect(url.pathname + url.search).toBe('/compare/share-image?a=902&b=901');
+
+  const crawler = await request.get(path, {
+    headers: { 'user-agent': 'TelegramBot (like TwitterBot)' },
+  });
+  const head = (await crawler.text()).split('</head>', 1)[0];
+  expect(head).toContain('property="og:image"');
+  expect(head).toContain('/compare/share-image?a=902&amp;b=901');
+
+  const response = await request.get(url.pathname + url.search);
+  expect(response.ok()).toBe(true);
+  expect(response.headers()['content-type']).toBe('image/png');
+  const png = await response.body();
+  expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+  expect(png.readUInt32BE(16)).toBe(1200);
+  expect(png.readUInt32BE(20)).toBe(630);
+});
+
+test('uses the comparison landing URL when there is no valid pair', async ({
+  page,
+  request,
+}) => {
+  for (const query of [
+    'a=901',
+    'a=901&b=901',
+    'a=901&a=902&b=903',
+    'a=901&b=999999',
+  ]) {
+    await page.goto(`/compare?${query}`);
+    await expect(page).toHaveTitle('Сравнение · Udalov Score');
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      'href',
+      'https://andrei-udalov-score.vercel.app/compare',
+    );
+    await expect(page.locator('meta[property="og:image"]')).toHaveCount(0);
+
+    const image = await request.get(`/compare/share-image?${query}`);
+    expect(image.status()).toBe(404);
+  }
+});
+
 test('searches and swaps distinct teams, restoring the selection after reload', async ({
   page,
 }) => {

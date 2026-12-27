@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { siteCompetitionCodes } from '@/lib/config/competitions';
+import { socialImageSize } from '@/lib/social-image';
 import { getCompetitionSeasons } from '@/server/queries/competitions';
 import { getCompetitionTeams, getTeam } from '@/server/queries/teams';
 
@@ -15,10 +16,56 @@ import { CompareControls } from './compare-controls';
 import { CompareForecast } from './compare-forecast';
 import { CompareHeadToHead } from './compare-head-to-head';
 import { CompareSeasonStats } from './compare-season-stats';
-import { selectCompareTeams, type CompareTeam } from './compare-selection';
+import {
+  parseCompareTeamId,
+  selectCompareTeams,
+  type CompareTeam,
+} from './compare-selection';
+import { getCompareShareData } from './compare-share-data';
 import { CompareStrengths } from './compare-strengths';
 
-export const metadata: Metadata = { title: 'Сравнение' };
+export async function generateMetadata({
+  searchParams,
+}: PageProps<'/compare'>): Promise<Metadata> {
+  const result = await getCompareShareData(await searchParams);
+  const description =
+    'Сравните статистику, форму и очные встречи футбольных клубов.';
+  if (result.status !== 'ready') {
+    return {
+      title: 'Сравнение',
+      description,
+      alternates: { canonical: '/compare' },
+    };
+  }
+
+  const { canonical, teams } = result;
+  const title = `${teams[0]} — ${teams[1]}`;
+  const imagePath = canonical.replace('/compare?', '/compare/share-image?');
+  const previewHost =
+    process.env.VERCEL_ENV === 'preview'
+      ? process.env.VERCEL_BRANCH_URL || process.env.VERCEL_URL
+      : undefined;
+
+  return {
+    title,
+    description,
+    alternates: { canonical },
+    openGraph: {
+      type: 'website',
+      siteName: 'Udalov Score',
+      locale: 'ru_RU',
+      url: canonical,
+      title,
+      description,
+      images: {
+        url: previewHost ? new URL(imagePath, `https://${previewHost}`) : imagePath,
+        alt: title,
+        type: 'image/png',
+        ...socialImageSize,
+      },
+    },
+  };
+}
 
 async function loadCompareTeams(
   query: Awaited<PageProps<'/compare'>['searchParams']>,
@@ -47,12 +94,8 @@ async function loadCompareTeams(
   // A known club opened from its profile may be outside the current rosters.
   const requestedIds = new Set(
     [query.a, query.b]
-      .filter(
-        (value): value is string =>
-          typeof value === 'string' && /^[1-9]\d*$/.test(value),
-      )
-      .map(Number)
-      .filter((id) => id <= 2_147_483_647 && !clubs.has(id)),
+      .map(parseCompareTeamId)
+      .filter((id): id is number => id !== null && !clubs.has(id)),
   );
 
   for (const team of await Promise.all([...requestedIds].map(getTeam))) {

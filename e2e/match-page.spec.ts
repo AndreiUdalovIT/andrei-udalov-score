@@ -4,6 +4,46 @@ const matchPath = '/matches/900001';
 const matchTitle =
   'Northbridge Athletic Football Club — Westfield United Football Club';
 
+test('exposes canonical and share metadata for a match with long club names', async ({
+  page,
+  request,
+}) => {
+  await page.goto(`${matchPath}?utm_source=share`);
+  await expect(page).toHaveTitle(`${matchTitle} · Udalov Score`);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    'href',
+    `https://andrei-udalov-score.vercel.app${matchPath}`,
+  );
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+    'content',
+    'Premier League. Предматчевый прогноз, форма команд и очные встречи.',
+  );
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
+    'content',
+    matchTitle,
+  );
+
+  const image = page.locator('meta[property="og:image"]');
+  await expect(image).toHaveAttribute('content', /^https?:/);
+  const imageUrl = new URL((await image.getAttribute('content')) ?? '', page.url());
+  expect(imageUrl.pathname).toContain(`${matchPath}/opengraph-image`);
+  const crawler = await request.get(matchPath, {
+    headers: { 'user-agent': 'TelegramBot (like TwitterBot)' },
+  });
+  const head = (await crawler.text()).split('</head>', 1)[0];
+  expect(head).toContain('property="og:image"');
+  expect(head).toContain(imageUrl.pathname);
+
+  const response = await request.get(imageUrl.pathname + imageUrl.search);
+  expect(response.ok()).toBe(true);
+  expect(response.headers()['content-type']).toBe('image/png');
+
+  const png = await response.body();
+  expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+  expect(png.readUInt32BE(16)).toBe(1200);
+  expect(png.readUInt32BE(20)).toBe(630);
+});
+
 test('opens the methodology directly from a saved match forecast', async ({
   page,
 }) => {

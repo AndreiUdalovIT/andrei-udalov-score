@@ -1,4 +1,5 @@
 import { EmptyState } from '@/components/common/empty-state';
+import { StaleDataBanner } from '@/components/common/stale-data-banner';
 import { LocalTime } from '@/components/common/local-time';
 import type { SiteCompetitionCode } from '@/lib/config/competitions';
 
@@ -94,6 +95,33 @@ function ForecastFailureDetails({ failure }: { failure: ForecastFailure }) {
         />
       </span>
     </>
+  );
+}
+
+// The scheduled full sync publishes season forecasts once a day.
+const seasonForecastStaleAfterMs = 24 * 60 * 60 * 1000;
+
+export function SeasonForecastFreshness({
+  code,
+  season,
+  dataCutoff,
+  failure,
+}: {
+  code: SiteCompetitionCode;
+  season: number;
+  dataCutoff: Date;
+  failure: ForecastFailure | null;
+}) {
+  if (failure) return <SeasonForecastUpdateNotice failure={failure} />;
+
+  return (
+    <StaleDataBanner
+      updatedAt={dataCutoff.toISOString()}
+      scope={`season-forecast:${code}:${season}`}
+      message="Прогноз мог устареть."
+      timestampLabel="Срез данных"
+      staleAfterMs={seasonForecastStaleAfterMs}
+    />
   );
 }
 

@@ -8,7 +8,7 @@ import type { SiteCompetitionCode } from '@/lib/config/competitions';
 import { SeasonForecastPanel } from './season-forecast-panel';
 import {
   SeasonForecastUnavailable,
-  SeasonForecastUpdateNotice,
+  SeasonForecastFreshness,
 } from './season-forecast-unavailable';
 
 export async function PublishedSeasonForecast({
@@ -42,9 +42,12 @@ export async function PublishedSeasonForecast({
 
   return (
     <div className="space-y-3">
-      {published.failure && (
-        <SeasonForecastUpdateNotice failure={published.failure} />
-      )}
+      <SeasonForecastFreshness
+        code={code}
+        season={published.forecast.inputSnapshot.season}
+        dataCutoff={published.dataCutoff}
+        failure={published.failure}
+      />
       <SeasonForecastPanel
         key={published.id}
         published={published.forecast}

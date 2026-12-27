@@ -39,13 +39,18 @@ it('shows a warning once the displayed data reaches eight hours of age', () => {
 it('keeps only the dismissed version of the same scoped dataset hidden', () => {
   const old = '2026-11-09T01:00:00Z';
   const next = '2026-11-09T03:00:00Z';
-  const { unmount } = render(
+  const { unmount, rerender: switchScope } = render(
     <StaleDataBanner scope="matches:PL" updatedAt={old} message={message} />,
   );
   fireEvent.click(
     screen.getByRole('button', { name: 'Скрыть уведомление об обновлении' }),
   );
   expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+  switchScope(
+    <StaleDataBanner scope="matches:PD" updatedAt={old} message={message} />,
+  );
+  expect(screen.getByRole('status')).toBeVisible();
   unmount();
 
   const { rerender } = render(
@@ -60,4 +65,21 @@ it('keeps only the dismissed version of the same scoped dataset hidden', () => {
     <StaleDataBanner scope="matches:PL" updatedAt={next} message={message} />,
   );
   expect(screen.getByRole('time')).toHaveAttribute('datetime', next);
+});
+
+it('uses a longer freshness threshold for daily data', () => {
+  render(
+    <StaleDataBanner
+      scope="daily"
+      updatedAt="2026-11-09T00:00:00Z"
+      message="Прогноз мог устареть."
+      timestampLabel="Срез данных"
+      staleAfterMs={24 * 3_600_000}
+    />,
+  );
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+  vi.setSystemTime(Date.parse('2026-11-10T00:00:00Z'));
+  fireEvent.focus(window);
+  expect(screen.getByRole('status')).toHaveTextContent('Срез данных');
 });

@@ -51,6 +51,38 @@ export async function getCompetitionStandings(
   }
 }
 
+export async function getOfficialStandingsCapturedAt(
+  competitionCode: CompetitionCode,
+  season: number,
+) {
+  'use cache';
+
+  cacheLife('minutes');
+  cacheTag(
+    footballCacheTags.competition(competitionCode),
+    footballCacheTags.season(competitionCode, season),
+  );
+
+  try {
+    const [snapshot] = await db
+      .select({ capturedAt: standingsSnapshots.capturedAt })
+      .from(standingsSnapshots)
+      .innerJoin(competitions, eq(standingsSnapshots.competitionId, competitions.id))
+      .where(
+        and(
+          eq(competitions.code, competitionCode),
+          eq(standingsSnapshots.season, season),
+          eq(standingsSnapshots.source, 'official'),
+        ),
+      )
+      .orderBy(desc(standingsSnapshots.capturedAt))
+      .limit(1);
+    return snapshot?.capturedAt ?? null;
+  } catch {
+    throw new Error('official standings capture time could not be loaded');
+  }
+}
+
 /** Latest complete official table captured before this fixture, for its two teams. */
 export async function getPrematchStandingsSnapshot(
   competitionCode: CompetitionCode,

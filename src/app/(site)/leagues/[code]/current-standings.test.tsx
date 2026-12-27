@@ -8,6 +8,7 @@ import { CurrentStandings } from './current-standings';
 const queries = vi.hoisted(() => ({
   seasons: vi.fn(),
   official: vi.fn(),
+  capturedAt: vi.fn().mockResolvedValue(null),
   venue: vi.fn(),
 }));
 
@@ -16,6 +17,7 @@ vi.mock('@/server/queries/competitions', () => ({
 }));
 vi.mock('@/server/queries/standings', () => ({
   getCompetitionStandings: queries.official,
+  getOfficialStandingsCapturedAt: queries.capturedAt,
 }));
 vi.mock('@/server/queries/venue-stats', () => ({
   getCompetitionVenueStats: queries.venue,
@@ -62,6 +64,7 @@ it('loads the selected venue for the newest season and shows calculated places',
 
   expect(queries.venue).toHaveBeenCalledWith('PL', 2026, 'away');
   expect(queries.official).not.toHaveBeenCalled();
+  expect(queries.capturedAt).not.toHaveBeenCalled();
   expect(screen.getByText('Сезон 2026/27')).toBeInTheDocument();
   const table = within(screen.getByRole('table', { name: 'Гостевая таблица' }));
   expect(table.getAllByRole('rowheader')[0]).toHaveTextContent('Второй');
@@ -183,4 +186,29 @@ it('keeps separate standings for actual group-stage groups', async () => {
   );
   expect(groupA.getByRole('rowheader')).toHaveTextContent('Первый');
   expect(groupB.getByRole('rowheader')).toHaveTextContent('Второй');
+});
+
+it('uses the official snapshot time for the selected competition and season', async () => {
+  vi.stubEnv('DATABASE_URL', 'fixture');
+  queries.seasons.mockResolvedValue([2026, 2025]);
+  queries.official.mockResolvedValue(
+    rows.map((row, index) => ({
+      ...row,
+      stage: 'REGULAR_SEASON',
+      group: null,
+      position: index + 1,
+    })),
+  );
+  const capturedAt = new Date(Date.now() - 9 * 3_600_000);
+  queries.capturedAt.mockResolvedValueOnce(capturedAt);
+
+  render(await CurrentStandings({ code: 'PL', venue: 'all' }));
+
+  expect(queries.capturedAt).toHaveBeenCalledExactlyOnceWith('PL', 2026);
+  const warning = screen.getByRole('status');
+  expect(warning).toHaveTextContent('Таблица могла устареть.');
+  expect(within(warning).getByRole('time')).toHaveAttribute(
+    'datetime',
+    capturedAt.toISOString(),
+  );
 });

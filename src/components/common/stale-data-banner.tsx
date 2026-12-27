@@ -27,14 +27,21 @@ export function StaleDataBanner({
   updatedAt,
   scope,
   message,
+  timestampLabel = 'Последняя синхронизация',
+  staleAfterMs,
 }: {
   updatedAt: string;
   scope: string;
   message: string;
+  timestampLabel?: string;
+  staleAfterMs?: number;
 }) {
   const now = useSyncClock();
   const storageKey = `football-stale:${scope}`;
-  const [dismissedUpdate, setDismissedUpdate] = useState<string | null>(null);
+  const [dismissed, setDismissed] = useState<{
+    scope: string;
+    updatedAt: string;
+  } | null>(null);
   const savedDismissal = useSyncExternalStore(
     subscribeToStorage,
     () => {
@@ -46,8 +53,8 @@ export function StaleDataBanner({
 
   if (
     now === null ||
-    !getSyncAge(updatedAt, now)?.isStale ||
-    dismissedUpdate === updatedAt ||
+    !getSyncAge(updatedAt, now, staleAfterMs)?.isStale ||
+    (dismissed?.scope === scope && dismissed.updatedAt === updatedAt) ||
     savedDismissal === updatedAt
   ) {
     return null;
@@ -61,7 +68,7 @@ export function StaleDataBanner({
     >
       <Clock aria-hidden="true" className="size-4 shrink-0 text-status-live" />
       <p className="min-w-0 flex-1 text-pretty">
-        {message} Последняя синхронизация —{' '}
+        {message} {timestampLabel} —{' '}
         <LocalTime value={updatedAt} options={timestampOptions} />.
       </p>
       <Button
@@ -72,7 +79,7 @@ export function StaleDataBanner({
         aria-label="Скрыть уведомление об обновлении"
         onClick={() => {
           safeLocalStorage.setItem(storageKey, updatedAt);
-          setDismissedUpdate(updatedAt);
+          setDismissed({ scope, updatedAt });
         }}
       >
         <X aria-hidden="true" />

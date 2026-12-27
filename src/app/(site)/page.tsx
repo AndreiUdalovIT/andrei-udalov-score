@@ -5,6 +5,7 @@ import { connection } from 'next/server';
 import { Suspense } from 'react';
 
 import { EmptyState } from '@/components/common/empty-state';
+import { ErrorState } from '@/components/common/error-state';
 import { MatchDayGroups } from '@/components/football/match-day-groups';
 import { FavoriteTeamsSection } from '@/components/football/favorite-teams-section';
 import { ScheduleStaleData } from '@/components/layout/site-sync';
@@ -34,7 +35,7 @@ async function DayMatches({
   formatter: Intl.DateTimeFormat;
 }) {
   if (!process.env.DATABASE_URL) {
-    return <EmptyState icon={CalendarDays} title="Данные матчей недоступны" />;
+    return <ErrorState title="Данные матчей недоступны" />;
   }
 
   const { getMatchFeed } = await import('@/server/queries/matches');

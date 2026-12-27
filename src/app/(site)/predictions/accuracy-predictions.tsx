@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 
 import { EmptyState } from '@/components/common/empty-state';
+import { ErrorState } from '@/components/common/error-state';
 import { LocalTime } from '@/components/common/local-time';
 import { MethodologyLink } from '@/components/football/methodology-link';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -25,7 +26,7 @@ const score = new Intl.NumberFormat('ru-RU', {
 
 async function AccuracyValues({ selection }: { selection: AccuracySelection }) {
   if (!process.env.DATABASE_URL) {
-    return <EmptyState title="Данные точности модели недоступны" />;
+    return <ErrorState title="Данные точности модели недоступны" />;
   }
 
   const { getSiteAccuracyReport } =

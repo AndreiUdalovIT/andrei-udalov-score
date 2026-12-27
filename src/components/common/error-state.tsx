@@ -17,7 +17,7 @@ type ErrorStateProps = {
 /** A block failed to load. Announced to screen readers as an alert. */
 export function ErrorState({
   title = 'Не удалось загрузить данные',
-  text = 'Сервер данных не ответил. Проверьте соединение или попробуйте ещё раз через минуту.',
+  text = 'Попробуйте обновить страницу позже.',
   onRetry,
   retrying = false,
   className,

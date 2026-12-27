@@ -40,6 +40,9 @@ test('opens a match from the home feed through its league and supports going bac
   await expect(page).toHaveTitle(`${matchTitle} · Udalov Score`);
   await expect(page.getByText(/^Счёт\s+2 : 1$/)).toBeVisible();
   await expect(page.getByText('Прогноз для этого матча недоступен')).toBeVisible();
+  await expect(
+    page.getByText('Для этой встречи нет сохранённого предматчевого прогноза.'),
+  ).toBeVisible();
 
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect(page.locator('html')).toHaveClass(/\bdark\b/);

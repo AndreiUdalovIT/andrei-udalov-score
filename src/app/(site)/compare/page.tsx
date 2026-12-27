@@ -73,7 +73,7 @@ async function CompareContent({
 }: Pick<PageProps<'/compare'>, 'searchParams'>) {
   const query = await searchParams;
   if (!process.env.DATABASE_URL) {
-    return <EmptyState title="Данные команд недоступны" />;
+    return <ErrorState title="Данные команд недоступны" />;
   }
 
   let teams;

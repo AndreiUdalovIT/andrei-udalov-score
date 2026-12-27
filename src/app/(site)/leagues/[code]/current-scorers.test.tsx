@@ -172,7 +172,9 @@ it('shows unavailable data when there is no configured database', async () => {
   render(await CurrentScorers({ code: 'PL' }));
 
   expect(queries.seasons).not.toHaveBeenCalled();
-  expect(screen.getByText('Данные бомбардиров недоступны')).toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'Данные бомбардиров недоступны',
+  );
 });
 
 it('shows a loading error without exposing query details', async () => {
@@ -181,9 +183,9 @@ it('shows a loading error without exposing query details', async () => {
 
   render(await CurrentScorers({ code: 'PL' }));
 
-  expect(
-    screen.getByText('Не удалось загрузить список бомбардиров'),
-  ).toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'Не удалось загрузить список бомбардиров',
+  );
   expect(log).toHaveBeenCalledExactlyOnceWith(
     'competition scorers could not be loaded',
   );

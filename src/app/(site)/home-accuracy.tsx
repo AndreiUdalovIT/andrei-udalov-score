@@ -19,7 +19,11 @@ const score = new Intl.NumberFormat('ru-RU', {
 
 async function AccuracyValues() {
   if (!process.env.DATABASE_URL) {
-    return <p className="text-body-sm text-muted-foreground">Данные недоступны</p>;
+    return (
+      <p role="alert" className="text-body-sm text-muted-foreground">
+        Данные точности модели недоступны
+      </p>
+    );
   }
 
   await connection();

@@ -1,13 +1,14 @@
 import { unstable_rethrow } from 'next/navigation';
 
 import { EmptyState } from '@/components/common/empty-state';
+import { ErrorState } from '@/components/common/error-state';
 import type { SiteCompetitionCode } from '@/lib/config/competitions';
 
 import { ScorersTable } from './scorers-table';
 
 export async function CurrentScorers({ code }: { code: SiteCompetitionCode }) {
   if (!process.env.DATABASE_URL) {
-    return <EmptyState title="Данные бомбардиров недоступны" />;
+    return <ErrorState title="Данные бомбардиров недоступны" />;
   }
 
   let season;
@@ -35,7 +36,7 @@ export async function CurrentScorers({ code }: { code: SiteCompetitionCode }) {
   } catch (error) {
     unstable_rethrow(error);
     console.error('competition scorers could not be loaded');
-    return <EmptyState title="Не удалось загрузить список бомбардиров" />;
+    return <ErrorState title="Не удалось загрузить список бомбардиров" />;
   }
 
   if (season === undefined || scorers === undefined) {

@@ -3,7 +3,6 @@ import Link from 'next/link';
 import { notFound, unstable_rethrow } from 'next/navigation';
 import { cache, Suspense } from 'react';
 
-import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { LocalTime } from '@/components/common/local-time';
 import { FavoriteTeamMark } from '@/components/football/favorite-team-mark';
@@ -101,7 +100,7 @@ async function MatchContent({ params }: PageProps<'/matches/[id]'>) {
   const { id } = await params;
   const result = await loadMatchPage(id);
   if (result.status === 'unconfigured') {
-    return <EmptyState title="Данные матча недоступны" />;
+    return <ErrorState title="Данные матча недоступны" />;
   }
   if (result.status === 'error') {
     return (

@@ -2,7 +2,7 @@ import 'server-only';
 
 import { unstable_rethrow } from 'next/navigation';
 
-import { EmptyState } from '@/components/common/empty-state';
+import { ErrorState } from '@/components/common/error-state';
 import type { SiteCompetitionCode } from '@/lib/config/competitions';
 
 import { SeasonForecastPanel } from './season-forecast-panel';
@@ -17,7 +17,7 @@ export async function PublishedSeasonForecast({
   code: SiteCompetitionCode;
 }) {
   if (!process.env.DATABASE_URL) {
-    return <EmptyState title="Данные прогноза недоступны" />;
+    return <ErrorState title="Данные прогноза недоступны" />;
   }
 
   let published;
@@ -28,7 +28,7 @@ export async function PublishedSeasonForecast({
   } catch (error) {
     unstable_rethrow(error);
     console.error('season forecast could not be loaded');
-    return <EmptyState title="Не удалось загрузить прогноз сезона" />;
+    return <ErrorState title="Не удалось загрузить прогноз сезона" />;
   }
 
   if (published.status === 'unpublished') {

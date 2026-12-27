@@ -1,10 +1,9 @@
 import type { Metadata } from 'next';
-import { CalendarDays } from 'lucide-react';
 import { cookies } from 'next/headers';
 import { connection } from 'next/server';
 import { Suspense } from 'react';
 
-import { EmptyState } from '@/components/common/empty-state';
+import { ErrorState } from '@/components/common/error-state';
 import { MatchDayGroups } from '@/components/football/match-day-groups';
 import { TournamentNavigation } from '@/components/football/tournament-navigation';
 import { ScheduleStaleData } from '@/components/layout/site-sync';
@@ -56,7 +55,7 @@ async function CalendarWeekMatches({
           days={days}
           matchesByDay={new Map()}
         />
-        <EmptyState icon={CalendarDays} title="Данные матчей недоступны" />
+        <ErrorState title="Данные матчей недоступны" />
       </>
     );
   }

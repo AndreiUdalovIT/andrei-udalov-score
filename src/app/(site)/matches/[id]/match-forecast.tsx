@@ -57,13 +57,23 @@ const outcomeLabels: Readonly<Record<Outcome, string>> = {
 
 export async function MatchForecast({ match }: { match: MatchForecastFixture }) {
   const kind = statusKind(match.status);
-  if (
-    kind === 'postponed' ||
-    kind === 'cancelled' ||
-    match.homeTeamId === null ||
-    match.awayTeamId === null
-  ) {
-    return <EmptyState title="Прогноз для этого матча недоступен" />;
+  const unavailableTitle = 'Прогноз для этого матча недоступен';
+  if (kind === 'postponed' || kind === 'cancelled') {
+    return (
+      <EmptyState
+        title={unavailableTitle}
+        text={
+          kind === 'postponed'
+            ? 'Матч перенесён. Прогноз привязан ко времени начала встречи.'
+            : 'Матч отменён.'
+        }
+      />
+    );
+  }
+  if (match.homeTeamId === null || match.awayTeamId === null) {
+    return (
+      <EmptyState title={unavailableTitle} text="Пара команд ещё не определена." />
+    );
   }
 
   let saved;
@@ -81,13 +91,29 @@ export async function MatchForecast({ match }: { match: MatchForecastFixture }) 
   }
 
   const prediction = saved?.prediction;
+  if (!prediction) {
+    return (
+      <EmptyState
+        title={unavailableTitle}
+        text={
+          kind === 'upcoming'
+            ? 'Предматчевый прогноз пока не опубликован.'
+            : 'Для этой встречи нет сохранённого предматчевого прогноза.'
+        }
+      />
+    );
+  }
   if (
-    !prediction ||
     prediction.homeTeamId !== match.homeTeamId ||
     prediction.awayTeamId !== match.awayTeamId ||
     prediction.kickoffAt.getTime() !== match.utcDate.getTime()
   ) {
-    return <EmptyState title="Прогноз для этого матча недоступен" />;
+    return (
+      <EmptyState
+        title={unavailableTitle}
+        text="Сохранённый прогноз относится к другому времени начала или другим участникам."
+      />
+    );
   }
 
   const { expectedGoals, probabilities } = prediction;

@@ -1,6 +1,7 @@
 import { unstable_rethrow } from 'next/navigation';
 
 import { EmptyState } from '@/components/common/empty-state';
+import { ErrorState } from '@/components/common/error-state';
 import { StaleDataBanner } from '@/components/common/stale-data-banner';
 import { StandingsTable } from '@/components/football/standings-table';
 import { ZoneBadge } from '@/components/football/zone-badge';
@@ -22,7 +23,7 @@ export async function CurrentStandings({
   venue: StandingsVenue;
 }) {
   if (!process.env.DATABASE_URL) {
-    return <EmptyState title="Данные таблицы недоступны" />;
+    return <ErrorState title="Данные таблицы недоступны" />;
   }
 
   let season;
@@ -59,7 +60,7 @@ export async function CurrentStandings({
   } catch (error) {
     unstable_rethrow(error);
     console.error('competition standings could not be loaded');
-    return <EmptyState title="Не удалось загрузить турнирную таблицу" />;
+    return <ErrorState title="Не удалось загрузить турнирную таблицу" />;
   }
 
   if (season === undefined || standings === undefined) {

@@ -453,7 +453,7 @@ export async function ChampionsLeagueBracket({
   mode: string | string[] | undefined;
 }) {
   if (!process.env.DATABASE_URL) {
-    return <EmptyState title="Данные сетки недоступны" />;
+    return <ErrorState title="Данные сетки недоступны" />;
   }
 
   let data;

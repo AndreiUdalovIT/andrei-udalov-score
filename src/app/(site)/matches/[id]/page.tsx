@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound, unstable_rethrow } from 'next/navigation';
-import { cache, Suspense } from 'react';
+import { Suspense } from 'react';
 
 import { ErrorState } from '@/components/common/error-state';
 import { LocalTime } from '@/components/common/local-time';
@@ -11,12 +10,12 @@ import { TeamLogo } from '@/components/football/team-logo';
 import { Skeleton } from '@/components/ui/skeleton';
 import { readScoreWithoutShootout } from '@/lib/football/match-score';
 import { isChampionsLeagueTwoLegStage } from '@/lib/model/champions-league/knockout-observation';
-import { getMatch } from '@/server/queries/matches';
 
 import { MatchChampionsLeagueTie } from './match-champions-league-tie';
 import { MatchForecast } from './match-forecast';
 import { MatchForm } from './match-form';
 import { MatchHeadToHead } from './match-head-to-head';
+import { loadMatchPage } from './match-page-data';
 import { MatchStandings } from './match-standings';
 
 const kickoffFormat: Intl.DateTimeFormatOptions = {
@@ -27,40 +26,33 @@ const kickoffFormat: Intl.DateTimeFormatOptions = {
   minute: '2-digit',
 };
 
-const loadMatchPage = cache(async (id: string) => {
-  const matchId = Number(id);
-  if (!/^[1-9]\d*$/.test(id) || matchId > 2_147_483_647) notFound();
-
-  if (!process.env.DATABASE_URL) return { status: 'unconfigured' } as const;
-
-  let match;
-  try {
-    match = await getMatch(matchId);
-  } catch (error) {
-    unstable_rethrow(error);
-    console.error('match page could not be loaded');
-    return { status: 'error' } as const;
-  }
-  if (!match) notFound();
-
-  const homeName = match.homeTeam?.name ?? 'Хозяева пока неизвестны';
-  const awayName = match.awayTeam?.name ?? 'Гости пока неизвестны';
-  return { status: 'ready', match, homeName, awayName } as const;
-});
-
 export async function generateMetadata({
   params,
 }: PageProps<'/matches/[id]'>): Promise<Metadata> {
   const { id } = await params;
   const result = await loadMatchPage(id);
-  if (
-    result.status !== 'ready' ||
-    (!result.match.homeTeam && !result.match.awayTeam)
-  ) {
-    return { title: 'Матч' };
-  }
+  if (result.status !== 'ready') return { title: 'Матч' };
 
-  return { title: `${result.homeName} — ${result.awayName}` };
+  const title =
+    result.match.homeTeam || result.match.awayTeam
+      ? `${result.homeName} — ${result.awayName}`
+      : 'Матч';
+  const description = `${result.match.competition.name}. Предматчевый прогноз, форма команд и очные встречи.`;
+  const canonical = `/matches/${id}`;
+
+  return {
+    title,
+    description,
+    alternates: { canonical },
+    openGraph: {
+      type: 'website',
+      siteName: 'Udalov Score',
+      locale: 'ru_RU',
+      url: canonical,
+      title,
+      description,
+    },
+  };
 }
 
 function MatchHeaderTeam({

@@ -38,7 +38,9 @@ export function ProfileAccount() {
             </Button>
           )}
           <Button asChild size="lg" variant="outline">
-            <Link href="/#favorite-teams">Мои команды</Link>
+            <Link href={username ? '#profile-favorite-teams' : '/#favorite-teams'}>
+              Мои команды
+            </Link>
           </Button>
         </>
       }

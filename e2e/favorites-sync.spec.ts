@@ -263,3 +263,87 @@ test('rebases a favorite change over a newer server revision and rolls back an u
   await page.reload();
   await expect(headings).toHaveText(['Westfield', 'Northbridge', 'Eastlake']);
 });
+
+test('reorders profile favorites with the keyboard and saves the new home order', async ({
+  page,
+}) => {
+  const server = await mockAccounts(page, 'alice');
+  await page.goto('/profile');
+  const list = page.getByRole('list', { name: 'Порядок команд' });
+  const links = list.getByRole('link');
+  await expect(links).toHaveText(['Westfield', 'Northbridge']);
+
+  const handle = list.getByRole('button', { name: 'Переместить Northbridge' });
+  await handle.focus();
+  await page.keyboard.press('Space');
+  await expect(page.getByText('Позиция 2 из 2.')).toHaveCount(1);
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByText('Позиция 1 из 2.')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(links).toHaveText(['Westfield', 'Northbridge']);
+  expect(server.favorites.alice.revision).toBe(1);
+
+  await expect(handle).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(page.getByText('Позиция 2 из 2.')).toHaveCount(1);
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByText('Позиция 1 из 2.')).toHaveCount(1);
+  await page.keyboard.press('Space');
+  await expect(links).toHaveText(['Northbridge', 'Westfield']);
+  await expect.poll(() => server.favorites.alice.teamIds).toEqual([901, 902]);
+
+  await page.reload();
+  await expect(links).toHaveText(['Northbridge', 'Westfield']);
+  await page.goto('/');
+  await expect(
+    page
+      .getByRole('list', { name: 'Избранные команды' })
+      .getByRole('heading', { level: 3 }),
+  ).toHaveText(['Northbridge', 'Westfield']);
+});
+
+test('reorders profile favorites by dragging on desktop and mobile', async ({
+  page,
+  isMobile,
+}) => {
+  const server = await mockAccounts(page, 'alice');
+  await page.goto('/profile');
+  const list = page.getByRole('list', { name: 'Порядок команд' });
+  const links = list.getByRole('link');
+  await expect(links).toHaveText(['Westfield', 'Northbridge']);
+  const handle = list.getByRole('button', { name: 'Переместить Westfield' });
+  await handle.scrollIntoViewIfNeeded();
+  const from = (await handle.boundingBox())!;
+  const to = (await list
+    .getByRole('button', { name: 'Переместить Northbridge' })
+    .boundingBox())!;
+  const x = from.x + from.width / 2;
+  const y = from.y + from.height / 2;
+  const endY = to.y + to.height / 2;
+
+  if (isMobile) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x, y }],
+    });
+    for (let step = 1; step <= 8; step++) {
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x, y: y + ((endY - y) * step) / 8 }],
+      });
+    }
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+    });
+  } else {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, endY, { steps: 10 });
+    await expect(page.getByText('Позиция 2 из 2.')).toHaveCount(1);
+    await page.mouse.up();
+  }
+  await expect(links).toHaveText(['Northbridge', 'Westfield']);
+  await expect.poll(() => server.favorites.alice.teamIds).toEqual([901, 902]);
+});

@@ -7,6 +7,13 @@ import type { LeagueSimulationResult } from '../../src/lib/model/league-simulati
 const database = await PGlite.create();
 await migrate(drizzle(database), { migrationsFolder: 'src/server/db/migrations' });
 await database.exec(`
+  INSERT INTO sync_runs (mode, competition_codes, status, started_at, finished_at)
+  VALUES
+    ('full', ARRAY['SA', 'BL1'], 'ok', '2026-09-11 00:00+00', '2026-09-11 01:00+00'),
+    ('light', ARRAY['BL1'], 'ok', '2026-09-11 09:00+00', '2026-09-11 10:00+00'),
+    ('light', ARRAY['SA'], 'error', '2026-09-11 10:00+00', '2026-09-11 11:00+00'),
+    ('light', ARRAY['SA'], 'ok', '2026-09-20 00:00+00', '2026-09-20 01:00+00');
+
   INSERT INTO competitions (id, code, name, current_matchday)
   VALUES
     (2021, 'PL', 'Premier League', 4),

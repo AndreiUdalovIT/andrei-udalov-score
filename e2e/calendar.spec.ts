@@ -42,6 +42,43 @@ test('opens the selected day from home and navigates the calendar week', async (
   ).toBeLessThanOrEqual(320);
 });
 
+test('warns about the applicable sync and remembers dismissal for the selected tournament', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-09-11T18:00:00Z'));
+  await page.goto('/calendar?date=2026-09-11&comp=sa');
+
+  const warning = page
+    .getByRole('status')
+    .filter({ hasText: 'Расписание может быть устаревшим.' });
+  const tournaments = page.getByRole('navigation', { name: 'Турнир календаря' });
+  await expect(warning.locator('time')).toHaveAttribute(
+    'datetime',
+    '2026-09-11T01:00:00.000Z',
+  );
+  await warning
+    .getByRole('button', { name: 'Скрыть уведомление об обновлении' })
+    .click();
+  await expect(warning).toBeHidden();
+
+  await page.reload();
+  await expect(
+    page.getByRole('heading', { name: /пятница, 11 сентября/i }),
+  ).toBeVisible();
+  await expect(warning).toBeHidden();
+
+  await tournaments.getByRole('link', { name: 'Бундеслига' }).click();
+  await expect(page).toHaveURL('/calendar?date=2026-09-11&comp=bl1');
+  await expect(warning.locator('time')).toHaveAttribute(
+    'datetime',
+    '2026-09-11T10:00:00.000Z',
+  );
+
+  await tournaments.getByRole('link', { name: 'Серия А' }).click();
+  await expect(page).toHaveURL('/calendar?date=2026-09-11&comp=sa');
+  await expect(warning).toBeHidden();
+});
+
 test('filters tournaments and chooses a date in another month', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 900 });
   await page.goto('/calendar?date=2026-09-10');

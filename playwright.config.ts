@@ -45,6 +45,11 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 180_000,
     // Keep the component showcase available; time tests use a different browser zone.
-    env: { DATABASE_URL: '', VERCEL_ENV: 'preview', TZ: 'UTC' },
+    env: {
+      DATABASE_URL: '',
+      VERCEL_ENV: 'preview',
+      TZ: 'UTC',
+      UDALOV_E2E_ROUTES: '1',
+    },
   },
 });

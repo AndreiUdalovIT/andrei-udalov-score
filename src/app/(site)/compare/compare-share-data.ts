@@ -23,7 +23,7 @@ export async function getCompareShareData(query: {
     return {
       status: 'ready',
       canonical: compareHref({ a, b }),
-      teams: [first.name, second.name],
+      teams: [first, second],
     } as const;
   } catch (error) {
     unstable_rethrow(error);

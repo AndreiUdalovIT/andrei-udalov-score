@@ -23,7 +23,10 @@ export default async function MatchImage({
 
   return renderSocialImage({
     label: result.match.competition.name,
-    teams: [result.homeName, result.awayName],
+    teams: [
+      result.match.homeTeam ?? { name: result.homeName },
+      result.match.awayTeam ?? { name: result.awayName },
+    ],
     detail: `${dateFormat.format(result.match.utcDate)} МСК`,
   });
 }

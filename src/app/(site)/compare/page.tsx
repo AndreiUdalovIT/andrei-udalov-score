@@ -39,7 +39,7 @@ export async function generateMetadata({
   }
 
   const { canonical, teams } = result;
-  const title = `${teams[0]} — ${teams[1]}`;
+  const title = `${teams[0].name} — ${teams[1].name}`;
   const imagePath = canonical.replace('/compare?', '/compare/share-image?');
   const previewHost =
     process.env.VERCEL_ENV === 'preview'

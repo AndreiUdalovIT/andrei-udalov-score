@@ -1,6 +1,10 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
+  // Register the error fixture only in builds started by Playwright.
+  ...(process.env.UDALOV_E2E_ROUTES === '1' && {
+    pageExtensions: ['e2e.tsx', 'tsx', 'ts', 'jsx', 'js'],
+  }),
   cacheComponents: true,
   partialPrefetching: true,
   reactCompiler: true,

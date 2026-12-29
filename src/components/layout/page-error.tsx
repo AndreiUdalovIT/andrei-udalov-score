@@ -63,7 +63,10 @@ export function PageError({ error, retry }: PageErrorProps) {
             onClick={() => startTransition(retry)}
           >
             {retrying ? (
-              <LoaderCircle aria-hidden="true" className="animate-spin" />
+              <LoaderCircle
+                aria-hidden="true"
+                className="motion-safe:animate-spin"
+              />
             ) : (
               <RotateCw aria-hidden="true" />
             )}

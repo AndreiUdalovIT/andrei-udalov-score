@@ -43,3 +43,37 @@ for (const colorScheme of ['light', 'dark'] as const) {
     });
   }
 }
+
+test('respects reduced motion in the calendar and restores keyboard focus', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/calendar?date=2026-09-10');
+  const trigger = page.getByRole('button', { name: 'Выбрать дату', exact: true });
+  const calendar = page.getByRole('dialog', { name: 'Выбор даты' });
+
+  await trigger.press('Enter');
+  await expect(calendar).toBeVisible();
+  await expect(calendar).toHaveCSS('animation-name', 'none');
+  await expect(
+    calendar.getByRole('button', { name: 'Предыдущий месяц' }),
+  ).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(calendar).toBeHidden();
+  await expect(trigger).toBeFocused();
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await trigger.press('Enter');
+  await expect(calendar).toHaveCSS('animation-name', 'enter');
+});
+
+test('stops pulsing loading placeholders when reduced motion is enabled', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/dev/kit');
+  const placeholder = page.locator('[data-slot="skeleton"]').first();
+  await expect(placeholder).toHaveCSS('animation-name', 'pulse');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(placeholder).toHaveCSS('animation-name', 'none');
+});

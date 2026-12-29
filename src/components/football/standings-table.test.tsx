@@ -51,7 +51,7 @@ it('sorts by points without changing official places or qualification zones', as
   const table = within(screen.getByRole('table', { name: 'Турнирная таблица' }));
   const names = () =>
     table.getAllByRole('rowheader').map((header) => header.textContent);
-  const pointsButton = table.getByRole('button', { name: 'Очки' });
+  const pointsButton = table.getByRole('button', { name: 'О — Очки' });
   const pointsHeader = table.getByRole('columnheader', { name: 'Очки' });
 
   expect(names()).toEqual(['Первый', 'Второй', 'Третий']);
@@ -97,7 +97,7 @@ it('toggles detailed columns and returns to place sorting when that column is hi
 
   await user.click(views.getByRole('radio', { name: 'Все колонки' }));
   expect(wins).not.toHaveClass('hidden');
-  await user.click(screen.getByRole('button', { name: 'Победы' }));
+  await user.click(screen.getByRole('button', { name: 'В — Победы' }));
   expect(wins).toHaveAttribute('aria-sort', 'descending');
 
   await user.click(views.getByRole('radio', { name: 'Кратко' }));

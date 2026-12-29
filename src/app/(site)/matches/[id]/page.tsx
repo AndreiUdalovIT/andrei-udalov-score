@@ -77,7 +77,6 @@ function MatchHeaderTeam({
     <Link
       href={`/teams/${team.id}`}
       prefetch={false}
-      aria-label={name}
       className={`${layout} rounded-md hover:underline focus-visible:outline-2
         focus-visible:outline-ring has-[[data-favorite-team]]:bg-primary-soft`}
     >

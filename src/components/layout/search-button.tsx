@@ -14,7 +14,6 @@ export function SearchField({ className }: { className?: string }) {
     <button
       type="button"
       data-search-trigger
-      aria-label="Поиск команд и лиг"
       aria-haspopup="dialog"
       aria-expanded={open}
       aria-keyshortcuts="Control+K Meta+K"

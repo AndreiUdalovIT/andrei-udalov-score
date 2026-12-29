@@ -18,6 +18,7 @@ describe('TeamLogo', () => {
     const { container } = render(<TeamLogo src={null} name="Paderborn" size={24} />);
     expect(container.querySelector('img')).toBeNull();
     expect(fallback(container)).toHaveAttribute('title', 'Paderborn');
+    expect(fallback(container)).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('switches to the placeholder when the crest fails to load', () => {

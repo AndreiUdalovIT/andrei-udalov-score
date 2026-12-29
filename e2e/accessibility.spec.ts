@@ -17,6 +17,12 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme });
       await page.goto(path);
       await expect(page.locator(ready).first()).toBeVisible();
+      if (name === 'home') {
+        // Wait for the picker to hydrate and finish its disabled opacity transition.
+        const teamPicker = page.getByRole('button', { name: 'Выбрать команды' });
+        await expect(teamPicker).toBeEnabled();
+        await expect(teamPicker).toHaveCSS('opacity', '1');
+      }
       await expect(page.locator('html')).toHaveClass(
         new RegExp(`\\b${colorScheme}\\b`),
       );
@@ -76,4 +82,43 @@ test('stops pulsing loading placeholders when reduced motion is enabled', async 
   await expect(placeholder).toHaveCSS('animation-name', 'pulse');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(placeholder).toHaveCSS('animation-name', 'none');
+});
+
+test('keeps focus at the ends of the chart and uses 44px touch targets', async ({
+  page,
+  hasTouch,
+}) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/compare?a=901&b=902');
+  const chart = page.getByRole('region', { name: 'Место по турам' });
+  const previous = chart.getByRole('button', { name: 'Предыдущий тур на графике' });
+  const next = chart.getByRole('button', { name: 'Следующий тур на графике' });
+
+  await expect(chart.getByLabel('Значения за тур 3')).toBeVisible();
+  for (const button of [previous, next]) {
+    await expect(button).toHaveCSS('width', '44px');
+    await expect(button).toHaveCSS('height', '44px');
+  }
+  await expect(next).toBeDisabled();
+
+  if (hasTouch) {
+    await previous.tap();
+  } else {
+    await previous.press('Enter');
+  }
+  await expect(chart.getByLabel('Значения за тур 2')).toBeVisible();
+  await previous.press('Enter');
+  const firstRound = chart.getByLabel('Значения за тур 1');
+  await expect(firstRound.getByText('8', { exact: true })).toBeVisible();
+  await expect(previous).toBeDisabled();
+  await expect(previous).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(firstRound).toBeVisible();
+
+  await next.press('Space');
+  await expect(chart.getByLabel('Значения за тур 2')).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(chart.getByLabel('Значения за тур 3')).toBeVisible();
+  await expect(next).toBeDisabled();
+  await expect(next).toBeFocused();
 });

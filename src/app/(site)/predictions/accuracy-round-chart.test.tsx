@@ -42,7 +42,7 @@ describe('AccuracyRoundChart', () => {
     expect(screen.getByText('Тур 5')).toBeVisible();
     expect(
       screen.getByRole('button', { name: 'Следующий тур точности' }),
-    ).toBeDisabled();
+    ).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Предыдущий тур точности' }));
     expect(screen.getByText('Тур 3')).toBeVisible();
     const details = screen.getByLabelText('Значения за тур 3');
@@ -53,7 +53,7 @@ describe('AccuracyRoundChart', () => {
     expect(screen.getByText('Тур 2')).toBeVisible();
     expect(
       screen.getByRole('button', { name: 'Предыдущий тур точности' }),
-    ).toBeDisabled();
+    ).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('explains why the chart is empty when no numbered rounds can be evaluated', () => {

@@ -1,9 +1,8 @@
 'use client';
 
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState, type PointerEvent } from 'react';
 
-import { Button } from '@/components/ui/button';
+import { ChartStepButton } from '@/components/football/chart-step-button';
 import type { AccuracyRound } from '@/server/queries/accuracy-metrics';
 
 const percent = new Intl.NumberFormat('ru-RU', {
@@ -254,29 +253,21 @@ export function AccuracyRoundChart({
       )}
       <div className="space-y-2 border-t border-border pt-3">
         <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            aria-label="Предыдущий тур точности"
+          <ChartStepButton
+            direction="previous"
+            label="Предыдущий тур точности"
             disabled={activeIndex === 0}
             onClick={() => setSelectedMatchday(rounds[activeIndex - 1]!.matchday)}
-          >
-            <ChevronLeft aria-hidden="true" />
-          </Button>
+          />
           <span className="min-w-16 text-center text-body-sm font-semibold">
             Тур {active.matchday}
           </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            aria-label="Следующий тур точности"
+          <ChartStepButton
+            direction="next"
+            label="Следующий тур точности"
             disabled={activeIndex === rounds.length - 1}
             onClick={() => setSelectedMatchday(rounds[activeIndex + 1]!.matchday)}
-          >
-            <ChevronRight aria-hidden="true" />
-          </Button>
+          />
         </div>
         <dl
           aria-label={`Значения за тур ${active.matchday}`}

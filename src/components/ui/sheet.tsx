@@ -37,8 +37,9 @@ function SheetOverlay({
     <SheetPrimitive.Overlay
       data-slot="sheet-overlay"
       className={cn(
-        `fixed inset-0 z-50 bg-overlay duration-100 data-open:animate-in
-        data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0`,
+        `fixed inset-0 z-50 bg-overlay duration-100 motion-reduce:animate-none!
+        data-open:animate-in data-open:fade-in-0 data-closed:animate-out
+        data-closed:fade-out-0`,
         className,
       )}
       {...props}
@@ -72,8 +73,9 @@ function SheetContent({
           data-[side=right]:inset-y-0 data-[side=right]:right-0
           data-[side=right]:h-full data-[side=right]:w-3/4 data-[side=right]:border-l
           data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto
-          data-[side=top]:border-b data-[side=left]:sm:max-w-sm
-          data-[side=right]:sm:max-w-sm data-open:animate-in data-open:fade-in-0
+          data-[side=top]:border-b motion-reduce:animate-none!
+          data-[side=left]:sm:max-w-sm data-[side=right]:sm:max-w-sm
+          data-open:animate-in data-open:fade-in-0
           data-[side=bottom]:data-open:slide-in-from-bottom-10
           data-[side=left]:data-open:slide-in-from-left-10
           data-[side=right]:data-open:slide-in-from-right-10

@@ -1,11 +1,10 @@
 'use client';
 
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState, type PointerEvent } from 'react';
 
 import { EmptyState } from '@/components/common/empty-state';
 import { SegmentedControl } from '@/components/common/segmented-control';
-import { Button } from '@/components/ui/button';
+import { ChartStepButton } from '@/components/football/chart-step-button';
 
 import type {
   StandingsPaceReference,
@@ -409,33 +408,25 @@ export function LeagueTrendChart(props: StandingsChartProps | MatchPaceChartProp
       )}
       <div className="space-y-2 border-t border-border pt-3">
         <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            aria-label={
+          <ChartStepButton
+            direction="previous"
+            label={
               matchPace ? 'Предыдущий матч на графике' : 'Предыдущий тур на графике'
             }
             disabled={activeRound === 0}
             onClick={() => setChosenRound(activeRound - 1)}
-          >
-            <ChevronLeft aria-hidden="true" />
-          </Button>
+          />
           <span className="min-w-16 text-center text-body-sm font-semibold">
             {matchPace ? 'Матч' : 'Тур'} {activeRound + 1}
           </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            aria-label={
+          <ChartStepButton
+            direction="next"
+            label={
               matchPace ? 'Следующий матч на графике' : 'Следующий тур на графике'
             }
             disabled={activeRound === roundCount - 1}
             onClick={() => setChosenRound(activeRound + 1)}
-          >
-            <ChevronRight aria-hidden="true" />
-          </Button>
+          />
         </div>
         {activeGap && (
           <p className="text-body-sm text-muted-foreground">

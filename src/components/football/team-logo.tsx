@@ -39,6 +39,7 @@ export function TeamLogo({ src, name, tla, size, className }: TeamLogoProps) {
     return (
       <span
         title={name}
+        aria-hidden="true"
         data-slot="team-logo-fallback"
         style={{ width: size, height: size }}
         className={cn(
@@ -49,12 +50,7 @@ export function TeamLogo({ src, name, tla, size, className }: TeamLogoProps) {
         )}
       >
         {size === 40 && tla && (
-          <span
-            aria-hidden="true"
-            className="font-mono text-[10px] text-subtle-foreground"
-          >
-            {tla}
-          </span>
+          <span className="font-mono text-[10px] text-subtle-foreground">{tla}</span>
         )}
       </span>
     );

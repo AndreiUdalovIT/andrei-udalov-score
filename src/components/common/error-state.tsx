@@ -44,7 +44,7 @@ export function ErrorState({
       {onRetry && (
         <Button size="lg" className="mt-3" onClick={onRetry} disabled={retrying}>
           {retrying ? (
-            <LoaderCircle aria-hidden="true" className="animate-spin" />
+            <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
           ) : (
             <RotateCw aria-hidden="true" />
           )}

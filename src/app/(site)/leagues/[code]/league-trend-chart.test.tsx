@@ -38,7 +38,7 @@ it('breaks a team line at a missing tour and shows zero when recorded', async ()
   expect(path?.getAttribute('d')?.match(/[ML]/g)).toEqual(['M', 'M', 'L']);
   expect(
     within(chart).getByRole('button', { name: 'Следующий тур на графике' }),
-  ).toBeDisabled();
+  ).toHaveAttribute('aria-disabled', 'true');
 
   const user = userEvent.setup();
   await user.click(within(chart).getByRole('radio', { name: 'Пропущено' }));

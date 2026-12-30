@@ -160,7 +160,7 @@ export function StandingsTable({
                   >
                     <button
                       type="button"
-                      aria-label={name}
+                      aria-label={isStatistic ? `${label} — ${name}` : name}
                       title={name}
                       onClick={() => changeSort(key)}
                       className={cn(
